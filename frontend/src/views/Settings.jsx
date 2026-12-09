@@ -1516,6 +1516,11 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
               connector (views/Assistants.jsx). Everywhere but the offline build and the demo. */}
           {g.title === 'Connections' && !DEMO && !ctx.offline && <Row icon="chat" iconTint="var(--acc)" title={t('Use your subscription')}
             accessory="chevron" onClick={() => nav('/assistants')} className="sp-root-row" />}
+          {/* Health Hub (modules/health_hub): its own container, database and sync. The name is
+              left as is on purpose; the screen behind it is the module's own. It needs the
+              server, so the offline build and the demo keep it out of the list. */}
+          {g.title === 'Connections' && !DEMO && !ctx.offline && <Row icon="heart" iconTint="var(--red)" title="Health Hub"
+            accessory="chevron" onClick={() => nav('/health-hub')} className="sp-root-row" />}
         </Section>
       ))}
       <div className="dim small sp-version">openGym v{__APP_VERSION__}</div>

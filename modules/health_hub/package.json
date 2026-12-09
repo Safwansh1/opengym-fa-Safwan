@@ -1,0 +1,19 @@
+{
+  "name": "opengym-health-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Health Hub: Huawei Health (via Health Sync / Google Drive) into openGym. An isolated module with its own database, API and UI.",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "fit-file-parser": "^6.2.12"
+  }
+}

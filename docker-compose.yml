@@ -32,6 +32,50 @@ services:
       # needs backing up — if you lose it, sign the provider in again.
       - ./coach-auth:/coach-auth
 
+  # Health Hub: the fork's decoupled health module. Its own SQLite database, parsers and
+  # scheduler; it never mounts ./data (the api's JSON). It reads the signed-in account through
+  # GET /api/me and, read only, GET /api/data, then imports Huawei Health exports that Health
+  # Sync puts in Google Drive (or a folder you mount). The web container proxies /health-hub/api
+  # here, so this service needs no published port. docs: modules/health_hub/README.md.
+  health-hub:
+    image: opengym-health-hub:latest
+    build:
+      context: ./modules/health_hub
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    # The module reads its own variables, not the whole .env: a future core secret is then
+    # never exposed to the container that parses third-party files.
+    environment:
+      - PORT=${HEALTH_HUB_PORT:-3101}
+      - DATA_DIR=/data
+      - OPENGYM_API_URL=http://${BACKEND:-api}:${PORT:-3000}
+      # A state-changing request must come from this address (the module's CSRF guard). Empty
+      # accepts any, as the core does when ORIGIN is unset.
+      - ORIGIN=${ORIGIN:-}
+      - HEALTH_HUB_UID=${HEALTH_HUB_UID:-}
+      - HEALTH_TZ=${HEALTH_TZ:-Europe/Berlin}
+      - HEALTH_SYNC_MINUTES=${HEALTH_SYNC_MINUTES:-15}
+      # Empty by default; set HEALTH_LOCAL_DIR=/inbox in .env to read the mounted folder.
+      - HEALTH_LOCAL_DIR=${HEALTH_LOCAL_DIR:-}
+      - HEALTH_UPLOAD_MAX_MB=${HEALTH_UPLOAD_MAX_MB:-32}
+      - HEALTH_HUB_DEBUG=${HEALTH_HUB_DEBUG:-}
+      # Google Drive, read only. Set either the JSON itself or a path to it (mounted below).
+      - GDRIVE_FOLDER_ID=${GDRIVE_FOLDER_ID:-}
+      - GDRIVE_SHARED_DRIVE_ID=${GDRIVE_SHARED_DRIVE_ID:-}
+      - GDRIVE_SERVICE_ACCOUNT_FILE=${GDRIVE_SERVICE_ACCOUNT_FILE:-}
+      - GDRIVE_SERVICE_ACCOUNT_JSON=${GDRIVE_SERVICE_ACCOUNT_JSON:-}
+    volumes:
+      # The module's own database and any Drive credentials. BACK THIS UP together with ./data.
+      - ./data/health-hub:/data
+      # A folder of CSV/FIT/TCX/GPX/KML files. Point Google Drive desktop here, or drop files in
+      # by hand; set HEALTH_LOCAL_DIR=/inbox in .env.
+      - ./data/health-inbox:/inbox
+      # Mount service-account JSON here and set GDRIVE_SERVICE_ACCOUNT_FILE=/secrets/gdrive.json.
+      - ./data/health-hub/secrets:/secrets:ro
+
   # Builds the React frontend (multi-stage) and serves it, proxying /api → api
   # and the exercise animations, which are part of the image. Single origin for passkeys.
   web:
@@ -69,6 +113,10 @@ services:
       # the mcp service starts fine and /mcp answers that it is off.
       - MCP_BACKEND=${MCP_BACKEND:-mcp}
       - MCP_PORT=${MCP_PORT:-3100}
+      # Where /health-hub/api goes (modules/health_hub). Also resolved per request, so a stack
+      # without the health-hub service still starts and that prefix answers 502.
+      - HEALTH_HUB_BACKEND=${HEALTH_HUB_BACKEND:-health-hub}
+      - HEALTH_HUB_PORT=${HEALTH_HUB_PORT:-3101}
 
   # Optional: MCP over HTTPS, so an AI assistant that cannot start a local process (a hosted one,
   # a phone app) can use openGym's tools at https://<your host>/mcp with a scoped token from

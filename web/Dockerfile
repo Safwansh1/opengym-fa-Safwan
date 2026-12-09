@@ -20,6 +20,10 @@ COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --ignore-scripts
 COPY api/coach/core/ /app/api/coach/core/
 COPY frontend/ ./
+# Health Hub's screen is imported from the SPA but lives in the module, so it is not part of
+# frontend/. Same absolute position as in the repository (/app/modules), which is what
+# App.jsx's ../../modules/health_hub/ui import resolves against.
+COPY modules/health_hub/ui/ /app/modules/health_hub/ui/
 # Which build this is, shown in the app as "1.3.8+<build>" next to the version. Without it every
 # image built between two releases calls itself the same thing, and "which build are you running?"
 # cannot be answered from the phone. Unset, the app reports package.json's version as before.
@@ -110,6 +114,9 @@ ENV MEDIA_UPLOAD_MAX=112m
 # Where /mcp goes, the optional mcp container (docs/MCP_REMOTE.md).
 ENV MCP_BACKEND=mcp
 ENV MCP_PORT=3100
+# Where /health-hub/api goes, the fork's optional health module (modules/health_hub/README.md).
+ENV HEALTH_HUB_BACKEND=health-hub
+ENV HEALTH_HUB_PORT=3101
 # Sent on every page and file. Scripts run only from this origin, plus the one inline script in
 # frontend/index.html by its hash (src/lib/csp.test.js keeps the two in step). The only frame
 # allowed is the privacy-enhanced YouTube player (youtube-nocookie.com) an exercise's video link

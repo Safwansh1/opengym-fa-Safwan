@@ -17,6 +17,9 @@ const apiOrigin = process.env.API_ORIGIN || 'http://localhost:8080'
 // Exercise media: served straight from catalogue/media in dev (see catalogueMedia below), or
 // proxied to a server of your choice with MEDIA_TARGET.
 const media = process.env.MEDIA_TARGET
+// Health Hub's API during `npm run dev`. The screen itself is a route in this SPA; only the
+// module's own API needs forwarding (the default is its container's port from .env.example).
+const healthHub = process.env.HEALTH_HUB_TARGET || 'http://127.0.0.1:3101'
 const catalogueMedia = {
   name: 'opengym-catalogue-media',
   configureServer(server) {
@@ -103,10 +106,21 @@ const flavor = {
 const pkgVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 const appVersion = process.env.APP_BUILD ? `${pkgVersion}+${process.env.APP_BUILD}` : pkgVersion
 
+// modules/health_hub/ui lives outside frontend/, so Node's own resolver does not walk up to
+// frontend/node_modules for its bare `react` import. Point those few imports at this build's
+// copy, so the module still ships from its own directory and there is exactly one React.
+const nodeModules = fileURLToPath(new URL('./node_modules/', import.meta.url))
+const reactAliases = [
+  { find: /^react$/, replacement: nodeModules + 'react/index.js' },
+  { find: /^react\/jsx-runtime$/, replacement: nodeModules + 'react/jsx-runtime.js' },
+  { find: /^react\/jsx-dev-runtime$/, replacement: nodeModules + 'react/jsx-dev-runtime.js' }
+]
+
 export default defineConfig({
   // __SEASON_CLOCK__: the seasonal QA date hook (src/lib/season-clock.js), only in a build made
   // with VITE_SEASON_CLOCK=1 for screenshots. false everywhere else, so the hook is compiled out.
   define: { __APP_VERSION__: JSON.stringify(appVersion), __SEASON_CLOCK__: JSON.stringify(process.env.VITE_SEASON_CLOCK === '1') },
+  resolve: { alias: reactAliases },
   plugins: [react(), umami, flavor, swStamp, catalogueMedia],
   base: './',
   server: {
@@ -116,6 +130,7 @@ export default defineConfig({
     fs: { allow: ['..'] },
     proxy: {
       '/api': { target: backend, changeOrigin: true, headers: { Origin: apiOrigin } },
+      '/health-hub/api': { target: healthHub, changeOrigin: true },
       ...(media ? {
         '/exercise-media': { target: media, changeOrigin: true }
       } : {})

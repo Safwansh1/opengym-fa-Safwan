@@ -12,6 +12,11 @@
 map $request_uri $api_request_uri {
     "~^\Q${BASE_PATH}\E(?<api_request_rest>/.*)$" $api_request_rest;
 }
+# The Health Hub (modules/health_hub) keeps its own routes under /health-hub/api, so the same
+# prefix-stripping applies when the app is served under BASE_PATH.
+map $request_uri $health_hub_request_uri {
+    "~^\Q${BASE_PATH}\E(?<health_hub_rest>/.*)$" $health_hub_rest;
+}
 
 server {
     listen ${NGINX_PORT};
@@ -80,6 +85,26 @@ server {
         # 504 here while the API was still working on it, which told the admin the wrong thing.
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
+    }
+
+    # Health Hub (modules/health_hub): the fork's optional health module. `^~` so the module's
+    # route (which has no file extension) is not caught by the regex locations below. Resolved
+    # per request like /api, so a stack that does not run the service still starts.
+    location ^~ ${BASE_PATH}/health-hub/api/ {
+        # A CSV/FIT/GPX upload goes through this route, sized by HEALTH_UPLOAD_MAX_MB (32 by
+        # default in the module); nginx stays above it so the module's own message is the one
+        # the person sees.
+        client_max_body_size 40m;
+        resolver ${RESOLVER} valid=10s ipv6=off;
+        set $health_hub_upstream http://${HEALTH_HUB_BACKEND}:${HEALTH_HUB_PORT};
+        proxy_pass $health_hub_upstream$health_hub_request_uri;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
     }
 
     # MCP over HTTPS (docs/MCP_REMOTE.md): the optional mcp container. Same per-request resolve
