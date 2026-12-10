@@ -175,6 +175,144 @@ function Empty({ children }) {
   return <div className="hh-empty">{children}</div>
 }
 
+/* ---- Verbindungen & Sync Seite ---- */
+function ConnectionsPage = () => {
+  const [googleDriveId, setGoogleDriveId] = useState(CONFIG.drive.folderId || '')
+  const [googleServiceAccount, setGoogleServiceAccount] = useState('')
+  const [pCloudEnabled, setPCloudEnabled] = useState(false)
+  const [pCloudWebdavUrl, setPCloudWebdavUrl] = useState('')
+  const [pCloudUsername, setPCloudUsername] = useState('')
+  const [pCloudAppPassword, setPCloudAppPassword] = useState('')
+  const [pCloudApiToken, setPCloudApiToken] = useState('')
+  const [pCloudFolderPath, setPCloudFolderPath] = useState('/Health Sync')
+  const [syncSchedule, setSyncSchedule] = useState('manual')
+  const [syncStatus, setSyncStatus] = useState('')
+  const [isSyncing, setIsSyncing] = useState(false)
+
+  const schedules = [
+    { key: 'manual', label: 'Manuell' },
+    { key: '1x daily', label: '1× täglich' },
+    { key: '3x daily', label: '3× täglich [08:00, 14:00, 21:00]' },
+    { key: '6h', label: 'Alle 6 Stunden' },
+    { key: '15min', label: 'Alle 15 Min' }
+  ]
+
+  const handleSync = async () => {
+    setIsSyncing(true)
+    setSyncStatus('')
+
+    try {
+      const settings = {
+        googleDriveId,
+        googleServiceAccount,
+        pCloudEnabled,
+        pCloudWebdavUrl,
+        pCloudUsername,
+        pCloudAppPassword,
+        pCloudApiToken,
+        pCloudFolderPath,
+        syncSchedule
+      }
+
+      const res = await sendJson('sync', 'POST', { settings, manual: true })
+      setSyncStatus(res.imported === true ? `✅ ${res.imported} Datei(en) importiert` : 
+                    res duplicate === true ? '⚠️ Duplicate: Datei bereits importiert' : 
+                    `❌ Fehler: ${res.error || 'Unbekannter Fehler'}`)
+    } catch (e) {
+      setSyncStatus(`❌ Verbindung fehlgeschlagen: ${e.message}`)
+    } finally {
+      setIsSyncing(false)
+    }
+  }
+
+  return <Card title="Verbindungen & Auto-Sync" sub="Quellen einrichten und Zeitplan konfigurieren">
+    <div className="hh-connections">
+      {/* Google Drive Abschnitt */}
+      <div className="hh-conn-section">
+        <h3>Google Drive</h3>
+        <p className="hh-note">Hinweis: Die Folder-ID findet man im Drive-Link (z. B. https://drive.google.com/drive/folders/1ABCdEfGhIjKlMnOpQ → 1ABCdEfGhIjKlMnOpQ)</p>
+        <div>
+          <label>Folder-ID</label>
+          <input type="text" value={googleDriveId} onChange={e => setGoogleDriveId(e.target.value)} placeholder="1ABCdEfGhIjKlMnOpQ" />
+        </div>
+        <div>
+          <label>Service Account JSON</label>
+          <input type="file" accept=".json" onChange={e => {
+            const reader = new FileReader()
+            reader.onload = (e) => setGoogleServiceAccount(e.target.result)
+            reader.readAsText(e.target.files[0])
+          }}
+          {googleServiceAccount && <p className="hh-small">JSON geladen (Size: ${googleServiceAccount.length > 200 ? '...' + googleServiceAccount.slice(-200) : googleServiceAccount})</p>}
+        </div>
+        <button type="button" className="hh-btn secondary" onClick={handleSync} disabled={isSyncing}>
+          {isSyncing ? 'Testen…' : 'Verbindung testen & jetzt synchronisieren'}
+        </button>
+      </div>
+
+      {/* pCloud Abschnitt */}
+      <div className="hh-conn-section">
+        <h3>pCloud</h3>
+        <div>
+          <label>
+            <input type="checkbox" checked={pCloudEnabled} onChange={e => setPCloudEnabled(e.target.value)} /> pCloud aktivieren
+          </label>
+        </div>
+        {pCloudEnabled && <div>
+          <label>WebDAV-URL</label>
+          <input type="text" value={pCloudWebdavUrl} onChange={e => setPCloudWebdavUrl(e.target.value)} placeholder="https://pcloud.com/remote.php/dav/" />
+          <label>Ordnerpfad</label>
+          <input type="text" value={pCloudFolderPath} onChange={e => setPCloudFolderPath(e.target.value)} value="/Health Sync" />
+        </div>}
+        {pCloudEnabled && <div>
+          <label>Benutzername / App-Passwort</label>
+          <input type="text" value={pCloudUsername} onChange={e => setPCloudUsername(e.target.value)} placeholder="pCloud-Benutzername" />
+          <input type="password" value={pCloudAppPassword} onChange={e => setPCloudAppPassword(e.target.value)} placeholder="App-Passwort" />
+        </div>}
+        {pCloudEnabled && <div>
+          <label>Alternativ: API-Token</label>
+          <input type="text" value={pCloudApiToken} onChange={e => setPCloudApiToken(e.target.value)} placeholder="pCloud API-Token" />
+        </div>}
+      </div>
+
+      {/* Huawei Direkt-Export */}
+      <div className="hh-conn-section">
+        <h3>Huawei Health Direkt-Export</h3>
+        <p className="hh-nutze">CSV-, ZIP-, FIT- oder TCX-Dateien direkt aus der Huawei Health App hochladen.</p>
+        <div>
+          <label>Datei auswählen</label>
+          <input type="file" accept=".csv,.zip,.fit,.tcx" onChange={e => {
+            const file = e.target.files[0]
+            if (!file) return
+            const reader = new FileReader()
+            reader.onload = (e) => {
+              setSyncStatus(`📥 ${file.name} wurde hochgeladen und ist zum manuellen Import bereit`)
+            }
+            reader.readAsDataURL(file)
+          }}
+          />
+        </div>
+      </div>
+
+      {/* Sync-Zeitplan */}
+      <div className="hh-conn-section">
+        <h3>Sync-Zeitplan</h3>
+        <p className="hh-nutze">Automatischer Abruf der oben konfigurierten Quellen.</p>
+        <div>
+          {schedules.map(s => (
+            <label key={s.key} style={{display: 'block', marginBottom: '6px'}}>
+              <input type="radio" name="sync-schedule" value={s.key} checked={syncSchedule === s.key} onChange={e => setSyncSchedule(e.target.value)} /> {s.label}
+            </label>
+          ))}
+        </div>
+        <button type="button" className="hh-btn secondary" onClick={handleSync} disabled={isSyncing}>
+          Plan speichern
+        </button>
+        {syncSchedule !== 'manual' && <p className="hh-nutze">Nächster geplanter Sync: je nach Einstellung alle 15 Min, 3× täglich, 1× täglich oder manuell.</p>
+      </div>
+    </div>
+  </Card>
+}
+
 /* The first run, before a single file has landed. It sits on Today next to the tiles that are
  * already there (all of them, showing dashes) so the screen never looks broken or half-built:
  * it says what is missing and puts the two actions that fix it one tap away. */
@@ -2035,9 +2173,11 @@ export default function HealthHub() {
       <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={syncNow}>
         {busy === 'sync' ? 'Syncing…' : 'Sync now'}
       </button>
-      <button type="button" className="hh-btn secondary" onClick={() => setTab('connections')} style={{marginLeft: '8px'}}>
-        ⚙️
-      </button>
+      {tab === 'connections' ? <ConnectionsPage /> : (
+        <button type="button" className="hh-btn secondary" onClick={() => setTab('connections')} style={{marginLeft: '8px'}}>
+          ⚙️
+        </button>
+      </div>
     </div>
 
     <Tabs value={tab} onChange={setTab} />
