@@ -12,8 +12,9 @@ process.env.HEALTH_TZ = 'Europe/Berlin'
 const { overview } = await import('../src/health/summary.js')
 const { db } = await import('../src/db.js')
 
+// The core document names sex `body` (the app's profile), not `sex`.
 const st = {
-  sex: 'male', birthYear: 1996, heightCm: 180,
+  body: 'male', birthYear: 1996, heightCm: 180,
   bodyweight: [{ d: '2026-12-09', w: 80 }],
   workouts: []
 }
@@ -54,6 +55,15 @@ test('body facts saved in the module feed the calorie model when the core has no
   // With no explicit rate, the focus's own -0.5 kg/week drives the deficit (capped at 15 %).
   assert.ok(out.target.kcal < out.energy.tdee)
   assert.ok(out.target.rateKgWeek < 0 && out.target.rateKgWeek >= -0.5)
+})
+
+test('sex stored in the core as body wins over the module profile', () => {
+  const out = overview({
+    uid: 'u1', from: '2026-12-09', to: '2026-12-09', today: '2026-12-09',
+    st: { body: 'female', birthYear: 1996, heightCm: 180, bodyweight: [{ d: '2026-12-09', w: 70 }], workouts: [] }
+  })
+  assert.equal(out.profile.sex, 'female')
+  assert.ok(out.energy.bmr < 1780)
 })
 
 test('an implausible birth year or height is refused, not stored', async () => {

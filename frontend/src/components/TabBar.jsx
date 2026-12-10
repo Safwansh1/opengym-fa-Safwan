@@ -5,6 +5,8 @@ import { effectiveRoutineIds, effectiveRoutines } from '../lib/history.js'
 import { todayISO } from '../lib/format.js'
 import { dayApart, nextSessionIds } from '../lib/day-sessions.js'
 import { t } from '../lib/i18n.js'
+import { DEMO } from '../lib/demo.js'
+import { offlineBuild } from '../lib/build-caps.js'
 import Icon from './Icon.jsx'
 import Elapsed from './Elapsed.jsx'
 import { useConnectionTrouble } from './SyncBanner.jsx'
@@ -49,6 +51,10 @@ export default function TabBar({ onStart, onPick }) {
     else retapTab(path)
   }
 
+  // Health Hub (modules/health_hub) is its own container, so it only exists where there is a
+  // server to run it: the demo and the offline build leave the tab out, exactly as they leave
+  // the Settings row out. The name stays English like the module's own screen.
+  const showHealth = !DEMO && !offlineBuild()
   const running = !!S.active && cur !== 'workout' && !S.active.editingWorkoutId && !S.active.backfill && S.active.start > 0
   const startWorkout = () => {
     // The press was held: the picker is open already, and this click is its release.
@@ -100,6 +106,7 @@ export default function TabBar({ onStart, onPick }) {
       </button>
       <Tab active={on('stats')} icon="chart" label={t('Stats')} onClick={() => switchTab('/stats')} tour="tab-stats" />
       <Tab active={on('library')} icon="dumbbell" label={t('Exercises')} onClick={() => switchTab('/library')} tour="tab-library" />
+      {showHealth && <Tab active={on('health-hub')} icon="heart" label="Health" onClick={() => switchTab('/health-hub')} tour="tab-health" />}
     </nav>
   )
 }

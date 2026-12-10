@@ -72,6 +72,13 @@ describe('root tab history', () => {
     expect(router.state.historyAction).toBe('REPLACE')
   })
 
+  it('opens the Health Hub module from its own root tab', async () => {
+    await tap('Health')
+    expect(router.state.location.pathname).toBe('/health-hub')
+    const health = [...host.querySelectorAll('#tabbar button')].find(b => b.textContent === 'Health')
+    expect(health.className).toBe('on')
+  })
+
   it('preserves the workout chooser return path', async () => {
     useStore.setState({ S: { ...useStore.getState().S, routines: [] } })
     await tap('Start')

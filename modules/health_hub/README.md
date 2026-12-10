@@ -16,11 +16,16 @@ modules/health_hub/
   Dockerfile      node:26-alpine, one runtime dependency
 ```
 
-The core carries only three additions: one lazy route in `frontend/src/App.jsx`, one
-Settings row in `frontend/src/views/Settings.jsx`, and the compose/nginx wiring. The
-module never mounts or writes the api's `data/` folder. It asks the api who is signed in
-(`GET /api/me`) with the browser's own cookie or a paired phone's bearer, and reads
-`GET /api/data` only to show strength workouts and body weight.
+The core carries only four additions: one lazy route in `frontend/src/App.jsx`, one
+Settings row in `frontend/src/views/Settings.jsx`, one tab in
+`frontend/src/components/TabBar.jsx` (left out of the demo and offline builds), and the
+compose/nginx wiring. The module never mounts or writes the api's `data/` folder. It asks
+the api who is signed in (`GET /api/me`) with the browser's own cookie or a paired phone's
+bearer, and reads `GET /api/data` only to show strength workouts and body weight.
+
+The **Health** tab opens the module in one tap. With no data imported yet, the Today screen
+still shows every tile (dashes until a file covers the day) and a first-run card that links
+to Sync now, manual upload and the Google Drive setup steps.
 
 ## Quick start
 
@@ -38,7 +43,8 @@ module never mounts or writes the api's `data/` folder. It asks the api who is s
    docker compose up -d --build
    ```
 
-3. Open the app, go to **Settings -> Health Hub**, and press **Sync now**.
+3. Open the app, tap **Health** in the tab bar (or **Settings -> Health Hub**), and press
+   **Sync now**.
 
 The module listens on port 3101 inside the compose network only. The `web` container
 proxies `/health-hub/api` to it, so there is one origin, the same one passkeys already

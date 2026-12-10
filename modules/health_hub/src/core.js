@@ -75,10 +75,14 @@ export function latestWeight(st) {
   return best
 }
 
-/** The profile facts the calorie engine reads, all optional. */
+/** The profile facts the calorie engine reads, all optional. The core names sex `body`
+ * (`S.body` is 'male' | 'female' in the app), so read that; `sex` is kept for callers that
+ * already hand over a normalised object. */
 export function profileOf(st) {
+  const sex = ['female', 'male'].includes(st?.sex) ? st.sex
+    : ['female', 'male'].includes(st?.body) ? st.body : null
   return {
-    sex: st?.sex === 'female' || st?.sex === 'male' ? st.sex : null,
+    sex,
     birthYear: Number(st?.birthYear) > 0 ? Number(st.birthYear) : null,
     heightCm: Number(st?.heightCm) > 0 ? Number(st.heightCm) : null,
     tz: typeof st?.reminder?.tz === 'string' ? st.reminder.tz : null

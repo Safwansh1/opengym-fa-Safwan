@@ -424,7 +424,9 @@ function Shell() {
       <Route path="/assistants" element={<Assistants />} />
       <Route path="/settings" element={<SettingsRoute />} />
       <Route path="/settings/:page" element={<SettingsRoute />} />
-      <Route path="/health-hub" element={<HealthHub />} />
+      {/* Health Hub runs in its own container, so the demo and the offline build have nothing
+          behind this route; there the tab is hidden too and a deep link lands on Home. */}
+      {!DEMO && !offlineBuild() && <Route path="/health-hub" element={<HealthHub />} />}
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}

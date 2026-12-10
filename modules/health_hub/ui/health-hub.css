@@ -33,6 +33,15 @@
 .hh-btn.primary { background: var(--acc); color: var(--on-acc, #000); border-color: transparent; }
 .hh-btn:disabled { opacity: .5; }
 .hh-link { color: var(--acc-ink); font-size: var(--fs-footnote, .8rem); font-weight: 600; }
+/* The first-run card's two actions: side by side on a phone, stacked only when it is very
+   narrow, so "Sync now" and "Upload a file" never squeeze each other. */
+.hh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hh-actions .hh-btn { flex: 1 1 auto; min-width: 120px; }
+/* The Drive setup list. Files and variables are copied by hand, so they wrap instead of
+   pushing the card wider than the phone. */
+.hh-steps { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 8px;
+  font-size: var(--fs-footnote, .8rem); color: var(--label-2); line-height: 1.45; }
+.hh-steps code { font-size: .95em; word-break: break-all; color: var(--label); }
 
 .hh-error {
   background: color-mix(in srgb, var(--red) 14%, transparent);
