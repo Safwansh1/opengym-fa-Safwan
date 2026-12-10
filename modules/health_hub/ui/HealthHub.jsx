@@ -216,7 +216,7 @@ const ConnectionsPage = () => {
 
       const res = await sendJson('sync', 'POST', { settings, manual: true })
       setSyncStatus(res.imported === true ? `✅ ${res.imported} Datei(en) importiert` : 
-                    res duplicate === true ? '⚠️ Duplicate: Datei bereits importiert' : 
+                    res.duplicate === true ? '⚠️ Duplicate: Datei bereits importiert' : 
                     `❌ Fehler: ${res.error || 'Unbekannter Fehler'}`)
     } catch (e) {
       setSyncStatus(`❌ Verbindung fehlgeschlagen: ${e.message}`)
