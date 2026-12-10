@@ -36,7 +36,7 @@ const A = {
   bp_sys: ['systolicbp', 'systolic', 'systolisch', 'sys'],
   bp_dia: ['diastolicbp', 'diastolic', 'diastolisch', 'dia'],
   glucose: ['bloodglucose', 'blutzucker', 'bloodsugar', 'glucose', 'blutzuckerwert'],
-  spo2: ['oxygensaturation', 'sauerstoffsattigung', 'spo2', 'oxygen', 'o2'],
+  spo2: ['oxygensaturation', 'sauerstoffsattigung', 'sauerstoffsaturation', 'spo2', 'oxygen', 'o2', 'sauerstoff', 'saturation', 'blutsauerstoff', 'spo2wert'],
   respiration: ['respirationrate', 'breathingrate', 'atemfrequenz', 'respiration', 'atmung'],
   skin_temp: ['skintemperature', 'hauttemperatur', 'sleeptemperature', 'skintemp', 'temperaturedeviation', 'hauttemperaturwert'],
   water: ['waterintake', 'water', 'wasseraufnahme', 'wasser', 'hydration', 'trinken'],

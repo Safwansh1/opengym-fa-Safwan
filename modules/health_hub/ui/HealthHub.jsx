@@ -176,7 +176,7 @@ function Empty({ children }) {
 }
 
 /* ---- Verbindungen & Sync Seite ---- */
-function ConnectionsPage = () => {
+const ConnectionsPage = () => {
   const [googleDriveId, setGoogleDriveId] = useState(CONFIG.drive.folderId || '')
   const [googleServiceAccount, setGoogleServiceAccount] = useState('')
   const [pCloudEnabled, setPCloudEnabled] = useState(false)
