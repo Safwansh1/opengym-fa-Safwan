@@ -242,8 +242,7 @@ const ConnectionsPage = () => {
             const reader = new FileReader()
             reader.onload = (e) => setGoogleServiceAccount(e.target.result)
             reader.readAsText(e.target.files[0])
-          }}
-          <span>JSON geladen</span>
+          
         </div>
         <button type="button" className="hh-btn secondary" onClick={handleSync} disabled={isSyncing}>
           {isSyncing ? 'Testen…' : 'Verbindung testen & jetzt synchronisieren'}
