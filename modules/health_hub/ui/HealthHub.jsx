@@ -188,6 +188,7 @@ const ConnectionsPage = () => {
   const [syncSchedule, setSyncSchedule] = useState('manual')
   const [syncStatus, setSyncStatus] = useState('')
   const [isSyncing, setIsSyncing] = useState(false)
+  const saText = googleserviceaccount ? '<span>JSON geladen</span>' : ''
 
   const schedules = [
     { key: 'manual', label: 'Manuell' },
@@ -242,7 +243,7 @@ const ConnectionsPage = () => {
             reader.onload = (e) => setGoogleServiceAccount(e.target.result)
             reader.readAsText(e.target.files[0])
           }}
-          {googleServiceAccount && <p className="hh-small">JSON geladen (Size: ${googleServiceAccount.length > 200 ? '...' + googleServiceAccount.slice(-200) : googleServiceAccount})</p>}
+          <span>JSON geladen</span>
         </div>
         <button type="button" className="hh-btn secondary" onClick={handleSync} disabled={isSyncing}>
           {isSyncing ? 'Testen…' : 'Verbindung testen & jetzt synchronisieren'}
@@ -521,7 +522,7 @@ export default function HealthHub() {
                 reader.onload = (e) => setGdriveJson(e.target.result)
                 reader.readAsText(e.target.files[0])
               }} />
-              {gdriveJson && <p className="hh-small">JSON geladen ({gdriveJson.length > 200 ? '...' + gdriveJson.slice(-200) : gdriveJson})</p>}
+              {gdriveJson && <p className="hh-small"><span>JSON geladen</span> ({gdriveJson.length > 200 ? '...' + gdriveJson.slice(-200) : gdriveJson})</p>}
             </div>
             <button type="button" className="hh-btn secondary" onClick={testConnect} disabled={!!busy}>
               {busy === 'sync' ? 'Testen…' : 'Verbindung testen & jetzt synchronisieren'}
