@@ -6,6 +6,8 @@
  * All data comes from the module's own API under /health-hub/api. Nothing here writes to the
  * openGym store or the core document; strength workouts are shown read only. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from '../../../frontend/src/store/useStore.js'
+import { AvatarSection } from '../../../frontend/src/components/Avatar.jsx'
 import './health-hub.css'
 
 function apiBase() {
@@ -1447,6 +1449,213 @@ function ConnectionsPage({ status, busy, onSync }) {
   </>
 }
 
+/* ---- Konto & Einstellungs-Center -------------------------------------------
+ * Reached from the bottom TabBar's Konto tab (/health-hub/account). It is a
+ * page of its own: no Health Hub header, no Health Hub tabs — just the title
+ * "Konto" and three pill tabs. Profil carries the openGym profile (its picture
+ * editor is the core AvatarSection, so photo/crop/remove behave exactly as in
+ * the app settings) plus body data and goals in one layout; Health & Daten
+ * bundles sync, connections and backup; Übungen & Studio manages exercises,
+ * voice packs, music and shows the practice history. */
+
+function BreathingExerciseManager({ today, onOpenBreathing }) {
+  const [customs, setCustoms] = useState([])
+  const [sessions, setSessions] = useState(null)
+  const [activities, setActivities] = useState(null)
+  const [err, setErr] = useState('')
+  const [formFor, setFormFor] = useState(null)
+  const load = useCallback(async () => {
+    try {
+      const [e, s, a] = await Promise.all([
+        getJson('breathing-exercises'),
+        getJson('breathing-sessions?limit=20'),
+        getJson(`activities?from=${addDays(today, -89)}&to=${today}`)
+      ])
+      setCustoms((e.exercises || []).map(breathingFromApi))
+      setSessions(s.sessions || [])
+      setActivities(a.activities || [])
+      setErr('')
+    } catch (e2) {
+      setErr(e2.message)
+    }
+  }, [today])
+  useEffect(() => { load() }, [load])
+  const remove = async ex => {
+    if (typeof window !== 'undefined' && !window.confirm(`„${ex.name}“ wirklich löschen?`)) return
+    try {
+      await sendJson('breathing-exercises/' + ex.dbId, 'DELETE', {})
+      await load()
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+  return <>
+    <Card title="Atemübungen verwalten" sub="Standard-Übungen und deine eigenen Übungen"
+      right={<button type="button" className="hh-btn primary" onClick={() => setFormFor({})}>+ Neue Atemübung</button>}>
+      {err && <div className="hh-error small" role="alert">{err}</div>}
+      {BREATHING_PRESETS.map(ex => <div key={ex.id} className="hh-row">
+        <span>{ex.name}<small className="hh-blocksub">{ex.rhythm} · {fmtSec(ex.inS)}s ein · {fmtSec(ex.outS)}s aus</small></span>
+        <span>Standard</span>
+      </div>)}
+      {customs.map(ex => <div key={ex.id} className="hh-row">
+        <span>{ex.name}<small className="hh-blocksub">{ex.rhythm} · {fmtSec(ex.inS)}s ein · {fmtSec(ex.outS)}s aus</small></span>
+        <span>
+          <button type="button" className="hh-link" onClick={() => setFormFor(ex)}>Bearbeiten</button>
+          {' · '}
+          <button type="button" className="hh-link" onClick={() => remove(ex)}>Löschen</button>
+        </span>
+      </div>)}
+      <div className="hh-actions">
+        <button type="button" className="hh-btn secondary" onClick={onOpenBreathing}>Zur Atemübungen-Übersicht</button>
+      </div>
+    </Card>
+
+    <Card title="Übungs- & Atemhistorie" sub="Zuletzt absolvierte Atemübungen und Aktivitäten">
+      {!sessions && <Empty>Laden…</Empty>}
+      {sessions && sessions.length === 0 && <div className="hh-note">Noch keine Atemübung absolviert.</div>}
+      {sessions && sessions.map(s => <div key={'s' + s.id} className="hh-row">
+        <span>{s.exercise_name}
+          <small className="hh-blocksub">{dayLabel(String(s.started_at).slice(0, 10))} · {fmtClock(s.duration_s)} · {s.breaths} Atemzüge</small>
+        </span>
+        <span>{s.rate_per_min == null ? '-' : `${fmt(s.rate_per_min, 1)}/min`} · {s.completed ? 'abgeschlossen' : 'beendet'}</span>
+      </div>)}
+      {activities && activities.length > 0 && <>
+        <div className="hh-part-head">Aktivitäten (Health Sync)</div>
+        {activities.slice(0, 10).map(a => <div key={a.id} className="hh-row">
+          <span>{a.activity || 'Aktivität'}
+            <small className="hh-blocksub">{dayLabel(String(a.start_at).slice(0, 10))} · {fmtClock(a.duration_s)}{a.distance_m != null ? ` · ${fmt(a.distance_m / 1000, 2)} km` : ''}</small>
+          </span>
+          <span>{a.calories ? `${fmt(a.calories)} kcal` : ''}</span>
+        </div>)}
+      </>}
+    </Card>
+
+    {formFor && <BreathingForm initial={formFor.dbId ? formFor : null}
+      onClose={() => setFormFor(null)} onSaved={async () => { setFormFor(null); await load() }} />}
+  </>
+}
+
+function KontoCenter({ overview, status, error, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today }) {
+  const [sub, setSub] = useState('profil')
+  const [showGuide, setShowGuide] = useState(false)
+  const subtabs = [['profil', 'Profil'], ['daten', 'Health & Daten'], ['studio', 'Übungen & Studio']]
+  const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
+  const target = overview?.target
+  return <div className="hh-konto">
+    <div className="hdr">
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <h1>Konto</h1>
+        <div className="sub">Profil, Health-Daten & Atem-Studio</div>
+      </div>
+    </div>
+    <div className="hh-tabs" role="tablist" aria-label="Konto">
+      {subtabs.map(([id, label]) =>
+        <button key={id} type="button" role="tab" aria-selected={sub === id}
+          className={'hh-tab' + (sub === id ? ' on' : '')} onClick={() => setSub(id)}>
+          {label}
+        </button>)}
+    </div>
+
+    {error && <div className="hh-error" role="alert">{error}</div>}
+    {!overview || !goalForm ? <div className="hh-loading">Laden…</div> : <>
+      {sub === 'profil' && <>
+        <AvatarSection name={coreUser?.name || goalForm.displayName || null} signedIn={!!coreUser} />
+        <Card title="Profil" sub="Dein openGym-Konto und dein Health-Profil">
+          <div className="hh-row"><span>Name (openGym)</span><span>{coreUser?.name || '-'}</span></div>
+          {coreUser?.email && <div className="hh-row"><span>E-Mail</span><span>{coreUser.email}</span></div>}
+          <div className="hh-row"><span>Account-ID</span><code>{status?.account || coreUser?.id || '-'}</code></div>
+          <div className="hh-row"><span>Zeitzone</span><span>{status?.tz || '-'}</span></div>
+          <div className="hh-row"><span>Sprache (App)</span><span>{langLabel}</span></div>
+          <div className="hh-row"><span>Gewichtseinheit (App)</span><span>{coreUnit || '-'}</span></div>
+          <label className="hh-field"><span>Anzeigename (Health Hub)</span>
+            <input value={goalForm.displayName ?? ''} placeholder="Dein Name"
+              onChange={e => setGoalForm({ ...goalForm, displayName: e.target.value === '' ? null : e.target.value })} />
+          </label>
+          <div className="hh-actions">
+            <a className="hh-btn secondary hh-linkbtn" href="#/settings">App-Einstellungen öffnen</a>
+          </div>
+          <p className="hh-note">Sprache, Einheiten, Passkeys und Sitzungen verwaltest du in den openGym-App-Einstellungen.</p>
+        </Card>
+
+        <Card title="Körperdaten & Ziele" sub="Für Kalorienziel, Makros und Erholung – ein Wert, den dein openGym-Profil schon hat, gewinnt.">
+          <div className="hh-seg" role="group" aria-label="Geschlecht">
+            {[['male', 'Männlich'], ['female', 'Weiblich'], ['other', 'Divers']].map(([id, label]) =>
+              <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
+                onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
+          </div>
+          <label className="hh-field"><span>Geburtsjahr</span>
+            <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="z. B. 1995"
+              onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <label className="hh-field"><span>Größe (cm)</span>
+            <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
+              onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <div className="hh-row"><span>Aktuelles Gewicht</span><span>{overview.weight ? `${fmt(overview.weight.kg, 1)} kg · ${dayLabel(overview.weight.day)}${overview.weight.source === 'opengym' ? ' · aus openGym' : ''}` : '-'}</span></div>
+          <label className="hh-field"><span>Zielgewicht (kg)</span>
+            <input type="number" step="0.1" value={goalForm.targetWeightKg ?? ''} placeholder="z. B. 110"
+              onChange={e => setGoalForm({ ...goalForm, targetWeightKg: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <div className="hh-seg" role="group" aria-label="Fokus">
+            {[['cut', 'Fett abbauen'], ['maintain', 'Erhalten'], ['bulk', 'Muskelaufbau']].map(([id, label]) =>
+              <button key={id} type="button" className={'hh-seg-btn' + (goalForm.focus === id ? ' on' : '')}
+                onClick={() => setGoalForm({ ...goalForm, focus: id })}>{label}</button>)}
+          </div>
+          <label className="hh-field"><span>Zielrate (kg pro Woche)</span>
+            <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="z. B. -0,5"
+              onChange={e => setGoalForm({ ...goalForm, targetRateKgWeek: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <label className="hh-field"><span>Protein (g pro kg Körpergewicht)</span>
+            <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="1,7"
+              onChange={e => setGoalForm({ ...goalForm, proteinPerKg: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <label className="hh-field"><span>TDEE-Override (kcal, optional)</span>
+            <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leer lassen zum Berechnen"
+              onChange={e => setGoalForm({ ...goalForm, tdeeOverride: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <div className="hh-breakdown">
+            <div><span>Kalorienziel heute</span><b>{fmt(target?.kcal)} kcal</b></div>
+            <div><span>Protein / Kohlenhydrate / Fett</span><b>{fmt(target?.protein_g)} / {fmt(target?.carbs_g)} / {fmt(target?.fat_g)} g</b></div>
+          </div>
+          <div className="hh-actions">
+            <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
+              {busy === 'goals' ? 'Wird gespeichert…' : 'Speichern'}
+            </button>
+            <button type="button" className="hh-btn secondary" onClick={() => onOpenManual('weight')}>+ Wert eintragen</button>
+          </div>
+        </Card>
+      </>}
+
+      {sub === 'daten' && <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
+        {status?.sources?.map(s => <div key={s.id} className="hh-row">
+          <span>{s.name}</span>
+          <span>{s.configured ? (s.lastSyncAt ? `letzter Sync ${timeLabel(s.lastSyncAt)}` : 'bereit, noch nicht synchronisiert') : 'nicht konfiguriert'}</span>
+        </div>)}
+        <div className="hh-row"><span>Letzter Sync</span><span>{status?.lastRun ? `${status.lastRun.status} · ${timeLabel(status.lastRun.finished_at)} · ${status.lastRun.rows_written} Zeilen` : '-'}</span></div>
+        <div className="hh-row"><span>Gespeicherte Daten</span><span>{fmt(status?.counts?.samples)} Messwerte · {fmt(status?.counts?.workouts)} Aktivitäten · {fmt(status?.counts?.days)} Tage</span></div>
+        <div className="hh-row"><span>Manuelle Werte</span><span>{fmt(status?.counts?.manualSamples)}</span></div>
+        <div className="hh-row"><span>Dateien</span><span>{fmt(status?.counts?.files)} importiert</span></div>
+        <div className="hh-row"><span>Atem-Sessions · Tracks · Stimmen-Sets</span><span>{fmt(status?.counts?.breathingSessions)} · {fmt(status?.counts?.breathingTracks)} · {fmt(status?.counts?.breathingPacks)}</span></div>
+        <div className="hh-actions">
+          <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={onSync}>
+            {busy === 'sync' ? 'Synchronisiert…' : 'Jetzt synchronisieren'}
+          </button>
+          <button type="button" className="hh-btn secondary" onClick={() => onOpenManual('weight')}>+ Wert eintragen</button>
+          <button type="button" className="hh-btn secondary" onClick={onOpenData}>Datenübersicht</button>
+          <button type="button" className="hh-btn secondary" onClick={() => setShowGuide(v => !v)}>Drive-Setup</button>
+          <button type="button" className="hh-btn secondary" onClick={onExport}>JSON exportieren</button>
+        </div>
+        {showGuide && <ConnectionsPage status={status} busy={busy} onSync={onSync} />}
+      </Card>}
+
+      {sub === 'studio' && <>
+        <AtemStudio design={breathDesign} onDesign={onBreathDesign} />
+        <BreathingExerciseManager today={today} onOpenBreathing={onOpenBreathing} />
+      </>}
+    </>}
+  </div>
+}
+
 export default function HealthHub({ initialTab } = {}) {
   const [tab, setTab] = useState(initialTab === 'account' ? 'account'
     : TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
@@ -1468,6 +1677,10 @@ export default function HealthHub({ initialTab } = {}) {
   const [goalForm, setGoalForm] = useState(null)
   const [uploadMsg, setUploadMsg] = useState('')
   const fileRef = useRef(null)
+
+  const coreUser = useStore(s => s.user)
+  const coreLang = useStore(s => s.S.lang)
+  const coreUnit = useStore(s => s.S.unit)
 
   const today = overview?.today || todayISO()
   const from = addDays(today, -(days - 1))
@@ -1566,16 +1779,6 @@ export default function HealthHub({ initialTab } = {}) {
     catch (e) { setError(e.message) }
   }
 
-  const uploadAvatar = async file => {
-    if (!file) return
-    setError('')
-    try {
-      const payload = await fileToPayload(file)
-      await sendJson('avatar', 'POST', payload)
-      await load()
-    } catch (e) { setError(e.message) }
-  }
-
   const toggleSource = async (s) => {
     setError('')
     try {
@@ -1609,6 +1812,10 @@ export default function HealthHub({ initialTab } = {}) {
   ]
 
   return <div className="health-hub">
+    {tab === 'account' ? <KontoCenter overview={overview} status={status} error={error} coreUser={coreUser} coreLang={coreLang} coreUnit={coreUnit}
+      goalForm={goalForm} setGoalForm={setGoalForm} onSaveGoals={saveGoals} busy={busy} onSync={syncNow}
+      onOpenManual={openManual} onExport={exportData} breathDesign={breathDesign} onBreathDesign={changeBreathDesign}
+      onOpenBreathing={() => setTab('breathing')} onOpenData={() => setTab('data')} today={today} /> : <>
     <div className="hdr">
       <div style={{ flex: 1, minWidth: 0 }}>
         <h1>Health Hub</h1>
@@ -1913,106 +2120,8 @@ export default function HealthHub({ initialTab } = {}) {
       </Card>
     </>}
 
-    {overview && tab === 'account' && goalForm && <>
-      <Card title="Profil & Körperdaten" sub="Dein Health-Hub-Konto">
-        <div className="hh-avatarrow">
-          {status?.avatar
-            ? <img className="hh-avatar" src={`${apiBase()}/health-hub/api/avatar?v=${status.avatar.version}`} alt="Profilbild" />
-            : <span className="hh-avatar hh-avatar-ph" aria-hidden="true">{String(goalForm.displayName || '?').slice(0, 1).toUpperCase()}</span>}
-          <label className="hh-btn secondary hh-linkbtn">Profilbild hochladen
-            <input type="file" accept="image/*" hidden onChange={e => uploadAvatar(e.target.files?.[0])} />
-          </label>
-        </div>
-        <div className="hh-row"><span>Account ID</span><code>{status?.account || '-'}</code></div>
-        <div className="hh-row"><span>Timezone</span><span>{status?.tz}</span></div>
-        <div className="hh-row"><span>Background sync</span><span>{status?.scheduler?.on ? `every ${status.scheduler.minutes} min` : 'off'}</span></div>
-        <div className="hh-row"><span>Current weight</span><span>{overview.weight ? `${fmt(overview.weight.kg, 1)} kg · ${dayLabel(overview.weight.day)}${overview.weight.source === 'opengym' ? ' · from openGym' : ''}` : '-'}</span></div>
-        <div className="hh-row"><span>Target weight</span><span>{goalForm.targetWeightKg == null ? '-' : `${fmt(goalForm.targetWeightKg, 1)} kg`}</span></div>
-        <div className="hh-actions">
-          <button type="button" className="hh-btn primary" onClick={() => openManual('weight')}>+ Wert eintragen</button>
-          <button type="button" className="hh-btn secondary" onClick={exportData}>Export data (JSON)</button>
-        </div>
-      </Card>
-
-      <Card title="Profile & body data" sub="Mifflin-St Jeor needs these. A value your openGym profile already has wins.">
-        <label className="hh-field"><span>Name</span>
-          <input value={goalForm.displayName ?? ''} placeholder="Dein Name"
-            onChange={e => setGoalForm({ ...goalForm, displayName: e.target.value === '' ? null : e.target.value })} />
-        </label>
-        <div className="hh-seg" role="group" aria-label="Sex">
-          {[['male', 'Male'], ['female', 'Female'], ['other', 'Other']].map(([id, label]) =>
-            <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
-              onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
-        </div>
-        <label className="hh-field"><span>Birth year</span>
-          <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="e.g. 1995"
-            onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>Height (cm)</span>
-          <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="e.g. 180"
-            onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>Target weight (kg)</span>
-          <input type="number" step="0.1" value={goalForm.targetWeightKg ?? ''} placeholder="e.g. 110"
-            onChange={e => setGoalForm({ ...goalForm, targetWeightKg: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={saveGoals}>
-          {busy === 'goals' ? 'Saving…' : 'Save profile'}
-        </button>
-      </Card>
-
-      <Card title="Calories & macros" sub="Activity level and targets behind the calorie card">
-        <div className="hh-seg" role="group" aria-label="Focus">
-          {[['cut', 'Fat loss'], ['maintain', 'Maintain'], ['bulk', 'Muscle gain']].map(([id, label]) =>
-            <button key={id} type="button" className={'hh-seg-btn' + (goalForm.focus === id ? ' on' : '')}
-              onClick={() => setGoalForm({ ...goalForm, focus: id })}>{label}</button>)}
-        </div>
-        <label className="hh-field"><span>Target rate (kg per week)</span>
-          <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="e.g. -0.5"
-            onChange={e => setGoalForm({ ...goalForm, targetRateKgWeek: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>Protein (g per kg body weight)</span>
-          <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="1.7"
-            onChange={e => setGoalForm({ ...goalForm, proteinPerKg: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>TDEE override (kcal, optional)</span>
-          <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leave empty to calculate"
-            onChange={e => setGoalForm({ ...goalForm, tdeeOverride: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <div className="hh-breakdown">
-          <div><span>Calorie target today</span><b>{fmt(target?.kcal)} kcal</b></div>
-          <div><span>Protein / Carbs / Fat</span><b>{fmt(target?.protein_g)} / {fmt(target?.carbs_g)} / {fmt(target?.fat_g)} g</b></div>
-        </div>
-        <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={saveGoals}>
-          {busy === 'goals' ? 'Saving…' : 'Save goals'}
-        </button>
-      </Card>
-
-      <AtemStudio design={breathDesign} onDesign={changeBreathDesign} />
-
-      <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
-        {status?.sources?.map(s => <div key={s.id} className="hh-row">
-          <span>{s.name}</span>
-          <span>{s.configured ? (s.lastSyncAt ? `last sync ${timeLabel(s.lastSyncAt)}` : 'ready, not synced yet') : 'not configured'}</span>
-        </div>)}
-        <div className="hh-row"><span>Stored</span><span>{fmt(status?.counts?.samples)} readings · {fmt(status?.counts?.workouts)} activities · {fmt(status?.counts?.days)} days</span></div>
-        <div className="hh-row"><span>Manuelle Werte</span><span>{fmt(status?.counts?.manualSamples)}</span></div>
-        <div className="hh-row"><span>Atem-Sessions</span><span>{fmt(status?.counts?.breathingSessions)}</span></div>
-        <div className="hh-row"><span>Eigene Musik-Tracks</span><span>{fmt(status?.counts?.breathingTracks)}</span></div>
-        <div className="hh-row"><span>Eigene Stimmen-Sets</span><span>{fmt(status?.counts?.breathingPacks)}</span></div>
-        <div className="hh-row"><span>Last sync</span><span>{status?.lastRun ? `${status.lastRun.status} · ${status.lastRun.rows_written} rows` : '-'}</span></div>
-        <div className="hh-actions">
-          <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={syncNow}>
-            {busy === 'sync' ? 'Syncing…' : 'Sync now'}
-          </button>
-          <button type="button" className="hh-btn secondary" onClick={() => setTab('connections')}>Drive setup guide</button>
-          <button type="button" className="hh-btn secondary" onClick={() => setTab('data')}>Data overview</button>
-          <a className="hh-btn secondary hh-linkbtn" href="#/settings">openGym app settings</a>
-        </div>
-      </Card>
-    </>}
-
     {tab === 'connections' && <ConnectionsPage status={status} busy={busy} onSync={syncNow} />}
+    </>}
     {player && <BreathingPlayer exercise={player.exercise} minutes={player.minutes} initialDesign={breathDesign} onDesignChange={changeBreathDesign}
       onClose={() => setPlayer(null)}
       onFinish={async payload => {

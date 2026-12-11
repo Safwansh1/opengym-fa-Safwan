@@ -401,3 +401,24 @@
 .hh-avatarrow { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .hh-avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 1px solid var(--sep, rgba(128,128,128,.2)); flex: none; }
 .hh-avatar-ph { display: inline-flex; align-items: center; justify-content: center; background: var(--acc); color: var(--on-acc, #000); font-size: 1.3rem; font-weight: 750; }
+
+/* Konto center: calm dark glass cards. The scoped variables re-tint every
+ * label/border/input inside the cards, in light theme too. */
+.hh-konto .hh-card {
+  background: rgba(22, 27, 34, 0.88); color: #f2f5fa;
+  border-color: rgba(255,255,255,.09); box-shadow: 0 14px 36px -18px rgba(0,0,0,.55);
+  --label: #f2f5fa; --label-2: #aeb9c9; --label-3: #8b98ad;
+  --sep: rgba(255,255,255,.14); --surface-2: rgba(255,255,255,.08);
+}
+.hh-konto .hh-card-title h2 { color: #fff; }
+.hh-konto .hh-sub { color: #aeb9c9; }
+.hh-konto .hh-field input, .hh-konto .hh-field select, .hh-konto .hh-field textarea {
+  background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.18); color: #f2f5fa;
+}
+.hh-konto .hh-seg-btn { background: rgba(255,255,255,.08); color: #c3cedd; border-color: rgba(255,255,255,.14); }
+.hh-konto .hh-seg-btn.on { background: var(--acc); color: var(--on-acc, #000); border-color: transparent; }
+.hh-konto .hh-row { border-top-color: rgba(255,255,255,.1); }
+.hh-konto .hh-breakdown b { color: #fff; }
+.hh-konto .hh-note { color: #aeb9c9; }
+.hh-konto .hh-btn.secondary { background: rgba(255,255,255,.08); color: #e6edf7; border-color: rgba(255,255,255,.16); }
+.hh-part-head { font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-2); margin: 14px 0 2px; }
