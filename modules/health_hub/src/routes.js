@@ -11,6 +11,7 @@ import { sha256 } from './util/hash.js'
 import { ensureSources, sourceId, registerFile, importParsed, finishFile, insertManualSample } from './sync/importer.js'
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
+import { listExercises, createExercise, updateExercise, deleteExercise, listSessions, saveSession } from './health/breathing.js'
 import { dailyRows, metricRows, workoutById, workoutPoints } from './health/metrics.js'
 
 const PREFIX = '/health-hub/api'
@@ -192,6 +193,39 @@ export async function handle(req, res, url) {
       if (!get('SELECT id FROM sources WHERE id = ?', id)) return fail(res, 404, 'not found')
       run('UPDATE sources SET enabled = ? WHERE id = ?', body.enabled === false ? 0 : 1, id)
       return json(res, 200, { sources: sourceStatus() })
+    }
+
+    // Guided breathing: custom exercises (CRUD, scoped to this account) and the
+    // sessions practised with them — including the preset ones the UI carries.
+    // Validation errors from the store carry err.status; anything else is a 500.
+    const breathingId = route.startsWith('/breathing-exercises/')
+      ? Number(route.slice('/breathing-exercises/'.length)) : null
+    try {
+      if (method === 'GET' && route === '/breathing-exercises') {
+        return json(res, 200, { exercises: listExercises(uid) })
+      }
+      if (method === 'POST' && route === '/breathing-exercises') {
+        return json(res, 200, { exercise: createExercise(uid, await readJson(req)) })
+      }
+      if (method === 'PUT' && breathingId != null) {
+        const exercise = updateExercise(uid, breathingId, await readJson(req))
+        if (!exercise) return fail(res, 404, 'exercise not found')
+        return json(res, 200, { exercise })
+      }
+      if (method === 'DELETE' && breathingId != null) {
+        if (!deleteExercise(uid, breathingId)) return fail(res, 404, 'exercise not found')
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route === '/breathing-sessions') {
+        return json(res, 200, { sessions: listSessions(uid, params.get('limit')) })
+      }
+      if (method === 'POST' && route === '/breathing-sessions') {
+        return json(res, 200, { session: saveSession(uid, await readJson(req), CONFIG.tz) })
+      }
+    } catch (err) {
+      const code = Number(err.status || 500)
+      if (code >= 500) throw err
+      return fail(res, code, err.message)
     }
 
     if (method === 'POST' && route === '/manual') {

@@ -61,7 +61,7 @@ const timeLabel = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { ho
 const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok' : n >= 40 ? 'warn' : 'bad')
 
 const TABS = [
-  ['today', 'Today'], ['trends', 'Trends'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data'], ['connections', 'Connect'], ['account', 'Account']
+  ['today', 'Today'], ['trends', 'Trends'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data'], ['connections', 'Connect'], ['account', 'Account']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -343,6 +343,467 @@ function MetricDetail({ metricKey, overview, today, onBack, onManual }) {
   </div>
 }
 
+/* ---- Guided breathing -------------------------------------------------------
+ * Presets live here in the UI (Huawei Health style catalogues); only the user's
+ * own exercises and finished sessions are stored server-side. The player derives
+ * everything from one elapsed-time value: phases cycle in -> hold -> out ->
+ * pause, the bubble scales with the phase, and every phase change is announced
+ * in German (speechSynthesis de-DE) with an optional soft tone. */
+
+const fmtSec = v => (num(v) == null ? '-' : Number.isInteger(num(v)) ? String(num(v)) : String(num(v)).replace('.', ','))
+
+function rhythmOf(ex) {
+  return [ex.inS, ex.holdS, ex.outS, ex.pauseS].filter(v => num(v) > 0).map(fmtSec).join('-')
+}
+
+function buildPhases(ex) {
+  return [
+    { key: 'in', label: 'Einatmen', dur: num(ex.inS) || 0, instr: 'Atmen Sie durch die Nase ein – lassen Sie den Bauch sich dehnen' },
+    { key: 'hold', label: 'Halten', dur: num(ex.holdS) || 0, instr: 'Atem halten' },
+    { key: 'out', label: 'Ausatmen', dur: num(ex.outS) || 0, instr: 'Langsam durch die Nase ausatmen' },
+    { key: 'pause', label: 'Pause', dur: num(ex.pauseS) || 0, instr: 'Kurz innehalten' }
+  ].filter(p => p.dur > 0)
+}
+
+const PHASE_TONES = { in: 392, hold: 329.63, out: 293.66, pause: 261.63 }
+
+const BREATHING_PRESETS = [
+  {
+    id: 'preset-bauch', name: 'Bauchatmung', icon: '🫧', rhythm: '4-6',
+    inS: 4, holdS: 0, outS: 6, pauseS: 0, defaultMinutes: 3,
+    tint: '#e3f0ff', deep: '#33549e', glow: '#8ab6ff',
+    description: 'Eine ruhige Technik für den Alltag: Sie atmen bewusst langsam in den Bauch und verlangsamen so Herzschlag und Gedanken.',
+    result: 'Kann Anspannung lösen und das Nervensystem beruhigen.',
+    audience: 'Für Einsteiger und alle mit innerer Unruhe.',
+    technique: 'Legen Sie eine Hand auf den Bauch. Atmen Sie 4 Sekunden durch die Nase ein und spüren Sie, wie sich der Bauch dehnt. Atmen Sie anschließend 6 Sekunden langsam aus.'
+  },
+  {
+    id: 'preset-meditativ', name: 'Meditative Atmung', icon: '🧘', rhythm: '5-2-6',
+    inS: 5, holdS: 2, outS: 6, pauseS: 0, defaultMinutes: 3,
+    tint: '#e6e2ff', deep: '#5b4bc4', glow: '#a79bff',
+    description: 'Langsames Einatmen, kurzes Halten und langes Ausatmen – zur Vertiefung der Meditation.',
+    result: 'Fördert Fokus und Ruhe, vor der Meditation oder dem Schlaf.',
+    audience: 'Für Meditierende und alle, die abschalten möchten.',
+    technique: '5 Sekunden einatmen, 2 Sekunden halten, 6 Sekunden ausatmen. Wiederholen Sie den Zyklus ohne Hast.'
+  },
+  {
+    id: 'preset-478', name: '4-7-8-Atemtechnik', icon: '🌙', rhythm: '4-7-8',
+    inS: 4, holdS: 7, outS: 8, pauseS: 0, defaultMinutes: 3,
+    tint: '#ffe9d6', deep: '#b05c1e', glow: '#ffb26b',
+    description: 'Die bekannte Einschlaf-Technik: einatmen, lange halten, doppelt so lange ausatmen.',
+    result: 'Kann beim Einschlafen helfen und abendliche Unruhe senken.',
+    audience: 'Für Menschen mit Einschlafschwierigkeiten.',
+    technique: '4 Sekunden durch die Nase einatmen, 7 Sekunden halten und 8 Sekunden langsam durch den Mund ausatmen.'
+  },
+  {
+    id: 'preset-box', name: 'Box-Atmung', icon: '⬛', rhythm: '4-4-4-4',
+    inS: 4, holdS: 4, outS: 4, pauseS: 4, defaultMinutes: 3,
+    tint: '#d9f4e3', deep: '#237a4b', glow: '#7fd6a8',
+    description: 'Atmung in vier gleich langen Phasen, wie ein Quadrat – für Konzentration und innere Stabilität. Auch als dreidimensionale Atmung bekannt.',
+    result: 'Kann Fokus und Gelassenheit vor anspruchsvollen Aufgaben stärken.',
+    audience: 'Für Sportler, Vielbeschäftigte und alle unter Druck.',
+    technique: '4 Sekunden einatmen, 4 Sekunden halten, 4 Sekunden ausatmen, 4 Sekunden halten – wie die vier Seiten einer Box.'
+  },
+  {
+    id: 'preset-resonanz', name: 'Resonanzatmung', icon: '〰️', rhythm: '5,5-5,5',
+    inS: 5.5, holdS: 0, outS: 5.5, pauseS: 0, defaultMinutes: 3,
+    tint: '#d8f6f3', deep: '#147a74', glow: '#66d9d2',
+    description: 'Ein- und Ausatmen gleich lang im Wohlfühl-Rhythmus von etwa fünfeinhalb Sekunden – ohne Pause dazwischen.',
+    result: 'Kann die Herzratenvariabilität und das innere Gleichgewicht unterstützen.',
+    audience: 'Für alle, die Stress abbauen und ruhig bleiben möchten.',
+    technique: '5,5 Sekunden einatmen und 5,5 Sekunden ausatmen, weich und gleichmäßig, ganz ohne zu stoppen.'
+  },
+  {
+    id: 'preset-tief', name: 'Tiefes Atmen', icon: '🌬️', rhythm: '6-2-7',
+    inS: 6, holdS: 2, outS: 7, pauseS: 0, defaultMinutes: 3,
+    tint: '#ffe3ec', deep: '#b0345f', glow: '#ff9dbd',
+    description: 'Tiefes Atmen mit kurzem Halten – für mehr Ruhe und ein bewusstes Körpergefühl.',
+    result: 'Kann die Körperwahrnehmung verbessern und Anspannung lösen.',
+    audience: 'Für alle, die bewusst tief durchatmen möchten.',
+    technique: '6 Sekunden tief einatmen, 2 Sekunden halten und 7 Sekunden langsam ausatmen.'
+  }
+]
+
+const breathingFromApi = row => {
+  const ex = {
+    id: 'custom-' + row.id, dbId: row.id, custom: true, name: row.name,
+    description: row.description || '', technique: row.description || '',
+    inS: row.in_s, holdS: row.hold_s, outS: row.out_s, pauseS: row.pause_s,
+    defaultMinutes: row.default_minutes, icon: '✨',
+    tint: '#e8e6ff', deep: '#4b3f9e', glow: '#9d8fff'
+  }
+  ex.rhythm = rhythmOf(ex)
+  return ex
+}
+
+function DurationPicker({ value, onChange }) {
+  return <div className="hh-bpills" role="group" aria-label="Duration">
+    {[1, 3, 5, 10].map(m =>
+      <button key={m} type="button" className={'hh-pill small' + (value === m ? ' on' : '')}
+        onClick={() => onChange(m)}>{m} Min.</button>)}
+  </div>
+}
+
+function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
+  const phases = useMemo(() => buildPhases(exercise), [exercise])
+  const cycle = phases.reduce((sum, p) => sum + p.dur, 0)
+  const target = minutes * 60
+  const [stage, setStage] = useState('countdown')
+  const [count, setCount] = useState(3)
+  const [elapsed, setElapsed] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const [voiceOn, setVoiceOn] = useState(true)
+  const [toneOn, setToneOn] = useState(true)
+  const [confirmEnd, setConfirmEnd] = useState(false)
+  const elapsedRef = useRef(0)
+  const startedAtRef = useRef(new Date().toISOString())
+  const audioRef = useRef(null)
+  const lastPhaseRef = useRef('')
+  const finishedRef = useRef(false)
+
+  const speak = useCallback(text => {
+    if (!voiceOn || typeof window === 'undefined' || !('speechSynthesis' in window)) return
+    try {
+      window.speechSynthesis.cancel()
+      const u = new SpeechSynthesisUtterance(text)
+      u.lang = 'de-DE'
+      u.rate = 0.92
+      window.speechSynthesis.speak(u)
+    } catch {}
+  }, [voiceOn])
+
+  const tone = useCallback(freq => {
+    if (!toneOn) return
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext
+      if (!Ctx) return
+      if (!audioRef.current) audioRef.current = new Ctx()
+      const ctx = audioRef.current
+      if (ctx.state === 'suspended') ctx.resume()
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = freq
+      const t = ctx.currentTime
+      gain.gain.setValueAtTime(0.0001, t)
+      gain.gain.exponentialRampToValueAtTime(0.07, t + 0.15)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.9)
+      osc.connect(gain).connect(ctx.destination)
+      osc.start(t)
+      osc.stop(t + 1)
+    } catch {}
+  }, [toneOn])
+
+  useEffect(() => {
+    if (stage !== 'countdown') return
+    if (count > 0) {
+      speak(String(count))
+      tone(440)
+      const t = setTimeout(() => setCount(c => c - 1), 900)
+      return () => clearTimeout(t)
+    }
+    setStage('active')
+  }, [stage, count, speak, tone])
+
+  useEffect(() => {
+    if (stage !== 'active' || paused) return
+    const iv = setInterval(() => {
+      elapsedRef.current = Math.min(target, Math.round((elapsedRef.current + 0.1) * 10) / 10)
+      setElapsed(elapsedRef.current)
+      if (elapsedRef.current >= target) {
+        clearInterval(iv)
+        setStage('done')
+      }
+    }, 100)
+    return () => clearInterval(iv)
+  }, [stage, paused, target])
+
+  const cyclePos = cycle > 0 ? elapsed % cycle : 0
+  let phase = phases[0]
+  let phaseElapsed = 0
+  let acc = 0
+  for (const p of phases) {
+    if (cyclePos < acc + p.dur) { phase = p; phaseElapsed = cyclePos - acc; break }
+    acc += p.dur
+    phase = p
+    phaseElapsed = p.dur
+  }
+  const ease = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
+  const phaseProgress = phase && phase.dur > 0 ? Math.min(1, phaseElapsed / phase.dur) : 0
+  const scale = !phase ? 1
+    : phase.key === 'in' ? 1 + 0.45 * ease(phaseProgress)
+    : phase.key === 'hold' ? 1.45
+    : phase.key === 'out' ? 1.45 - 0.45 * ease(phaseProgress) : 1
+  const breathNo = cycle > 0 ? Math.floor(elapsed / cycle) + 1 : 1
+  const phaseKey = `${cycle > 0 ? Math.floor(elapsed / cycle) : 0}:${phase?.key || ''}`
+
+  useEffect(() => {
+    if (stage !== 'active' || paused || !phase) return
+    if (lastPhaseRef.current === phaseKey) return
+    lastPhaseRef.current = phaseKey
+    speak(phase.label)
+    tone(PHASE_TONES[phase.key] || 392)
+  }, [stage, paused, phase, phaseKey, speak, tone])
+
+  const save = useCallback(completed => {
+    if (finishedRef.current) return
+    finishedRef.current = true
+    try { window.speechSynthesis?.cancel() } catch {}
+    const breaths = elapsedRef.current <= 0 || cycle <= 0 ? 0 : Math.ceil(elapsedRef.current / cycle - 1e-9)
+    onFinish({
+      exerciseName: exercise.name, durationS: Math.round(elapsedRef.current),
+      breaths, completed, startedAt: startedAtRef.current
+    })
+  }, [cycle, exercise.name, onFinish])
+
+  useEffect(() => {
+    if (stage !== 'done') return
+    speak('Übung abgeschlossen')
+    tone(523.25)
+    const t = setTimeout(() => save(true), 1200)
+    return () => clearTimeout(t)
+  }, [stage, save, speak, tone])
+
+  useEffect(() => () => {
+    try { window.speechSynthesis?.cancel() } catch {}
+    if (audioRef.current) { try { audioRef.current.close() } catch {} }
+  }, [])
+
+  const togglePause = () => {
+    if (paused) {
+      lastPhaseRef.current = ''
+      setPaused(false)
+    } else {
+      setPaused(true)
+      try { window.speechSynthesis?.cancel() } catch {}
+    }
+  }
+  const endNow = () => { if (stage === 'countdown') onClose(); else save(false) }
+
+  return <div className="hh-player" data-phase={phase?.key || ''} role="dialog" aria-modal="true" aria-label={`${exercise.name} läuft`}
+    style={{ backgroundImage: `linear-gradient(160deg, ${exercise.deep || '#33549e'} 0%, #10131f 78%)` }}>
+    <div className="hh-player-top">
+      <div className="hh-player-title">
+        <h2>{exercise.name}</h2>
+        <span>{fmtClock(target)} · Rhythmus {exercise.rhythm}</span>
+      </div>
+      <div className="hh-player-toggles">
+        <button type="button" className="hh-player-tool" aria-label={voiceOn ? 'Sprachansage aus' : 'Sprachansage an'}
+          aria-pressed={voiceOn} onClick={() => setVoiceOn(v => !v)}>{voiceOn ? '🔊' : '🔇'}</button>
+        <button type="button" className="hh-player-tool" aria-label={toneOn ? 'Töne aus' : 'Töne an'}
+          aria-pressed={toneOn} onClick={() => setToneOn(v => !v)}>{toneOn ? '🎵' : '🔕'}</button>
+      </div>
+    </div>
+
+    {stage === 'countdown' && <div className="hh-countdown" aria-live="polite">{count}</div>}
+    {stage === 'done' && <div className="hh-countdown" aria-live="polite">✓</div>}
+    {stage === 'active' && <>
+      <div className="hh-breath-wrap">
+        <div className="hh-breath-bubble"
+          style={{ transform: `scale(${scale})`, background: `radial-gradient(circle at 35% 30%, ${exercise.glow || '#8ab6ff'}, ${exercise.deep || '#33549e'})` }}>
+          <strong>{phase?.label}</strong>
+          <span>{phase?.instr}</span>
+          <em>{Math.max(0, Math.ceil((phase?.dur || 0) - phaseElapsed))}s</em>
+        </div>
+      </div>
+      <div className="hh-player-meta">
+        <span>Atemzug {breathNo}</span>
+        <span>{fmtClock(Math.max(0, target - elapsed))} übrig</span>
+      </div>
+      <Bar value={elapsed} max={target} color="#ffffff" />
+    </>}
+
+    <div className="hh-player-actions">
+      {stage === 'active' && <button type="button" className="hh-btn primary" onClick={togglePause}>
+        {paused ? 'Fortsetzen' : 'Pause'}
+      </button>}
+      {stage !== 'done' && <button type="button" className="hh-btn secondary hh-btn-end"
+        onClick={() => (confirmEnd ? endNow() : setConfirmEnd(true))}>
+        {confirmEnd ? 'Wirklich beenden?' : 'Beenden'}
+      </button>}
+    </div>
+  </div>
+}
+
+function ExerciseCard({ ex, onOpen, onStart }) {
+  const [minutes, setMinutes] = useState([1, 3, 5, 10].includes(ex.defaultMinutes) ? ex.defaultMinutes : 3)
+  return <div className="hh-bcard" style={{ background: ex.tint }}>
+    <button type="button" className="hh-bcard-main" onClick={onOpen} aria-label={`${ex.name} Details`}>
+      <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.65)' }} aria-hidden="true">{ex.icon}</span>
+      <span className="hh-bcard-name">{ex.name}</span>
+      <span className="hh-bcard-rhythm">{ex.rhythm}</span>
+    </button>
+    <DurationPicker value={minutes} onChange={setMinutes} />
+    <button type="button" className="hh-btn primary hh-bstart" onClick={() => onStart(ex, minutes)}>▶ Starten</button>
+  </div>
+}
+
+function BreathingForm({ initial, onClose, onSaved }) {
+  const editing = !!(initial && initial.dbId)
+  const [name, setName] = useState(initial?.name || '')
+  const [description, setDescription] = useState(initial?.description || '')
+  const [inS, setInS] = useState(initial ? String(initial.inS) : '4')
+  const [holdS, setHoldS] = useState(initial ? String(initial.holdS) : '0')
+  const [outS, setOutS] = useState(initial ? String(initial.outS) : '6')
+  const [pauseS, setPauseS] = useState(initial ? String(initial.pauseS) : '0')
+  const [minutes, setMinutes] = useState(initial?.defaultMinutes || 3)
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const parse = v => {
+    const n = Number(String(v).trim().replace(',', '.'))
+    return Number.isFinite(n) ? n : null
+  }
+  const submit = async () => {
+    setMsg('')
+    const body = { name: name.trim(), description: description.trim(), inS: parse(inS), holdS: parse(holdS), outS: parse(outS), pauseS: parse(pauseS), defaultMinutes: Number(minutes) }
+    if (!body.name) { setMsg('Bitte einen Namen geben.'); return }
+    if ([body.inS, body.holdS, body.outS, body.pauseS].some(v => v == null)) { setMsg('Bitte alle Dauer-Felder als Zahlen eintragen.'); return }
+    setBusy(true)
+    try {
+      await sendJson(editing ? 'breathing-exercises/' + initial.dbId : 'breathing-exercises', editing ? 'PUT' : 'POST', body)
+      onSaved()
+    } catch (e) {
+      setMsg(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="hh-sheet-back" onClick={onClose}>
+    <div className="hh-sheet" role="dialog" aria-modal="true" aria-label={editing ? 'Übung bearbeiten' : 'Eigene Übung'}
+      onClick={e => e.stopPropagation()}>
+      <div className="hh-sheet-head">
+        <h2>{editing ? 'Übung bearbeiten' : 'Eigene Übung'}</h2>
+        <button type="button" className="hh-link" onClick={onClose}>Cancel</button>
+      </div>
+      <label className="hh-field"><span>Name</span>
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="z. B. Abendruhe" />
+      </label>
+      <label className="hh-field"><span>Beschreibung / Technik</span>
+        <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="Was ist die Idee dieser Übung?" />
+      </label>
+      <div className="hh-form-row">
+        <label className="hh-field"><span>Einatmen (Sekunden)</span>
+          <input inputMode="decimal" value={inS} onChange={e => setInS(e.target.value)} />
+        </label>
+        <label className="hh-field"><span>Halten (Sekunden)</span>
+          <input inputMode="decimal" value={holdS} onChange={e => setHoldS(e.target.value)} />
+        </label>
+      </div>
+      <div className="hh-form-row">
+        <label className="hh-field"><span>Ausatmen (Sekunden)</span>
+          <input inputMode="decimal" value={outS} onChange={e => setOutS(e.target.value)} />
+        </label>
+        <label className="hh-field"><span>Pause nach Ausatmen (Sekunden)</span>
+          <input inputMode="decimal" value={pauseS} onChange={e => setPauseS(e.target.value)} />
+        </label>
+      </div>
+      <label className="hh-field"><span>Standard-Dauer</span>
+        <select value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
+          {[1, 3, 5, 10].map(m => <option key={m} value={m}>{m} Min.</option>)}
+        </select>
+      </label>
+      {msg && <div className="hh-error small" role="alert">{msg}</div>}
+      <button type="button" className="hh-btn primary hh-sheet-save" disabled={busy} onClick={submit}>
+        {busy ? 'Saving…' : editing ? 'Änderungen speichern' : 'Übung speichern'}
+      </button>
+    </div>
+  </div>
+}
+
+function BreathingHome({ refreshKey, onStart, onManual }) {
+  const [customs, setCustoms] = useState([])
+  const [sessions, setSessions] = useState(null)
+  const [selId, setSelId] = useState(null)
+  const [formFor, setFormFor] = useState(null)
+  const [detailMinutes, setDetailMinutes] = useState(3)
+  const [err, setErr] = useState('')
+  const load = useCallback(async () => {
+    try {
+      const [e, s] = await Promise.all([getJson('breathing-exercises'), getJson('breathing-sessions?limit=20')])
+      setCustoms((e.exercises || []).map(breathingFromApi))
+      setSessions(s.sessions || [])
+      setErr('')
+    } catch (e) {
+      setErr(e.message)
+    }
+  }, [])
+  useEffect(() => { load() }, [load, refreshKey])
+
+  const all = [...BREATHING_PRESETS, ...customs]
+  const sel = all.find(x => x.id === selId) || null
+  const openDetail = ex => { setSelId(ex.id); setDetailMinutes([1, 3, 5, 10].includes(ex.defaultMinutes) ? ex.defaultMinutes : 3) }
+  const remove = async ex => {
+    if (typeof window !== 'undefined' && !window.confirm(`„${ex.name}“ wirklich löschen?`)) return
+    try {
+      await sendJson('breathing-exercises/' + ex.dbId, 'DELETE', {})
+      setSelId(null)
+      await load()
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+
+  if (sel) return <Card title="Atemübungen" sub={sel.name}>
+    <div className="hh-bdetail">
+      <div className="hh-sheet-head">
+        <h2>{sel.name}</h2>
+        <button type="button" className="hh-link" onClick={() => setSelId(null)}>← Alle Übungen</button>
+      </div>
+      <div className="hh-bhero" style={{ background: sel.tint }}>
+        <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.65)' }} aria-hidden="true">{sel.icon}</span>
+        <div>
+          <strong>{sel.rhythm}</strong>
+          <span>{fmtSec(sel.inS)}s ein · {fmtSec(sel.holdS)}s halten · {fmtSec(sel.outS)}s aus{num(sel.pauseS) > 0 ? ` · ${fmtSec(sel.pauseS)}s Pause` : ''}</span>
+        </div>
+      </div>
+      {sel.description && <section className="hh-bsection"><h3>Einführung</h3><p>{sel.description}</p></section>}
+      {sel.result && <section className="hh-bsection"><h3>Ergebnis</h3><p>{sel.result}</p></section>}
+      {sel.audience && <section className="hh-bsection"><h3>Zielgruppe</h3><p>{sel.audience}</p></section>}
+      {sel.technique && sel.technique !== sel.description && <section className="hh-bsection"><h3>Technik</h3><p>{sel.technique}</p></section>}
+      <DurationPicker value={detailMinutes} onChange={setDetailMinutes} />
+      <button type="button" className="hh-btn primary hh-sheet-save" onClick={() => onStart(sel, detailMinutes)}>
+        ▶ Übung starten ({detailMinutes} Min.)
+      </button>
+      {sel.custom && <div className="hh-actions">
+        <button type="button" className="hh-btn secondary" onClick={() => setFormFor(sel)}>Bearbeiten</button>
+        <button type="button" className="hh-btn secondary" onClick={() => remove(sel)}>Löschen</button>
+      </div>}
+    </div>
+    {formFor && <BreathingForm initial={formFor.dbId ? formFor : null}
+      onClose={() => setFormFor(null)} onSaved={async () => { setFormFor(null); await load() }} />}
+  </Card>
+
+  return <>
+    <Card title="Atemübungen" sub="Geführte Atmung mit Animation und deutscher Stimme"
+      right={<button type="button" className="hh-btn secondary" onClick={() => onManual('respiration')}>+ Wert eintragen</button>}>
+      {err && <div className="hh-error small" role="alert">{err}</div>}
+      <div className="hh-bgrid">
+        {all.map(ex => <ExerciseCard key={ex.id} ex={ex} onOpen={() => openDetail(ex)} onStart={onStart} />)}
+        <button type="button" className="hh-bcard hh-badd" onClick={() => setFormFor({})}>
+          <span className="hh-badd-plus" aria-hidden="true">+</span>
+          <span className="hh-bcard-name">Eigene Übung</span>
+          <span className="hh-tile-sub">Name, Rhythmus und Dauer selbst festlegen</span>
+        </button>
+      </div>
+      <p className="hh-note">Die Atemfrequenz einer abgeschlossenen Übung erscheint danach auf der Respiration-Kachel. Einzelne Messwerte erfasst du weiterhin über „+ Wert eintragen“.</p>
+    </Card>
+
+    <Card title="Verlauf" sub="Deine letzten Atemübungen">
+      {!sessions && <Empty>Laden…</Empty>}
+      {sessions && sessions.length === 0 && <Empty>Noch keine Atemübung gemacht. Starte deine erste oben.</Empty>}
+      {sessions && sessions.map(s => <div key={s.id} className="hh-row">
+        <span>{s.exercise_name}
+          <small className="hh-blocksub">{dayLabel(String(s.started_at).slice(0, 10))} · {fmtClock(s.duration_s)} · {s.breaths} Atemzüge</small>
+        </span>
+        <span>{s.rate_per_min == null ? '-' : `${fmt(s.rate_per_min, 1)}/min`} · {s.completed ? 'abgeschlossen' : 'beendet'}</span>
+      </div>)}
+    </Card>
+
+    {formFor && <BreathingForm initial={formFor.dbId ? formFor : null}
+      onClose={() => setFormFor(null)} onSaved={async () => { setFormFor(null); await load() }} />}
+  </>
+}
+
 function Empty({ children }) {
   return <div className="hh-empty">{children}</div>
 }
@@ -424,7 +885,7 @@ function ConnectionsPage({ status, busy, onSync }) {
 }
 
 export default function HealthHub({ initialTab } = {}) {
-  const [tab, setTab] = useState(initialTab === 'account' ? 'account' : 'today')
+  const [tab, setTab] = useState(TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
   const [days, setDays] = useState(30)
   const [overview, setOverview] = useState(null)
   const [status, setStatus] = useState(null)
@@ -436,6 +897,8 @@ export default function HealthHub({ initialTab } = {}) {
   const [selActivity, setSelActivity] = useState(null)
   const [selMetric, setSelMetric] = useState(null)
   const [manualMetric, setManualMetric] = useState(null)
+  const [player, setPlayer] = useState(null)
+  const [breathKey, setBreathKey] = useState(0)
   const [savedMsg, setSavedMsg] = useState('')
   const [goalForm, setGoalForm] = useState(null)
   const [uploadMsg, setUploadMsg] = useState('')
@@ -573,7 +1036,7 @@ export default function HealthHub({ initialTab } = {}) {
       </button>
     </div>
 
-    <Tabs value={tab} onChange={next => { setTab(next); setSelMetric(null); setSavedMsg('') }} />
+    <Tabs value={tab} onChange={next => { setTab(next); setSelMetric(null) }} />
     {error && <div className="hh-error" role="alert">{error}</div>}
     {!overview && !error && <div className="hh-loading">Loading health data…</div>}
 
@@ -680,7 +1143,7 @@ export default function HealthHub({ initialTab } = {}) {
               sub={todayRow.glucose == null ? 'not synced yet' : 'today'}>
               {sparkOf('glucose', 'var(--orange)')}
             </Tile>
-            <Tile metaKey="respiration" onClick={() => setSelMetric('respiration')}
+            <Tile metaKey="respiration" onClick={() => setTab('breathing')}
               value={`${fmt(todayRow.respiration, 1)} /min`}
               sub={todayRow.respiration == null ? 'not synced yet' : 'today'}>
               {sparkOf('respiration', 'var(--teal)')}
@@ -722,6 +1185,9 @@ export default function HealthHub({ initialTab } = {}) {
         </Card>
       </div>
     </>}
+
+    {overview && tab === 'breathing' && <BreathingHome refreshKey={breathKey} onManual={openManual}
+      onStart={(exercise, minutes) => setPlayer({ exercise, minutes })} />}
 
     {overview && tab === 'goal' && goalForm && <>
       <Card title="Goal" sub="What the calorie target is built on">
@@ -946,6 +1412,19 @@ export default function HealthHub({ initialTab } = {}) {
     </>}
 
     {tab === 'connections' && <ConnectionsPage status={status} busy={busy} onSync={syncNow} />}
+    {player && <BreathingPlayer exercise={player.exercise} minutes={player.minutes}
+      onClose={() => setPlayer(null)}
+      onFinish={async payload => {
+        try {
+          await sendJson('breathing-sessions', 'POST', payload)
+          setSavedMsg(`Atemübung gespeichert: ${payload.exerciseName} · ${payload.breaths} Atemzüge${payload.completed ? '' : ' (vorzeitig beendet)'}.`)
+        } catch (e) {
+          setError(e.message)
+        }
+        setPlayer(null)
+        setBreathKey(k => k + 1)
+        await load()
+      }} />}
     {manualMetric && <ManualEntry initialMetric={manualMetric} defaultDay={today} onClose={() => setManualMetric(null)} onSaved={manualSaved} />}
   </div>
 }
