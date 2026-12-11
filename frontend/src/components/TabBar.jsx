@@ -9,6 +9,8 @@ import { DEMO } from '../lib/demo.js'
 import { offlineBuild } from '../lib/build-caps.js'
 import Icon from './Icon.jsx'
 import Elapsed from './Elapsed.jsx'
+import { useUI } from '../store/useUI.js'
+import { Button, Row } from './ui.jsx'
 import { useConnectionTrouble } from './SyncBanner.jsx'
 import { retapTab } from '../lib/scroll-top.js'
 
@@ -26,6 +28,22 @@ function Tab({ active, icon, label, onClick, dot, tour }) {
 
 // How long a press on Start is held before it opens the picker instead (#930).
 export const START_HOLD_MS = 450
+
+/* The quick-start sheet behind a tap on Los (with no session running): outdoor
+ * training with GPS (the old tap behaviour), a breathing exercise, sleep, or a
+ * manual vital/meal entry in the Health Hub. A long press still opens the
+ * workout picker, and with a session running Los resumes it directly. */
+function QuickStartSheet({ close, onOutdoor, nav }) {
+  const go = path => () => { close(); nav(path) }
+  return <>
+    <h3>Schnellstart</h3>
+    <Row icon="figureRun" iconTint="var(--green)" title="Outdoor-Training & GPS" accessory="chevron" onClick={onOutdoor} />
+    <Row icon="heart" iconTint="var(--red)" title="Atemübung starten" accessory="chevron" onClick={go('/health-hub/breathing')} />
+    <Row icon="moon" iconTint="var(--indigo)" title="Schlaf aufzeichnen" accessory="chevron" onClick={go('/health-hub/sleep')} />
+    <Row icon="plus" iconTint="var(--acc)" title="Vitalwert / Mahlzeit eintragen" accessory="chevron" onClick={go('/health-hub/manual')} />
+    <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>
+  </>
+}
 
 export default function TabBar({ onStart, onPick }) {
   const nav = useNavigate()
@@ -87,6 +105,15 @@ export default function TabBar({ onStart, onPick }) {
     }, START_HOLD_MS)
   }
   const holdEnd = () => { if (hold.current !== 'fired') { clearTimeout(hold.current); hold.current = null } }
+  // A tap with nothing running opens the quick-start sheet; with a session
+  // running Los keeps resuming it, exactly as before.
+  const tapStart = () => {
+    if (hold.current === 'fired') { hold.current = null; return }
+    if (S.active) { startWorkout(); return }
+    useUI.getState().openSheet(close => (
+      <QuickStartSheet close={close} nav={nav} onOutdoor={() => { close(); startWorkout() }} />
+    ))
+  }
 
   return (
     <nav id="tabbar">
@@ -100,7 +127,7 @@ export default function TabBar({ onStart, onPick }) {
           A live session you stepped away from shows its running time instead of a word, the
           button still named Resume; a past workout being edited or logged after the fact has no
           clock to run. */}
-      <button data-tour="start" className={'start' + (S.active ? ' rec' : '') + (S.active && cur === 'workout' ? ' on' : '')} onClick={startWorkout}
+      <button data-tour="start" className={'start' + (S.active ? ' rec' : '') + (S.active && cur === 'workout' ? ' on' : '')} onClick={tapStart}
         onPointerDown={holdStart} onPointerUp={holdEnd} onPointerLeave={holdEnd} onPointerCancel={holdEnd}
         onContextMenu={e => { if (!S.active && onPick) e.preventDefault() }}
         aria-label={running ? t('Resume') : undefined}>

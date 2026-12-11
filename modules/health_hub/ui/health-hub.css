@@ -2,7 +2,7 @@
  * picker and the seasonal themes apply without a second palette. Only layout and the few shapes
  * specific to this screen live here. */
 
-.health-hub { display: flex; flex-direction: column; gap: 10px; padding-bottom: 110px; }
+.health-hub { display: flex; flex-direction: column; gap: 10px; padding-bottom: 120px; }
 
 .hh-tabs {
   display: flex; gap: 4px; padding: 4px; border-radius: 999px;
@@ -422,3 +422,148 @@
 .hh-konto .hh-note { color: #aeb9c9; }
 .hh-konto .hh-btn.secondary { background: rgba(255,255,255,.08); color: #e6edf7; border-color: rgba(255,255,255,.16); }
 .hh-part-head { font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-2); margin: 14px 0 2px; }
+
+/* Touch targets and overflow safety on narrow phones. */
+.hh-btn { min-height: 44px; }
+.hh-pill { min-height: 40px; }
+.hh-tab { min-height: 40px; }
+.hh-card, .hh-tile, .hh-bcard { min-width: 0; }
+.hh-card audio, .hh-sheet audio { max-width: 100%; }
+.hh-iconbtn {
+  width: 44px; height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; font-size: 1.1rem; background: var(--surface-2, var(--surface));
+  border: 1px solid var(--sep, rgba(128,128,128,.16));
+}
+.hh-iconbtn.small { width: 36px; height: 36px; font-size: .95rem; }
+
+/* Health hero: date + steps progress on the left, clover or rings on the right. */
+.hh-hero { background: rgba(22, 27, 34, 0.88); color: #f2f5fa; border: 1px solid rgba(255,255,255,.09); box-shadow: 0 14px 36px -18px rgba(0,0,0,.55); }
+.hh-hero-main { display: flex; flex-direction: column; gap: 14px; }
+.hh-hero-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.hh-hero-date { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.hh-hero-date strong { display: block; font-size: 1.05rem; }
+.hh-hero-date span { color: #aeb9c9; font-size: var(--fs-caption, .72rem); }
+.hh-hero-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.hh-hero-steps strong { font-size: 1.9rem; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.hh-hero-steps span { color: #aeb9c9; font-size: var(--fs-footnote, .82rem); }
+.hh-hero .hh-bar { background: rgba(255,255,255,.14); }
+.hh-hero-widget { align-self: center; }
+.hh-cloverwrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.hh-cloverlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; font-size: var(--fs-caption, .7rem); color: #c3cedd; }
+.hh-cloverlegend i {
+  display: inline-block; width: 10px; height: 10px; margin-right: 5px;
+  border-radius: 0 60% 0 60%; transform: rotate(45deg); background: rgba(255,255,255,.18);
+}
+.hh-cloverlegend i.on { background: #3ddc84; }
+@media (min-width: 560px) {
+  .hh-hero-main { flex-direction: row; align-items: center; }
+}
+
+/* Month calendar with a mini clover on every day. */
+.hh-calnav { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; }
+.hh-calnav strong { font-size: 1rem; }
+.hh-navbtn { min-width: 44px; }
+.hh-calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.hh-calhead span { text-align: center; font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-2); padding: 4px 0; }
+.hh-calcell {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 54px;
+  padding: 6px 2px 4px; border-radius: 12px; font-size: var(--fs-footnote, .82rem);
+}
+.hh-calcell.on { background: var(--acc-soft, var(--surface-2)); box-shadow: inset 0 0 0 1.5px var(--acc-ink); }
+.hh-calcell.today > span:first-child { color: var(--acc-ink); font-weight: 800; }
+.hh-minileaf { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5px; width: 15px; height: 15px; }
+.hh-minileaf i { border-radius: 0 60% 0 60%; transform: rotate(45deg); background: rgba(128,128,128,.35); }
+.hh-minileaf i.on { background: #35c26a; }
+
+/* Interactive charts shared by all detail pages. */
+.hh-chartwrap { margin-top: 10px; }
+.hh-chart { position: relative; height: 150px; display: flex; align-items: flex-end; gap: 2px; }
+.hh-barcol {
+  flex: 1 1 0; min-width: 0; min-height: 4px; padding: 0; border-radius: 4px 4px 0 0;
+  opacity: .82; transition: opacity .12s ease, box-shadow .12s ease;
+}
+.hh-barcol.on { opacity: 1; box-shadow: 0 0 0 1.5px #fff inset; }
+.hh-crosshair {
+  position: absolute; top: 0; bottom: 22px; width: 2px; margin-left: -1px;
+  background: rgba(255,255,255,.75); pointer-events: none;
+}
+.hh-charttip { text-align: center; color: var(--label-2); font-size: var(--fs-caption, .74rem); margin-top: 8px; min-height: 1.2em; font-variant-numeric: tabular-nums; }
+.hh-twochart { width: 100%; height: auto; display: block; }
+.hh-twopoint { cursor: pointer; }
+.hh-legend-sys { color: #c99700; }
+.hh-legend-dia { color: #4dabf7; }
+.hh-periodbar { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.hh-periodnav { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: var(--fs-footnote, .82rem); font-weight: 600; }
+.hh-chartpick { text-align: center; color: var(--label-2); font-size: var(--fs-caption, .74rem); }
+
+/* Donuts. */
+.hh-donutwrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; }
+.hh-donut { width: 150px; height: 150px; }
+.hh-donut-center { position: absolute; top: 75px; transform: translateY(-50%); text-align: center; pointer-events: none; }
+.hh-donut-center strong { display: block; font-size: 1.15rem; }
+.hh-donut-center span { font-size: var(--fs-caption, .68rem); color: var(--label-2); }
+.hh-donut-legend { display: flex; flex-wrap: wrap; gap: 5px 14px; justify-content: center; font-size: var(--fs-caption, .74rem); color: var(--label-2); }
+.hh-donut-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+
+/* Sleep hypnogram. */
+.hh-hypno { margin-top: 10px; }
+.hh-hypno-track { display: flex; height: 44px; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.hh-hypno-track span { display: block; height: 100%; }
+.hh-hypno input[type="range"] { width: 100%; margin: 10px 0 2px; accent-color: var(--acc); min-height: 32px; }
+.hh-hypno-read { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.hh-sleepmetrics { margin-top: 10px; }
+.hh-sleep-left { font-size: clamp(2.6rem, 13vw, 5rem); }
+
+/* SpO2 range capsules. */
+.hh-spo2ranges { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
+.hh-spo2row { display: grid; grid-template-columns: 84px 1fr 78px; align-items: center; gap: 10px; font-size: var(--fs-caption, .74rem); }
+.hh-spo2day { color: var(--label-2); font-variant-numeric: tabular-nums; }
+.hh-spo2track {
+  position: relative; height: 12px; border-radius: 999px;
+  background: linear-gradient(90deg, #ffa94d 0 66.6%, #51cf66 66.6% 100%); opacity: .9;
+}
+.hh-spo2seg { position: absolute; top: -2px; bottom: -2px; border-radius: 999px; background: #fff; border: 1.5px solid rgba(0,0,0,.35); }
+.hh-spo2val { text-align: end; font-variant-numeric: tabular-nums; }
+.hh-spo2scale { display: flex; justify-content: space-between; color: var(--label-3); font-size: .68rem; margin-left: 94px; margin-right: 88px; }
+
+/* Tasks & time pills. */
+.hh-task { border-top: 1px solid var(--sep, rgba(128,128,128,.14)); padding: 12px 0 4px; margin-top: 8px; }
+.hh-task-head { display: flex; justify-content: space-between; align-items: center; }
+.hh-task-kind { font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-2); }
+.hh-task-title { font-weight: 700; font-size: var(--fs-body, .95rem); margin-top: 2px; }
+.hh-task-title small { color: var(--label-2); font-weight: 500; }
+.hh-task-sub { color: var(--label-3); font-size: var(--fs-caption, .72rem); margin-top: 2px; }
+.hh-timepills { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.hh-timepill {
+  min-height: 40px; padding: 8px 13px; border-radius: 999px; font-variant-numeric: tabular-nums;
+  background: var(--surface-2, var(--surface)); border: 1px solid var(--sep, rgba(128,128,128,.2));
+  font-size: var(--fs-footnote, .82rem); font-weight: 600;
+}
+.hh-timepill.on { background: var(--green); color: #06281a; border-color: transparent; }
+.hh-timepill.add { border-style: dashed; color: var(--acc-ink); }
+.hh-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.hh-chip {
+  min-height: 40px; padding: 8px 13px; border-radius: 999px; font-size: var(--fs-footnote, .8rem);
+  background: var(--surface-2, var(--surface)); border: 1px solid var(--sep, rgba(128,128,128,.2)); color: var(--label-2);
+}
+.hh-chip.on { background: var(--acc); color: var(--on-acc, #000); border-color: transparent; font-weight: 650; }
+.hh-catalog { border-top: 1px solid var(--sep, rgba(128,128,128,.14)); margin-top: 14px; padding-top: 6px; }
+.hh-catalog h3 { font-size: var(--fs-footnote, .85rem); font-weight: 700; margin: 12px 0 8px; }
+.hh-templates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hh-template {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 48px;
+  padding: 10px 12px; border-radius: 12px; text-align: start;
+  background: var(--surface-2, var(--surface)); border: 1px solid var(--sep, rgba(128,128,128,.16));
+  font-size: var(--fs-footnote, .8rem); font-weight: 600;
+}
+.hh-insight {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 10px 0; border-top: 1px solid var(--sep, rgba(128,128,128,.14)); font-size: var(--fs-footnote, .85rem); line-height: 1.45;
+}
+.hh-insight:first-of-type { border-top: 0; }
+.hh-insight span { flex: 1; min-width: 180px; }
+.hh-subhead { font-size: var(--fs-footnote, .85rem); font-weight: 700; margin: 16px 0 2px; }
+.hh-statistik { display: flex; flex-direction: column; gap: 10px; }
+.hh-statistik .hh-range { flex-wrap: wrap; }
+.hh-mealrow { align-items: end; }
+.hh-btn.danger { color: var(--red); }

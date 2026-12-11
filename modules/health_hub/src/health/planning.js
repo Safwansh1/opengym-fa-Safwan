@@ -1,0 +1,247 @@
+/* Health planning storage: personal tasks with tickable time slots, daily
+ * goals, the illness diary and doctor reports. Slot times are derived by the
+ * UI from rhythm + time window (see taskSlotsForDay there); this module only
+ * persists tasks, their checks and the diary rows, scoped per account. */
+import { all, get, run, nowIso } from '../db.js'
+import { dayIn, dayStartIso, addDays } from '../util/time.js'
+import { strengthSessions } from './strength.js'
+import { CONFIG } from '../config.js'
+
+const bad = msg => {
+  const err = new Error(msg)
+  err.status = 400
+  return err
+}
+
+export const TASK_KINDS = ['medication', 'water', 'bp', 'training', 'relax']
+const RHYTHMS = ['daily', 'weekly', 'monthly']
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+const intIn = (value, min, max, label) => {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < min || n > max) throw bad(`${label} is out of range`)
+  return Math.round(n)
+}
+
+export function parseTaskInput(body = {}) {
+  const kind = String(body.kind || '')
+  if (!TASK_KINDS.includes(kind)) throw bad('unknown task kind')
+  const title = String(body.title || '').trim().slice(0, 80)
+  if (!title) throw bad('title is required')
+  const rhythm = String(body.rhythm || 'daily')
+  if (!RHYTHMS.includes(rhythm)) throw bad('unknown rhythm')
+  const startTime = String(body.startTime || body.start_time || '08:00')
+  const endTime = String(body.endTime || body.end_time || '22:00')
+  if (!TIME_RE.test(startTime) || !TIME_RE.test(endTime)) throw bad('start and end must be HH:MM times')
+  const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+  if (toMin(endTime) < toMin(startTime)) throw bad('end time is before start time')
+  let weekdays = []
+  if (Array.isArray(body.weekdays)) {
+    weekdays = [...new Set(body.weekdays.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))]
+  }
+  const intervalHours = [0, 2, 3, 4, 5, 6].includes(Number(body.intervalHours ?? body.interval_hours))
+    ? Number(body.intervalHours ?? body.interval_hours) : 0
+  const amountRaw = Number(body.amount)
+  return {
+    kind,
+    title,
+    details: String(body.details || '').trim().slice(0, 500),
+    rhythm,
+    perDay: intIn(body.perDay ?? body.per_day ?? 1, 1, 8, 'per day'),
+    weekdays,
+    perMonth: intIn(body.perMonth ?? body.per_month ?? 1, 1, 4, 'per month'),
+    startTime,
+    endTime,
+    intervalHours,
+    amount: Number.isFinite(amountRaw) && amountRaw !== 0 ? amountRaw : null,
+    unit: String(body.unit || '').trim().slice(0, 20)
+  }
+}
+
+const shapeTask = row => ({ ...row, weekdays: JSON.parse(row.weekdays || '[]') })
+
+export function listTasks(uid, day) {
+  const rows = all('SELECT * FROM health_tasks WHERE uid = ? ORDER BY id', uid).map(shapeTask)
+  if (!day) return rows
+  const checks = all('SELECT task_id, slot, done_at FROM health_task_checks WHERE uid = ? AND day = ?', uid, day)
+  const byTask = new Map()
+  for (const c of checks) {
+    if (!byTask.has(c.task_id)) byTask.set(c.task_id, {})
+    byTask.get(c.task_id)[c.slot] = c.done_at
+  }
+  return rows.map(t => ({ ...t, checks: byTask.get(t.id) || {} }))
+}
+
+export function createTask(uid, body) {
+  const v = parseTaskInput(body)
+  const res = run(`INSERT INTO health_tasks
+      (uid, kind, title, details, rhythm, per_day, weekdays, per_month, start_time, end_time, interval_hours, amount, unit, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  uid, v.kind, v.title, v.details, v.rhythm, v.perDay, JSON.stringify(v.weekdays), v.perMonth,
+    v.startTime, v.endTime, v.intervalHours, v.amount, v.unit, nowIso(), nowIso())
+  return shapeTask(get('SELECT * FROM health_tasks WHERE id = ?', Number(res.lastInsertRowid)))
+}
+
+export function updateTask(uid, id, body) {
+  const existing = get('SELECT id FROM health_tasks WHERE id = ? AND uid = ?', id, uid)
+  if (!existing) return null
+  const v = parseTaskInput(body)
+  run(`UPDATE health_tasks SET kind = ?, title = ?, details = ?, rhythm = ?, per_day = ?,
+      weekdays = ?, per_month = ?, start_time = ?, end_time = ?, interval_hours = ?, amount = ?, unit = ?, updated_at = ?
+      WHERE id = ? AND uid = ?`,
+  v.kind, v.title, v.details, v.rhythm, v.perDay, JSON.stringify(v.weekdays), v.perMonth,
+    v.startTime, v.endTime, v.intervalHours, v.amount, v.unit, nowIso(), id, uid)
+  return shapeTask(get('SELECT * FROM health_tasks WHERE id = ?', id))
+}
+
+export function deleteTask(uid, id) {
+  const existing = get('SELECT id FROM health_tasks WHERE id = ? AND uid = ?', id, uid)
+  if (!existing) return false
+  run('DELETE FROM health_task_checks WHERE task_id = ? AND uid = ?', id, uid)
+  run('DELETE FROM health_tasks WHERE id = ? AND uid = ?', id, uid)
+  return true
+}
+
+export function setTaskCheck(uid, taskId, day, slot, done) {
+  if (!DAY_RE.test(String(day || ''))) throw bad('day must be YYYY-MM-DD')
+  if (!TIME_RE.test(String(slot || ''))) throw bad('slot must be HH:MM')
+  const task = get('SELECT id FROM health_tasks WHERE id = ? AND uid = ?', taskId, uid)
+  if (!task) return null
+  if (done) {
+    run(`INSERT INTO health_task_checks (uid, task_id, day, slot, done_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (uid, task_id, day, slot) DO UPDATE SET done_at = excluded.done_at`,
+    uid, taskId, day, slot, nowIso())
+  } else {
+    run('DELETE FROM health_task_checks WHERE uid = ? AND task_id = ? AND day = ? AND slot = ?', uid, taskId, day, slot)
+  }
+  return { taskId, day, slot, done: !!done }
+}
+
+const GOAL_COLUMNS = [
+  ['stepsDaily', 'steps_goal_daily', 0, 50000],
+  ['stepsMonthly', 'steps_goal_monthly', 0, 1000000],
+  ['trainingMinutes', 'training_minutes_goal', 0, 600],
+  ['waterMl', 'water_goal_ml', 0, 10000],
+  ['caloriesKcal', 'calories_goal_kcal', 0, 10000],
+  ['standingHours', 'standing_hours_goal', 0, 24]
+]
+
+function ensureProfileRow(uid) {
+  if (!get('SELECT uid FROM profiles WHERE uid = ?', uid)) {
+    run('INSERT INTO profiles (uid, focus, created_at, updated_at) VALUES (?, ?, ?, ?)',
+      uid, 'maintain', nowIso(), nowIso())
+  }
+}
+
+export function getHealthGoals(uid) {
+  ensureProfileRow(uid)
+  const row = get('SELECT * FROM profiles WHERE uid = ?', uid)
+  const out = {}
+  for (const [key, col] of GOAL_COLUMNS) out[key] = row[col] ?? null
+  return out
+}
+
+export function saveHealthGoals(uid, body = {}) {
+  ensureProfileRow(uid)
+  const sets = []
+  const values = []
+  for (const [key, col, min, max] of GOAL_COLUMNS) {
+    if (!Object.prototype.hasOwnProperty.call(body, key)) continue
+    const raw = body[key]
+    if (raw === null || raw === '' || raw === 0) {
+      sets.push(`${col} = NULL`)
+      continue
+    }
+    sets.push(`${col} = ?`)
+    values.push(intIn(raw, min === 0 ? 1 : min, max, key))
+  }
+  if (sets.length) run(`UPDATE profiles SET ${sets.join(', ')}, updated_at = ? WHERE uid = ?`, ...values, nowIso(), uid)
+  return getHealthGoals(uid)
+}
+
+export function listIllnessDays(uid) {
+  return all('SELECT * FROM illness_days WHERE uid = ? ORDER BY day DESC', uid)
+    .map(r => ({ ...r, symptoms: JSON.parse(r.symptoms || '[]') }))
+}
+
+export function upsertIllnessDay(uid, body = {}) {
+  const day = String(body.day || '')
+  if (!DAY_RE.test(day)) throw bad('day must be YYYY-MM-DD')
+  const symptoms = Array.isArray(body.symptoms)
+    ? body.symptoms.map(s => String(s).trim().slice(0, 60)).filter(Boolean).slice(0, 20) : []
+  const cause = String(body.cause || '').trim().slice(0, 500)
+  const meds = String(body.meds || '').trim().slice(0, 500)
+  const notes = String(body.notes || '').trim().slice(0, 500)
+  run(`INSERT INTO illness_days (uid, day, symptoms, cause, meds, notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (uid, day) DO UPDATE SET symptoms = excluded.symptoms, cause = excluded.cause,
+        meds = excluded.meds, notes = excluded.notes, updated_at = excluded.updated_at`,
+  uid, day, JSON.stringify(symptoms), cause, meds, notes, nowIso(), nowIso())
+  const row = get('SELECT * FROM illness_days WHERE uid = ? AND day = ?', uid, day)
+  return { ...row, symptoms: JSON.parse(row.symptoms || '[]') }
+}
+
+export function deleteIllnessDay(uid, id) {
+  const res = run('DELETE FROM illness_days WHERE id = ? AND uid = ?', id, uid)
+  return Number(res.changes || 0) > 0
+}
+
+export function listDoctorReports(uid) {
+  return all('SELECT * FROM doctor_reports WHERE uid = ? ORDER BY day DESC, id DESC', uid)
+}
+
+export function createDoctorReport(uid, body = {}) {
+  const day = String(body.day || '')
+  if (!DAY_RE.test(day)) throw bad('day must be YYYY-MM-DD')
+  const doctor = String(body.doctor || '').trim().slice(0, 100)
+  if (!doctor) throw bad('doctor is required')
+  const res = run(`INSERT INTO doctor_reports (uid, day, doctor, specialty, findings, recommendation, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  uid, day, doctor, String(body.specialty || '').trim().slice(0, 100),
+    String(body.findings || '').trim().slice(0, 2000), String(body.recommendation || '').trim().slice(0, 2000), nowIso())
+  return get('SELECT * FROM doctor_reports WHERE id = ?', Number(res.lastInsertRowid))
+}
+
+export function deleteDoctorReport(uid, id) {
+  const res = run('DELETE FROM doctor_reports WHERE id = ? AND uid = ?', id, uid)
+  return Number(res.changes || 0) > 0
+}
+
+/** Per-day category flags for one calendar month (the clover calendar):
+ *  sleep = a sleep total that day, train = imported workout or openGym
+ *  strength session, nutrition = intake recorded, relax = breathing session
+ *  practised or a relax task ticked. */
+export function monthSummary(uid, month, coreState, tz = CONFIG.tz) {
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw bad('month must be YYYY-MM')
+  const first = `${month}-01`
+  const [y, m] = month.split('-').map(Number)
+  const next = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}`
+  const last = addDays(`${next}-01`, -1)
+  const days = {}
+  const mark = (day, key) => {
+    if (!day || !day.startsWith(month)) return
+    if (!days[day]) days[day] = { sleep: false, train: false, nutrition: false, relax: false }
+    days[day][key] = true
+  }
+  for (const r of all('SELECT day, sleep_min, kcal_in FROM daily_metrics WHERE uid = ? AND day BETWEEN ? AND ?', uid, first, last)) {
+    if (Number(r.sleep_min) > 0) mark(r.day, 'sleep')
+    if (Number(r.kcal_in) > 0) mark(r.day, 'nutrition')
+  }
+  const fromIso = dayStartIso(first, tz)
+  const toIso = dayStartIso(addDays(last, 1), tz)
+  for (const w of all('SELECT start_at FROM workouts WHERE uid = ? AND start_at >= ? AND start_at < ?', uid, fromIso, toIso)) {
+    mark(dayIn(Date.parse(w.start_at), tz), 'train')
+  }
+  for (const s of strengthSessions(coreState, first, last)) mark(s.day, 'train')
+  for (const s of all("SELECT started_at FROM breathing_sessions WHERE uid = ? AND started_at >= ? AND started_at < ?",
+    uid, fromIso, toIso)) {
+    mark(dayIn(Date.parse(s.started_at), tz), 'relax')
+  }
+  for (const c of all(`SELECT c.day FROM health_task_checks c
+       JOIN health_tasks t ON t.id = c.task_id AND t.uid = c.uid
+       WHERE c.uid = ? AND c.day BETWEEN ? AND ? AND t.kind = 'relax'`, uid, first, last)) {
+    mark(c.day, 'relax')
+  }
+  return { month, days }
+}

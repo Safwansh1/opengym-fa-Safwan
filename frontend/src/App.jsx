@@ -429,6 +429,9 @@ function Shell() {
       {!DEMO && !offlineBuild() && <Route path="/health-hub" element={<HealthHub />} />}
       {!DEMO && !offlineBuild() && <Route path="/health-hub/account" element={<HealthHub initialTab="account" />} />}
       {!DEMO && !offlineBuild() && <Route path="/health-hub/breathing" element={<HealthHub initialTab="breathing" />} />}
+      {!DEMO && !offlineBuild() && <Route path="/health-hub/sleep" element={<HealthHub initialMetric="sleep" />} />}
+      {!DEMO && !offlineBuild() && <Route path="/health-hub/manual" element={<HealthHub initialManual="weight" />} />}
+      {!DEMO && !offlineBuild() && <Route path="/health-hub/stats" element={<HealthHub initialTab="trends" />} />}
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}

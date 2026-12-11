@@ -189,6 +189,41 @@ test('a German workout export uses Aktivität, Dauer, Distanz and Aktive Kalorie
   assert.equal(w.avgHr, 150)
 })
 
+test('sleep segments are kept for the hypnogram without changing the totals', () => {
+  const csv = [
+    'Datum,Zeit,Durée en secondes,Schlafstadium',
+    '2026.12.11 01:05:00,01:05:00,720,light',
+    '2026.12.11 01:17:00,01:17:00,360,deep',
+    '2026.12.11 01:45:00,01:45:00,360,awake',
+    '2026.12.11 01:57:00,01:57:00,180,rem'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'Schlaf 2026.12.11 00.00 Health Connect.csv' })
+  const segs = out.samples.filter(s => s.metric === 'sleep_segment')
+  assert.equal(segs.length, 4)
+  assert.deepEqual(segs.map(s => s.value), [1, 3, 0, 2])
+  assert.deepEqual(segs.map(s => s.value2), [12, 6, 6, 3])
+  const by = Object.fromEntries(out.samples.filter(s => s.metric !== 'sleep_segment').map(s => [s.metric, s.value]))
+  assert.equal(by.sleep, 21)
+})
+
+test('a body-composition weigh-in emits the scale readings above zero', () => {
+  const csv = [
+    'Datum,Zeit,Gewicht,Körperfettanteil,Körperfettmasse,Fettfreier Prozentsatz,Fettfreie Masse,Skelettmuskelanteil,Skelettmuskelmasse,Muskelmasse-Prozentsatz,Muskelmasse,Knochenmasse,Gesamtkörperwasser,Grundumsatz',
+    '2026.12.11 07:00:00,07:00:00,"116.2","24.5","28.5","75.5","87.7","38.1","44.3","37.9","83.0","3.4","52.0","2100"'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'Gewicht 2026.12.11 Health Connect.csv' })
+  const by = Object.fromEntries(out.samples.map(s => [s.metric, s.value]))
+  assert.equal(by.weight, 116.2)
+  assert.equal(by.body_fat, 24.5)
+  assert.equal(by.fat_free_mass, 87.7)
+  assert.equal(by.skeletal_muscle, 44.3)
+  assert.equal(by.muscle_mass, 83)
+  assert.equal(by.bone_mass, 3.4)
+  assert.equal(by.body_water, 52)
+  assert.equal(by.basal_metabolism, 2100)
+  assert.equal(by.water, undefined)
+})
+
 test('an unknown file is kept as a diagnostic preview, never half-imported', () => {
   const out = parseHealthCsv('Foo,Bar\n1,2', { tz: 'UTC' })
   assert.equal(out.kind, 'unknown')

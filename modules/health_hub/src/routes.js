@@ -20,6 +20,11 @@ import {
   deletePack, upsertClip, getClip, deleteClip, VOICE_PHASES, setBreathDesign
 } from './health/breathing.js'
 import { dailyRows, metricRows, workoutById, workoutPoints } from './health/metrics.js'
+import {
+  listTasks, createTask, updateTask, deleteTask, setTaskCheck,
+  getHealthGoals, saveHealthGoals, listIllnessDays, upsertIllnessDay, deleteIllnessDay,
+  listDoctorReports, createDoctorReport, deleteDoctorReport, monthSummary
+} from './health/planning.js'
 
 const PREFIX = '/health-hub/api'
 
@@ -80,6 +85,7 @@ const MANUAL_METRICS = {
   skin_temp: { unit: 'C', min: 20, max: 45 },
   stress: { unit: 'score', min: 0, max: 100 },
   glucose: { unit: 'mmol/L', min: 1, max: 40 },
+  kcal_in: { unit: 'kcal', min: 1, max: 10000 },
   respiration: { unit: '/min', min: 2, max: 60 },
   water: { unit: 'ml', min: 1, max: 10000 },
   resting_hr: { unit: 'bpm', min: 20, max: 220 },
@@ -401,6 +407,70 @@ export async function handle(req, res, url) {
     } catch (err) {
       const code = Number(err.status || 500)
       if (String(err.message).includes('too large')) return fail(res, 413, 'file is too large')
+      if (code >= 500) throw err
+      return fail(res, code, err.message)
+    }
+
+    // Health planning: personal tasks with tickable slots, daily goals, the
+    // illness diary, doctor reports, the calendar month summary and raw
+    // per-day samples for the detail charts.
+    try {
+      const taskId = route.startsWith('/health-tasks/') ? Number(route.split('/')[2]) : null
+      if (method === 'GET' && route === '/health-tasks') {
+        return json(res, 200, { tasks: listTasks(uid, params.get('day')) })
+      }
+      if (method === 'POST' && route === '/health-tasks') {
+        return json(res, 200, { task: createTask(uid, await readJson(req)) })
+      }
+      if (method === 'PUT' && taskId != null && !route.endsWith('/check')) {
+        const task = updateTask(uid, taskId, await readJson(req))
+        if (!task) return fail(res, 404, 'task not found')
+        return json(res, 200, { task })
+      }
+      if (method === 'DELETE' && taskId != null && !route.endsWith('/check')) {
+        if (!deleteTask(uid, taskId)) return fail(res, 404, 'task not found')
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'POST' && taskId != null && route.endsWith('/check')) {
+        const body = await readJson(req)
+        const out = setTaskCheck(uid, taskId, body.day, body.slot, !!body.done)
+        if (!out) return fail(res, 404, 'task not found')
+        return json(res, 200, out)
+      }
+      if (method === 'GET' && route === '/health-goals') return json(res, 200, { goals: getHealthGoals(uid) })
+      if (method === 'PUT' && route === '/health-goals') {
+        return json(res, 200, { goals: saveHealthGoals(uid, await readJson(req)) })
+      }
+      if (method === 'GET' && route === '/illness-days') return json(res, 200, { days: listIllnessDays(uid) })
+      if (method === 'POST' && route === '/illness-days') {
+        return json(res, 200, { day: upsertIllnessDay(uid, await readJson(req)) })
+      }
+      if (method === 'DELETE' && route.startsWith('/illness-days/')) {
+        if (!deleteIllnessDay(uid, Number(route.slice('/illness-days/'.length)))) return fail(res, 404, 'not found')
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route === '/doctor-reports') return json(res, 200, { reports: listDoctorReports(uid) })
+      if (method === 'POST' && route === '/doctor-reports') {
+        return json(res, 200, { report: createDoctorReport(uid, await readJson(req)) })
+      }
+      if (method === 'DELETE' && route.startsWith('/doctor-reports/')) {
+        if (!deleteDoctorReport(uid, Number(route.slice('/doctor-reports/'.length)))) return fail(res, 404, 'not found')
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route === '/month-summary') {
+        const st = await state(req)
+        return json(res, 200, monthSummary(uid, params.get('month'), st, CONFIG.tz))
+      }
+      if (method === 'GET' && route === '/day-samples') {
+        const day = dayParam(params.get('day'), today)
+        const metric = String(params.get('metric') || '')
+        const samples = all('SELECT start_at, end_at, value, value2, value3, unit FROM samples WHERE uid = ? AND metric = ? AND day = ? ORDER BY start_at',
+          uid, metric, day)
+          .map(s => ({ at: s.start_at, endAt: s.end_at, value: s.value, value2: s.value2, value3: s.value3, unit: s.unit }))
+        return json(res, 200, { metric, day, samples })
+      }
+    } catch (err) {
+      const code = Number(err.status || 500)
       if (code >= 500) throw err
       return fail(res, code, err.message)
     }

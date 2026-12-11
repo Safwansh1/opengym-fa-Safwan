@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TabBar from './TabBar.jsx'
+import Modals from './Modals.jsx'
+import { useUI } from '../store/useUI.js'
 import { DEF, useStore } from '../store/useStore.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -18,10 +20,11 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   onStart = vi.fn()
-  router = createMemoryRouter([{ path: '*', element: <TabBar onStart={onStart} /> }], { initialEntries: ['/home'] })
+  router = createMemoryRouter([{ path: '*', element: <><TabBar onStart={onStart} /><Modals /></> }], { initialEntries: ['/home'] })
   act(() => root.render(<RouterProvider router={router} />))
 })
 afterEach(() => {
+  act(() => useUI.getState().closeAll())
   act(() => root.unmount())
   router.dispose()
   host.remove()
@@ -93,6 +96,11 @@ describe('root tab history', () => {
   it('preserves the workout chooser return path', async () => {
     useStore.setState({ S: { ...useStore.getState().S, routines: [] } })
     await tap('Start')
+    // Los opens the quick-start sheet (rendered in a portal outside the host);
+    // its outdoor row is the old tap behaviour.
+    const outdoor = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Outdoor-Training & GPS'))
+    expect(outdoor).toBeTruthy()
+    await act(async () => outdoor.click())
     expect(router.state.location.pathname).toBe('/workout')
     await go(-1)
     expect(router.state.location.pathname).toBe('/home')

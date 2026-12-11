@@ -66,7 +66,7 @@ const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok
  * profile, breathing studio, connections, backup — is bundled in the account
  * view behind the bottom Konto tab (/health-hub/account). */
 const TABS = [
-  ['today', 'Today'], ['trends', 'Trends'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
+  ['today', 'Today'], ['trends', 'Statistik'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -180,6 +180,7 @@ const METRIC_META = {
 
 const MANUAL_OPTIONS = [
   ['weight', 'Weight (kg)'],
+  ['kcal_in', 'Mahlzeit / Kalorien (kcal)'],
   ['bp', 'Blood pressure (mmHg)'],
   ['skin_temp', 'Skin temperature (°C)'],
   ['stress', 'Stress (0-100)'],
@@ -228,7 +229,12 @@ function Tile({ metaKey, value, sub, children, onClick }) {
 /* "+ Wert eintragen": a reading the sync cannot deliver (weight scale, blood
  * pressure cuff, skin temperature, ...), stored through POST /manual as source
  * 'manual'. Numbers accept the comma decimal ("28,9") German keyboards produce. */
-function ManualEntry({ initialMetric = 'weight', defaultDay, onClose, onSaved }) {
+/* "+ Wert eintragen": a reading the sync cannot deliver (weight scale, blood
+ * pressure cuff, skin temperature, ...), stored through POST /manual as source
+ * 'manual'. Numbers accept the comma decimal ("28,9") German keyboards produce.
+ * ManualForm is the bare form; ManualEntry wraps it in the bottom sheet, and the
+ * Eintragen modal reuses it as its Vitalwert tab. */
+function ManualForm({ initialMetric = 'weight', defaultDay, onSaved }) {
   const [metric, setMetric] = useState(MANUAL_OPTIONS.some(([id]) => id === initialMetric) ? initialMetric : 'weight')
   const [value, setValue] = useState('')
   const [value2, setValue2] = useState('')
@@ -246,11 +252,11 @@ function ManualEntry({ initialMetric = 'weight', defaultDay, onClose, onSaved })
   const submit = async () => {
     setMsg('')
     const v = parseNum(value)
-    if (v == null) { setMsg('Please enter a number.'); return }
+    if (v == null) { setMsg('Bitte eine Zahl eingeben.'); return }
     const body = { metric, value: v, day, time }
     if (metric === 'bp') {
       const d = parseNum(value2)
-      if (d == null) { setMsg('Please enter systolic and diastolic values.'); return }
+      if (d == null) { setMsg('Bitte Systolisch und Diastolisch eingeben.'); return }
       body.value2 = d
     }
     setBusy(true)
@@ -263,90 +269,864 @@ function ManualEntry({ initialMetric = 'weight', defaultDay, onClose, onSaved })
       setBusy(false)
     }
   }
-  const placeholder = metric === 'weight' ? '116,2' : metric === 'skin_temp' ? '28,9' : metric === 'bp' ? '120' : ''
+  const placeholder = metric === 'weight' ? '116,2' : metric === 'skin_temp' ? '28,9' : metric === 'bp' ? '120' : metric === 'kcal_in' ? '650' : ''
+  return <>
+    <label className="hh-field"><span>Messwert</span>
+      <select value={metric} onChange={e => setMetric(e.target.value)}>
+        {MANUAL_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select>
+    </label>
+    {metric === 'bp' ? <>
+      <label className="hh-field"><span>Systolisch (mmHg)</span>
+        <input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="120" />
+      </label>
+      <label className="hh-field"><span>Diastolisch (mmHg)</span>
+        <input inputMode="decimal" value={value2} onChange={e => setValue2(e.target.value)} placeholder="80" />
+      </label>
+    </> : <label className="hh-field"><span>Wert</span>
+      <input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder={placeholder} />
+    </label>}
+    <div className="hh-form-row">
+      <label className="hh-field"><span>Tag</span>
+        <input type="date" value={day} onChange={e => setDay(e.target.value)} />
+      </label>
+      <label className="hh-field"><span>Uhrzeit</span>
+        <input type="time" value={time} onChange={e => setTime(e.target.value)} />
+      </label>
+    </div>
+    {msg && <div className="hh-error small" role="alert">{msg}</div>}
+    <button type="button" className="hh-btn primary hh-sheet-save" disabled={busy} onClick={submit}>
+      {busy ? 'Wird gespeichert…' : 'Wert speichern'}
+    </button>
+  </>
+}
+
+function ManualEntry({ initialMetric = 'weight', defaultDay, onClose, onSaved }) {
   return <div className="hh-sheet-back" onClick={onClose}>
     <div className="hh-sheet" role="dialog" aria-modal="true" aria-label="+ Wert eintragen" onClick={e => e.stopPropagation()}>
       <div className="hh-sheet-head">
         <h2>+ Wert eintragen</h2>
-        <button type="button" className="hh-link" onClick={onClose}>Cancel</button>
+        <button type="button" className="hh-link" onClick={onClose}>Abbrechen</button>
       </div>
-      <p className="hh-note">For values Health Sync does not deliver. Manual entries are kept at later syncs and show on the tiles right away.</p>
-      <label className="hh-field"><span>Metric</span>
-        <select value={metric} onChange={e => setMetric(e.target.value)}>
-          {MANUAL_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </select>
-      </label>
-      {metric === 'bp' ? <>
-        <label className="hh-field"><span>Systolic (mmHg)</span>
-          <input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder="120" />
-        </label>
-        <label className="hh-field"><span>Diastolic (mmHg)</span>
-          <input inputMode="decimal" value={value2} onChange={e => setValue2(e.target.value)} placeholder="80" />
-        </label>
-      </> : <label className="hh-field"><span>Value</span>
-        <input inputMode="decimal" value={value} onChange={e => setValue(e.target.value)} placeholder={placeholder} />
-      </label>}
-      <div className="hh-form-row">
-        <label className="hh-field"><span>Day</span>
-          <input type="date" value={day} onChange={e => setDay(e.target.value)} />
-        </label>
-        <label className="hh-field"><span>Time</span>
-          <input type="time" value={time} onChange={e => setTime(e.target.value)} />
-        </label>
-      </div>
-      {msg && <div className="hh-error small" role="alert">{msg}</div>}
-      <button type="button" className="hh-btn primary hh-sheet-save" disabled={busy} onClick={submit}>
-        {busy ? 'Saving…' : 'Save value'}
-      </button>
+      <p className="hh-note">Für Werte, die Health Sync nicht liefert. Manuelle Einträge bleiben bei späteren Syncs erhalten und erscheinen sofort auf den Kacheln.</p>
+      <ManualForm initialMetric={initialMetric} defaultDay={defaultDay} onSaved={onSaved} />
     </div>
   </div>
 }
 
-/* One metric in full: today's (or latest) value, the range chart and its stats,
- * the sleep phases for sleep, and the manual-entry shortcut where the sync may
- * not deliver the reading. */
-function MetricDetail({ metricKey, overview, today, onBack, onManual }) {
+const SYMPTOM_OPTIONS = ['Übelkeit / Erbrechen', 'Fieber', 'Kopfschmerzen', 'Halsschmerzen', 'Erschöpfung', 'Magen-Darm', 'Husten', 'Schnupfen', 'Gliederschmerzen']
+
+function IllnessForm({ defaultDay, onSaved }) {
+  const [day, setDay] = useState(defaultDay || todayISO())
+  const [picked, setPicked] = useState([])
+  const [cause, setCause] = useState('')
+  const [meds, setMeds] = useState('')
+  const [notes, setNotes] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const toggle = s => setPicked(p => (p.includes(s) ? p.filter(x => x !== s) : [...p, s]))
+  const submit = async () => {
+    setBusy(true); setMsg('')
+    try {
+      await sendJson('illness-days', 'POST', { day, symptoms: picked, cause, meds, notes })
+      onSaved()
+    } catch (e) { setMsg(e.message) } finally { setBusy(false) }
+  }
+  return <>
+    <label className="hh-field"><span>Tag</span>
+      <input type="date" value={day} onChange={e => setDay(e.target.value)} />
+    </label>
+    <div className="hh-field"><span>Symptome</span>
+      <div className="hh-chips">
+        {SYMPTOM_OPTIONS.map(s =>
+          <button key={s} type="button" aria-pressed={picked.includes(s)}
+            className={'hh-chip' + (picked.includes(s) ? ' on' : '')} onClick={() => toggle(s)}>{s}</button>)}
+      </div>
+    </div>
+    <label className="hh-field"><span>Vermuteter Auslöser / Ursache</span>
+      <input value={cause} onChange={e => setCause(e.target.value)} placeholder="z. B. Erkältung, verdorbene Mahlzeit" />
+    </label>
+    <label className="hh-field"><span>Medikamente & Maßnahmen</span>
+      <textarea rows={2} value={meds} onChange={e => setMeds(e.target.value)} placeholder="z. B. Ibuprofen 400 mg, viel Tee" />
+    </label>
+    <label className="hh-field"><span>Notizen (optional)</span>
+      <textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} />
+    </label>
+    {msg && <div className="hh-error small" role="alert">{msg}</div>}
+    <button type="button" className="hh-btn primary hh-sheet-save" disabled={busy} onClick={submit}>
+      {busy ? 'Wird gespeichert…' : 'Krankentag speichern'}
+    </button>
+  </>
+}
+
+function DoctorForm({ defaultDay, onSaved }) {
+  const [day, setDay] = useState(defaultDay || todayISO())
+  const [doctor, setDoctor] = useState('')
+  const [specialty, setSpecialty] = useState('')
+  const [findings, setFindings] = useState('')
+  const [recommendation, setRecommendation] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    if (!doctor.trim()) { setMsg('Bitte Arzt/Fachrichtung angeben.'); return }
+    setBusy(true); setMsg('')
+    try {
+      await sendJson('doctor-reports', 'POST', { day, doctor, specialty, findings, recommendation })
+      onSaved()
+    } catch (e) { setMsg(e.message) } finally { setBusy(false) }
+  }
+  return <>
+    <label className="hh-field"><span>Tag</span>
+      <input type="date" value={day} onChange={e => setDay(e.target.value)} />
+    </label>
+    <label className="hh-field"><span>Arzt</span>
+      <input value={doctor} onChange={e => setDoctor(e.target.value)} placeholder="Name der Praxis / des Arztes" />
+    </label>
+    <label className="hh-field"><span>Fachrichtung</span>
+      <input value={specialty} onChange={e => setSpecialty(e.target.value)} placeholder="z. B. Allgemeinmedizin" />
+    </label>
+    <label className="hh-field"><span>Befund</span>
+      <textarea rows={3} value={findings} onChange={e => setFindings(e.target.value)} placeholder="Was wurde festgestellt?" />
+    </label>
+    <label className="hh-field"><span>Empfehlung</span>
+      <textarea rows={2} value={recommendation} onChange={e => setRecommendation(e.target.value)} placeholder="Was wurde empfohlen?" />
+    </label>
+    {msg && <div className="hh-error small" role="alert">{msg}</div>}
+    <button type="button" className="hh-btn primary hh-sheet-save" disabled={busy} onClick={submit}>
+      {busy ? 'Wird gespeichert…' : 'Arztbericht speichern'}
+    </button>
+  </>
+}
+
+/* The "+ Eintragen" modal: vital sign, sick day, doctor report in one sheet. */
+function EintragenModal({ initialTab = 'vital', defaultDay, onClose, onSaved }) {
+  const [tab, setTab] = useState(initialTab)
+  const done = () => onSaved(tab)
+  return <div className="hh-sheet-back" onClick={onClose}>
+    <div className="hh-sheet" role="dialog" aria-modal="true" aria-label="+ Eintragen" onClick={e => e.stopPropagation()}>
+      <div className="hh-sheet-head">
+        <h2>+ Eintragen</h2>
+        <button type="button" className="hh-link" onClick={onClose}>Abbrechen</button>
+      </div>
+      <div className="hh-tabs" role="tablist" aria-label="Eintragart">
+        {[['vital', 'Vitalwert'], ['krank', 'Krankentag'], ['arzt', 'Arztbericht']].map(([id, label]) =>
+          <button key={id} type="button" role="tab" aria-selected={tab === id}
+            className={'hh-tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{label}</button>)}
+      </div>
+      {tab === 'vital' && <ManualForm initialMetric="weight" defaultDay={defaultDay} onSaved={() => onSaved('vital')} />}
+      {tab === 'krank' && <IllnessForm defaultDay={defaultDay} onSaved={done} />}
+      {tab === 'arzt' && <DoctorForm defaultDay={defaultDay} onSaved={done} />}
+    </div>
+  </div>
+}
+
+/* Krankentagebuch + Arztberichte list, shared by the illness detail page and
+ * the Konto data tab. */
+function IllnessLists({ refreshKey, onAdd }) {
+  const [days, setDays] = useState(null)
+  const [reports, setReports] = useState(null)
+  const [err, setErr] = useState('')
+  const load = useCallback(async () => {
+    try {
+      const [d, r] = await Promise.all([getJson('illness-days'), getJson('doctor-reports')])
+      setDays(d.days || [])
+      setReports(r.reports || [])
+      setErr('')
+    } catch (e) {
+      setErr(e.message)
+    }
+  }, [])
+  useEffect(() => { load() }, [load, refreshKey])
+  const del = async (path, id) => {
+    try { await sendJson(path + '/' + id, 'DELETE', {}); await load() }
+    catch (e) { setErr(e.message) }
+  }
+  return <>
+    {err && <div className="hh-error small" role="alert">{err}</div>}
+    <div className="hh-actions">
+      <button type="button" className="hh-btn secondary" onClick={() => onAdd('krank')}>+ Krankentag</button>
+      <button type="button" className="hh-btn secondary" onClick={() => onAdd('arzt')}>+ Arztbericht</button>
+    </div>
+    {days && days.length === 0 && reports && reports.length === 0 && <Empty>Keine Krankentage oder Arztberichte eingetragen.</Empty>}
+    {days && days.map(d => <div key={d.id} className="hh-row">
+      <span>{dayLabel(d.day)}
+        <small className="hh-blocksub">{(d.symptoms || []).join(' · ')}{d.cause ? ` · Ursache: ${d.cause}` : ''}{d.meds ? ` · ${d.meds}` : ''}</small>
+      </span>
+      <button type="button" className="hh-link" onClick={() => del('illness-days', d.id)}>Löschen</button>
+    </div>)}
+    {reports && reports.map(r => <div key={r.id} className="hh-row">
+      <span>{r.doctor}{r.specialty ? ` (${r.specialty})` : ''}
+        <small className="hh-blocksub">{dayLabel(r.day)}{r.findings ? ` · ${r.findings}` : ''}{r.recommendation ? ` · Empfehlung: ${r.recommendation}` : ''}</small>
+      </span>
+      <button type="button" className="hh-link" onClick={() => del('doctor-reports', r.id)}>Löschen</button>
+    </div>)}
+  </>
+}
+
+
+/* Interactive bar chart shared by every detail page: hover or tap a bar and
+ * the crosshair + tooltip show its exact value while the headline follows. */
+function BarChart({ points, color, colorFor, formatValue, onSelect, emptyText = 'Keine Daten in diesem Zeitraum' }) {
+  const [active, setActive] = useState(null)
+  if (!points?.length) return <div className="hh-empty-chart">{emptyText}</div>
+  const max = Math.max(1, ...points.map(p => Math.abs(p.value) || 0))
+  const current = active != null ? points[active] : null
+  const choose = i => {
+    const next = active === i ? null : i
+    setActive(next)
+    onSelect?.(next == null ? null : points[next])
+  }
+  const hover = i => { setActive(i); onSelect?.(points[i]) }
+  return <div className="hh-chartwrap">
+    <div className="hh-chart" role="img" aria-label={`${points.length} Werte`}>
+      {points.map((p, i) =>
+        <button key={i} type="button" className={'hh-barcol' + (active === i ? ' on' : '')}
+          style={{ height: `${Math.max(3, (Math.abs(p.value) / max) * 100)}%`, background: colorFor ? colorFor(p.value, p) : color }}
+          aria-label={`${p.label}: ${formatValue(p.value)}${p.sub ? ', ' + p.sub : ''}`}
+          onMouseEnter={() => hover(i)} onFocus={() => hover(i)} onClick={() => choose(i)} />)}
+      {current && <span className="hh-crosshair" style={{ left: `${((active + 0.5) / points.length) * 100}%` }} aria-hidden="true" />}
+    </div>
+    <div className="hh-charttip" role="status">{current ? `${current.label} · ${formatValue(current.value)}${current.sub ? ` · ${current.sub}` : ''}` : 'Tippe oder fahre über einen Balken für den genauen Wert'}</div>
+  </div>
+}
+
+function DonutChart({ parts, centerValue, centerLabel }) {
+  const clean = parts.filter(p => num(p.value) > 0)
+  const total = clean.reduce((a, p) => a + num(p.value), 0) || 1
+  let acc = 0
+  return <div className="hh-donutwrap">
+    <svg viewBox="0 0 120 120" className="hh-donut" role="img" aria-label={centerLabel}>
+      <circle cx="60" cy="60" r="52" fill="none" stroke="var(--surface-2)" strokeWidth="14" />
+      {clean.map(p => {
+        const frac = num(p.value) / total
+        const dash = `${Math.max(0, frac * 326.7 - 2)} 326.7`
+        const off = -acc * 326.7
+        acc += frac
+        return <circle key={p.label} cx="60" cy="60" r="52" fill="none" stroke={p.color} strokeWidth="14"
+          strokeDasharray={dash} strokeDashoffset={off} transform="rotate(-90 60 60)" />
+      })}
+    </svg>
+    <div className="hh-donut-center"><strong>{centerValue}</strong><span>{centerLabel}</span></div>
+    <div className="hh-donut-legend">
+      {clean.map(p => <span key={p.label}><i style={{ background: p.color }} />{p.label} · {fmt(p.value, 1)}</span>)}
+    </div>
+  </div>
+}
+
+/* Sleep hypnogram: coloured stage blocks on a timeline with a scrub slider
+ * that reports the exact clock time and phase under the finger. */
+function Hypnogram({ segments }) {
+  const [scrub, setScrub] = useState(0)
+  if (!segments?.length) return null
+  const start = Date.parse(segments[0].at)
+  const last = segments[segments.length - 1]
+  const end = Date.parse(last.at) + (num(last.value2) || 0) * 60000
+  const span = Math.max(1, end - start)
+  const t = start + (scrub / 1000) * span
+  const seg = segments.find(s => {
+    const st = Date.parse(s.at)
+    return t >= st && t < st + (num(s.value2) || 0) * 60000
+  }) || last
+  const names = { 3: 'Tiefer Schlaf', 2: 'REM-Schlaf', 1: 'Leichter Schlaf', 0: 'Aufwachen' }
+  const colors = { 3: '#3b5bdb', 2: '#9775fa', 1: '#74c0fc', 0: '#ffa94d' }
+  return <div className="hh-hypno">
+    <div className="hh-hypno-track" role="img" aria-label="Schlafphasen über die Nacht">
+      {segments.map((s, i) =>
+        <span key={i} style={{ width: `${((num(s.value2) || 0) * 60000 / span) * 100}%`, background: colors[s.value] || colors[1] }}
+          title={`${names[s.value] || 'Schlaf'} ${fmt(s.value2)} Min.`} />)}
+    </div>
+    <input type="range" min="0" max="1000" value={scrub} aria-label="Uhrzeit in der Nacht auswählen"
+      onChange={e => setScrub(Number(e.target.value))} />
+    <div className="hh-hypno-read">
+      <strong>{new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong>
+      <span style={{ color: colors[seg.value] || colors[1] }}>{names[seg.value] || 'Schlaf'} · {fmt(seg.value2)} Min.</span>
+    </div>
+  </div>
+}
+
+/* Blood pressure: systolic (yellow) and diastolic (blue) lines with tappable
+ * points sharing one tooltip. */
+function TwoLineChart({ points }) {
+  const [active, setActive] = useState(null)
+  if (!points?.length) return <div className="hh-empty-chart">Keine Blutdruckwerte in diesem Zeitraum</div>
+  const W = 600, H = 190, PAD = 26
+  const max = Math.max(160, ...points.flatMap(p => [p.sys || 0, p.dia || 0])) * 1.05
+  const X = i => PAD + (i * (W - 2 * PAD)) / Math.max(1, points.length - 1)
+  const Y = v => H - PAD - ((v / max) * (H - 2 * PAD))
+  const line = key => points.map((p, i) => `${X(i)},${Y(p[key])}`).join(' ')
+  const a = active != null ? points[active] : null
+  return <div className="hh-chartwrap">
+    <svg viewBox={`0 0 ${W} ${H}`} className="hh-twochart" role="img" aria-label="Blutdruck Systolisch und Diastolisch">
+      <polyline points={line('sys')} fill="none" stroke="#f5c542" strokeWidth="3" strokeLinejoin="round" />
+      <polyline points={line('dia')} fill="none" stroke="#4dabf7" strokeWidth="3" strokeLinejoin="round" />
+      {points.map((p, i) => <g key={i} className="hh-twopoint"
+        onMouseEnter={() => setActive(i)} onClick={() => setActive(active === i ? null : i)}>
+        <circle cx={X(i)} cy={Y(p.sys)} r={active === i ? 7 : 4.5} fill="#f5c542" />
+        <circle cx={X(i)} cy={Y(p.dia)} r={active === i ? 7 : 4.5} fill="#4dabf7" />
+        <circle cx={X(i)} cy={H / 2} r="16" fill="transparent" />
+      </g>)}
+    </svg>
+    <div className="hh-charttip" role="status">
+      {a ? `${a.label} · Systolisch ${fmt(a.sys)} · Diastolisch ${fmt(a.dia)} mmHg` : 'Tippe oder fahre über einen Messpunkt'}
+      {' · '}<span className="hh-legend-sys">■ Systolisch</span> <span className="hh-legend-dia">■ Diastolisch</span>
+    </div>
+  </div>
+}
+
+/* SpO2 daily range capsules on a 70-100 % track (orange below 90, green above). */
+function Spo2Ranges({ rows }) {
+  if (!rows?.length) return <div className="hh-empty-chart">Keine SpO₂-Daten in diesem Zeitraum</div>
+  return <div className="hh-spo2ranges">
+    {rows.map(r => {
+      const left = Math.max(0, Math.min(97, ((r.min - 70) / 30) * 100))
+      const width = Math.max(3, Math.min(100 - left, ((r.max - r.min) / 30) * 100))
+      return <div key={r.day} className="hh-spo2row">
+        <span className="hh-spo2day">{dayLabel(r.day)}</span>
+        <span className="hh-spo2track"><span className="hh-spo2seg" style={{ left: `${left}%`, width: `${width}%` }} /></span>
+        <span className="hh-spo2val">{fmt(r.min, 0)}–{fmt(r.max, 0)} %</span>
+      </div>
+    })}
+    <div className="hh-spo2scale"><span>70 %</span><span>≥ 90 %</span><span>100 %</span></div>
+  </div>
+}
+
+/* Sleep monitoring: a calm generative sound bed runs until the wake time. */
+function SleepMusicPlayer({ soundKey, wakeAt, onClose }) {
+  const [left, setLeft] = useState(() => Math.max(0, Math.round((wakeAt - Date.now()) / 1000)))
+  const ctxRef = useRef(null)
+  const stopRef = useRef(null)
+  useEffect(() => {
+    const iv = setInterval(() => setLeft(Math.max(0, Math.round((wakeAt - Date.now()) / 1000))), 1000)
+    return () => clearInterval(iv)
+  }, [wakeAt])
+  useEffect(() => {
+    if (!soundKey || soundKey === 'none') return
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext
+      if (!Ctx) return
+      const ctx = new Ctx()
+      ctxRef.current = ctx
+      const gain = ctx.createGain()
+      gain.gain.value = 0
+      gain.connect(ctx.destination)
+      stopRef.current = startBreathingMusic(soundKey, ctx, gain)
+      gain.gain.setTargetAtTime(0.55, ctx.currentTime, 0.8)
+    } catch {}
+    return () => {
+      try { stopRef.current?.() } catch {}
+      if (ctxRef.current) { try { ctxRef.current.close() } catch {} }
+    }
+  }, [soundKey])
+  return <div className="hh-player" role="dialog" aria-modal="true" aria-label="Schlafüberwachung"
+    style={{ backgroundImage: 'radial-gradient(circle at 50% 42%, rgba(116,192,252,.28), transparent 62%), linear-gradient(160deg, #14213d 0%, #0b0e14 78%)' }}>
+    <div className="hh-player-top">
+      <div className="hh-player-title"><h2>Schlafüberwachung</h2><span>Klanglandschaft läuft bis zur Weckzeit</span></div>
+    </div>
+    <div className="hh-countdown hh-sleep-left">{fmtClock(left)}</div>
+    <div className="hh-player-meta">
+      <span>Weckzeit {new Date(wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+      <span>{BREATHING_MUSIC.find(m => m.key === soundKey)?.name || 'Stille'}</span>
+    </div>
+    <div className="hh-player-actions">
+      <button type="button" className="hh-btn primary" onClick={onClose}>Beenden</button>
+    </div>
+  </div>
+}
+
+const pearson = (xs, ys) => {
+  const n = Math.min(xs.length, ys.length)
+  if (n < 4) return null
+  const mx = xs.slice(0, n).reduce((a, b) => a + b, 0) / n
+  const my = ys.slice(0, n).reduce((a, b) => a + b, 0) / n
+  let num2 = 0, dx = 0, dy = 0
+  for (let i = 0; i < n; i++) {
+    num2 += (xs[i] - mx) * (ys[i] - my)
+    dx += (xs[i] - mx) ** 2
+    dy += (ys[i] - my) ** 2
+  }
+  const den = Math.sqrt(dx * dy)
+  return den > 0 ? num2 / den : null
+}
+
+/* One metric in full: Tag/Woche/Monat/Jahr switcher with period navigation,
+ * an interactive chart whose bars drive the headline value, and the metric's
+ * own insight sections (hypnogram, body composition, stress bands, SpO2
+ * ranges, blood-pressure lines, skin-temperature deviation, heart insights). */
+function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onManual, onOpenEntry, onStartPreset, onReload, healthGoals, heightCm }) {
+  const [mode, setMode] = useState('tag')
+  const [offset, setOffset] = useState(0)
+  const [sub, setSub] = useState('hr')
+  const [wSub, setWSub] = useState('weight_kg')
+  const [picked, setPicked] = useState(null)
+  const [fetchedDaily, setFetchedDaily] = useState(null)
+  const [daySamples, setDaySamples] = useState(null)
+  const [seriesPoints, setSeriesPoints] = useState(null)
+  const [spo2Daily, setSpo2Daily] = useState(null)
+  const [bodyComp, setBodyComp] = useState(null)
+  const [showAllSleep, setShowAllSleep] = useState(false)
+  const [insights, setInsights] = useState(false)
+  const [tendenz, setTendenz] = useState(null)
+  const [tendenzDaily, setTendenzDaily] = useState(null)
+  const [wakeTime, setWakeTime] = useState('07:00')
+  const [sleepSound, setSleepSound] = useState('meer')
+  const [sleepPlaying, setSleepPlaying] = useState(null)
+  const [mealKcal, setMealKcal] = useState('')
+
+  useEffect(() => { setPicked(null); setOffset(0) }, [metricKey])
+
+  const period = useMemo(() => {
+    if (mode === 'tag') {
+      const d = addDays(today, offset)
+      return { from: d, to: d, label: dayLabel(d) }
+    }
+    if (mode === 'woche') {
+      const to = addDays(today, offset * 7)
+      return { from: addDays(to, -6), to, label: `${dayLabel(addDays(to, -6))} – ${dayLabel(to)}` }
+    }
+    if (mode === 'monat') {
+      const to = addDays(today, offset * 30)
+      return { from: addDays(to, -29), to, label: `${dayLabel(addDays(to, -29))} – ${dayLabel(to)}` }
+    }
+    const yr = Number(today.slice(0, 4)) + offset
+    const curYr = Number(today.slice(0, 4))
+    return { from: `${yr}-01-01`, to: yr === curYr ? today : `${yr}-12-31`, label: String(yr) }
+  }, [mode, offset, today])
+  const canNext = period.to < today
+
+  const baseSampleMetric = {
+    steps: 'steps', heart_rate: 'heart_rate', spo2: 'spo2', stress: 'stress',
+    skin_temp: 'skin_temp', glucose: 'glucose', respiration: 'respiration',
+    water: 'water', resting_hr: 'resting_hr'
+  }[metricKey]
+  const sampleMetric = metricKey === 'sleep' ? 'sleep_segment'
+    : metricKey === 'heart_rate' ? (sub === 'hrv' ? 'hrv' : 'heart_rate')
+    : metricKey === 'weight' ? wSub
+    : metricKey === 'bp' ? 'bp_sys'
+    : baseSampleMetric
+  const seriesMetric = metricKey === 'heart_rate' && sub === 'hrv' ? 'hrv'
+    : metricKey === 'weight' && wSub !== 'weight_kg' ? wSub : null
+
+  useEffect(() => {
+    let alive = true
+    setPicked(null)
+    if (mode === 'tag') {
+      const reqs = metricKey === 'bp'
+        ? [['bp_sys'], ['bp_dia']].map(([m]) => getJson(`day-samples?day=${period.to}&metric=${m}`).catch(() => ({ samples: [] })))
+        : [getJson(`day-samples?day=${period.to}&metric=${sampleMetric}`).catch(() => ({ samples: [] }))]
+      if (metricKey === 'sleep') {
+        reqs.push(getJson(`day-samples?day=${period.to}&metric=sleep`).catch(() => ({ samples: [] })))
+      }
+      Promise.all(reqs).then(rs => {
+        if (!alive) return
+        if (metricKey === 'bp') setDaySamples({ sys: rs[0].samples || [], dia: rs[1].samples || [] })
+        else if (metricKey === 'sleep') setDaySamples({ segments: rs[0].samples || [], sleep: rs[1]?.samples || [] })
+        else setDaySamples(rs[0].samples || [])
+      }).catch(() => { if (alive) setDaySamples(metricKey === 'bp' ? { sys: [], dia: [] } : []) })
+      return () => { alive = false }
+    }
+    if (seriesMetric) {
+      getJson(`metrics/${seriesMetric}?from=${period.from}&to=${period.to}`)
+        .then(d => {
+          if (!alive) return
+          const byDay = new Map()
+          for (const p of d.points || []) {
+            if (!byDay.has(p.day)) byDay.set(p.day, [])
+            byDay.get(p.day).push(num(p.value))
+          }
+          const pts = [...byDay.entries()].sort().map(([day, vals]) => ({
+            day, label: mode === 'jahr' ? day.slice(0, 7) : dayLabel(day), value: vals.reduce((a, b) => a + b, 0) / vals.length
+          }))
+          setSeriesPoints(mode === 'jahr'
+            ? [...new Map(pts.map(p => [p.label, [...(pts.filter(x => x.label === p.label).map(x => x.value))]]).entries())]
+                .map(([label, vals]) => ({ label, value: vals.reduce((a, b) => a + b, 0) / vals.length }))
+            : pts)
+        })
+        .catch(() => { if (alive) setSeriesPoints([]) })
+      return () => { alive = false }
+    }
+    getJson(`overview?from=${period.from}&to=${period.to}`)
+      .then(d => { if (alive) setFetchedDaily(d.daily || []) })
+      .catch(() => { if (alive) setFetchedDaily([]) })
+    return () => { alive = false }
+  }, [mode, period.from, period.to, metricKey, sub, wSub, sampleMetric, seriesMetric])
+
+  useEffect(() => {
+    if (metricKey !== 'spo2' || mode === 'tag') return
+    let alive = true
+    getJson(`metrics/spo2?from=${period.from}&to=${period.to}`).catch(() => ({ points: [] }))
+      .then(d => {
+        if (!alive) return
+        const byDay = new Map()
+        for (const p of d.points || []) {
+          if (!byDay.has(p.day)) byDay.set(p.day, [])
+          byDay.get(p.day).push(num(p.value))
+        }
+        setSpo2Daily([...byDay.entries()].sort().map(([day, vals]) =>
+          ({ day, min: Math.min(...vals), max: Math.max(...vals), avg: vals.reduce((a, b) => a + b, 0) / vals.length })))
+      })
+    return () => { alive = false }
+  }, [metricKey, mode, period.from, period.to])
+
+  useEffect(() => {
+    if (metricKey !== 'weight') return
+    let alive = true
+    const mets = ['body_fat', 'fat_free_mass', 'skeletal_muscle', 'muscle_mass', 'bone_mass', 'body_water', 'basal_metabolism']
+    Promise.all(mets.map(m => getJson(`metrics/${m}?from=${addDays(today, -365)}&to=${today}`)
+      .then(d => ({ m, v: d.points?.length ? num(d.points[d.points.length - 1].value) : null }))
+      .catch(() => ({ m, v: null }))))
+      .then(rs => { if (alive) setBodyComp(Object.fromEntries(rs.map(r => [r.m, r.v]))) })
+    return () => { alive = false }
+  }, [metricKey, today])
+
+  useEffect(() => {
+    if (!tendenz) return
+    let alive = true
+    const days = tendenz === '30d' ? 30 : 180
+    getJson(`overview?from=${addDays(today, -(days - 1))}&to=${today}`)
+      .then(d => { if (alive) setTendenzDaily(d.daily || []) })
+      .catch(() => { if (alive) setTendenzDaily([]) })
+    return () => { alive = false }
+  }, [tendenz, today])
+
+  if (metricKey === 'illness') {
+    return <div className="hh-detail">
+      <div className="hh-sheet-head"><h2>Krankentagebuch</h2>
+        <button type="button" className="hh-link" onClick={onBack}>Zurück</button></div>
+      <IllnessLists refreshKey={refreshKey || 0} onAdd={tab => onOpenEntry(tab)} />
+    </div>
+  }
+
   const meta = METRIC_META[metricKey]
   if (!meta) return null
-  const daily = overview?.daily || []
-  const points = daily.map(d => ({ day: d.day, value: d[meta.col] })).filter(p => num(p.value) != null)
-  const vals = points.map(p => num(p.value))
-  const todayRow = daily.find(d => d.day === today) || {}
-  const latestRow = [...daily].reverse().find(d => num(d[meta.col]) != null)
-  const isToday = num(todayRow[meta.col]) != null
-  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+  const daily = fetchedDaily || overview?.daily || []
+  const col = metricKey === 'weight' ? wSub : metricKey === 'heart_rate' && sub === 'hrv' ? null : meta.col
+  const periodRow = daily.find(d => d.day === period.to) || {}
+  const latestRow = [...daily].reverse().find(d => num(d[col || meta.col]) != null) || {}
   const style = { background: `color-mix(in srgb, ${meta.color} 16%, transparent)` }
-  const big = metricKey === 'bp'
-    ? (latestRow ? `${fmt(latestRow.bp_sys)}/${fmt(latestRow.bp_dia)}` : '-')
+
+  const fmtVal = (v, mkey = metricKey) => {
+    if (mkey === 'sleep') return fmtDur(v)
+    if (mkey === 'weight') return wSub === 'body_fat' ? `${fmt(v, 1)} %` : wSub === 'weight_kg' ? `${fmt(v, 1)} kg` : `${fmt(v, 1)} kg`
+    if (mkey === 'heart_rate' && sub === 'hrv') return `${fmt(v, 0)} ms`
+    const digits = mkey === 'skin_temp' || mkey === 'glucose' ? 1 : 0
+    const unit = mkey === 'skin_temp' ? ' °C' : mkey === 'glucose' ? ' mmol/L' : (METRIC_META[mkey]?.unit || '')
+    return `${fmt(v, digits)}${unit}`
+  }
+
+  let points = []
+  if (mode === 'tag') {
+    if (metricKey === 'sleep') {
+      points = []
+    } else if (Array.isArray(daySamples)) {
+      const buckets = new Map()
+      for (const s of daySamples) {
+        const h = new Date(s.at).getHours()
+        if (!buckets.has(h)) buckets.set(h, [])
+        buckets.get(h).push(num(s.value))
+      }
+      points = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([h, vals]) => ({
+        label: `${String(h).padStart(2, '0')}:00`,
+        value: metricKey === 'steps' ? vals.reduce((a, b) => a + b, 0) : vals.reduce((a, b) => a + b, 0) / vals.length
+      }))
+    }
+  } else if (seriesPoints) {
+    points = seriesPoints
+  } else if (col) {
+    if (mode === 'jahr') {
+      const byMonth = new Map()
+      for (const d of daily) {
+        if (num(d[col]) == null) continue
+        const key = d.day.slice(0, 7)
+        if (!byMonth.has(key)) byMonth.set(key, [])
+        byMonth.get(key).push(num(d[col]))
+      }
+      points = [...byMonth.entries()].sort().map(([key, vals]) => ({
+        label: new Date(key + '-15T12:00:00Z').toLocaleDateString([], { month: 'short' }),
+        value: vals.reduce((a, b) => a + b, 0) / vals.length
+      }))
+    } else {
+      points = daily.map(d => ({ label: dayLabel(d.day), day: d.day, value: num(d[col]) })).filter(p => p.value != null)
+    }
+  }
+  const vals = points.map(p => p.value)
+  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+  const bpPoints = mode === 'tag' && daySamples && !Array.isArray(daySamples)
+    ? (daySamples.sys || []).map((s, i) => ({
+        label: new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sys: num(s.value), dia: num((daySamples.dia || [])[i]?.value)
+      })).filter(p => p.sys != null && p.dia != null)
+    : daily.map(d => ({ label: dayLabel(d.day), sys: num(d.bp_sys), dia: num(d.bp_dia) })).filter(p => p.sys != null && p.dia != null)
+
+  const bigText = metricKey === 'bp'
+    ? (num(periodRow.bp_sys) != null ? `${fmt(periodRow.bp_sys)}/${fmt(periodRow.bp_dia)} mmHg` : bpPoints.length ? `${fmt(bpPoints[bpPoints.length - 1].sys)}/${fmt(bpPoints[bpPoints.length - 1].dia)} mmHg` : '-')
     : metricKey === 'sleep'
-      ? (num(todayRow.sleep_min) != null ? fmtDur(todayRow.sleep_min) : num(latestRow?.sleep_min) != null ? fmtDur(latestRow.sleep_min) : '-')
-      : `${fmt(num(todayRow[meta.col]) ?? (vals.length ? vals[vals.length - 1] : null), meta.digits)}${meta.unit}`
+      ? (picked ? fmtVal(picked.value) : num(periodRow.sleep_min) != null ? fmtDur(periodRow.sleep_min) : '-')
+      : picked ? fmtVal(picked.value) : vals.length ? fmtVal(vals[vals.length - 1]) : '-'
+  const bigSub = picked ? picked.label
+    : mode === 'tag' ? dayLabel(period.to)
+    : mode === 'jahr' ? `${period.label} · Monatsdurchschnitt`
+    : period.label
+
+  const sleepSegs = metricKey === 'sleep' && mode === 'tag' && daySamples && !Array.isArray(daySamples) ? (daySamples.segments || []) : []
+  const recRow = (overview?.recovery || []).find(r => r.day === period.to) || overview?.recoveryToday
+  const startSleepPlayer = () => {
+    const [h, m] = wakeTime.split(':').map(Number)
+    const wake = new Date()
+    wake.setHours(h || 7, m || 0, 0, 0)
+    if (wake.getTime() <= Date.now()) wake.setDate(wake.getDate() + 1)
+    setSleepPlaying({ soundKey: sleepSound, wakeAt: wake.getTime() })
+  }
+
   return <div className="hh-detail">
     <div className="hh-sheet-head">
       <h2>{meta.label}</h2>
-      <button type="button" className="hh-link" onClick={onBack}>Back</button>
+      <button type="button" className="hh-link" onClick={onBack}>Zurück</button>
     </div>
+
+    {metricKey === 'heart_rate' && <div className="hh-seg" role="group" aria-label="Herz-Ansicht">
+      {[['hr', 'Herzfrequenz'], ['hrv', 'HFV']].map(([id, label]) =>
+        <button key={id} type="button" className={'hh-seg-btn' + (sub === id ? ' on' : '')} onClick={() => setSub(id)}>{label}</button>)}
+    </div>}
+    {metricKey === 'weight' && <div className="hh-seg" role="group" aria-label="Körper-Ansicht">
+      {[['weight_kg', 'Gewicht'], ['body_fat', 'Körperfett'], ['skeletal_muscle', 'Skelettmuskelmasse']].map(([id, label]) =>
+        <button key={id} type="button" className={'hh-seg-btn' + (wSub === id ? ' on' : '')} onClick={() => setWSub(id)}>{label}</button>)}
+    </div>}
+
     <div className="hh-detail-big">
       <span className="hh-badge big" style={style} aria-hidden="true">{meta.icon}</span>
-      <strong>{big}</strong>
-      <span className="hh-stat-sub">{isToday ? 'today' : latestRow ? `latest ${dayLabel(latestRow.day)}` : 'no values yet'}</span>
+      <strong>{bigText}</strong>
+      <span className="hh-stat-sub">{bigSub}</span>
     </div>
-    <Spark points={points} color={meta.color} height={72} />
+
+    <div className="hh-periodbar">
+      <div className="hh-range" role="group" aria-label="Zeitraum">
+        {[['tag', 'Tag'], ['woche', 'Woche'], ['monat', 'Monat'], ['jahr', 'Jahr']].map(([id, label]) =>
+          <button key={id} type="button" className={'hh-pill' + (mode === id ? ' on' : '')}
+            onClick={() => { setMode(id); setOffset(0) }}>{label}</button>)}
+      </div>
+      <div className="hh-periodnav">
+        <button type="button" className="hh-btn secondary hh-navbtn" aria-label="Zurück" onClick={() => setOffset(o => o - 1)}>‹</button>
+        <span>{period.label}</span>
+        <button type="button" className="hh-btn secondary hh-navbtn" aria-label="Weiter" disabled={!canNext} onClick={() => setOffset(o => o + 1)}>›</button>
+      </div>
+    </div>
+
+    {metricKey === 'bp'
+      ? <TwoLineChart points={bpPoints} />
+      : metricKey === 'sleep' && mode === 'tag' && sleepSegs.length > 0
+        ? <Hypnogram segments={sleepSegs} />
+        : <BarChart points={points} color={meta.color} formatValue={v => fmtVal(v)}
+            onSelect={setPicked}
+            colorFor={metricKey === 'stress' ? v => (v < 25 ? 'var(--green)' : v < 50 ? 'var(--teal)' : v < 75 ? 'var(--orange)' : 'var(--red)') : null} />}
+
+    {metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && Array.isArray(daySamples) && daySamples.length > 0 &&
+      <p className="hh-note">Spanne heute: {fmt(Math.min(...daySamples.map(s => num(s.value))), 0)}–{fmt(Math.max(...daySamples.map(s => num(s.value))), 0)} bpm · Ruhepuls {num(periodRow.resting_hr) != null ? `${fmt(periodRow.resting_hr)} bpm` : '-'}</p>}
+
     <div className="hh-breakdown">
-      <div><span>Average</span><b>{avg == null ? '-' : `${fmt(avg, meta.digits)}${meta.unit}`}</b></div>
-      <div><span>Days with values</span><b>{vals.length}</b></div>
-      {vals.length > 0 && <>
-        <div><span>Lowest</span><b>{fmt(Math.min(...vals), meta.digits)}{meta.unit}</b></div>
-        <div><span>Highest</span><b>{fmt(Math.max(...vals), meta.digits)}{meta.unit}</b></div>
+      <div><span>Durchschnitt</span><b>{avg == null ? '-' : (metricKey === 'bp' ? '-' : fmtVal(avg))}</b></div>
+      <div><span>Werte im Zeitraum</span><b>{metricKey === 'bp' ? bpPoints.length : vals.length}</b></div>
+      {vals.length > 0 && metricKey !== 'bp' && <>
+        <div><span>Niedrigster</span><b>{fmtVal(Math.min(...vals))}</b></div>
+        <div><span>Höchster</span><b>{fmtVal(Math.max(...vals))}</b></div>
       </>}
     </div>
-    {metricKey === 'sleep' && <SleepPhaseBar row={num(todayRow.sleep_min) != null ? todayRow : latestRow} />}
-    {metricKey === 'steps' && <Bar value={todayRow.steps || 0} max={STEPS_GOAL} color="var(--green)" />}
+
+    {metricKey === 'heart_rate' && <>
+      <div className="hh-actions">
+        <button type="button" className={'hh-pill' + (insights ? ' on' : '')} onClick={() => setInsights(v => !v)}>Herz-Einblicke</button>
+        {insights && <>
+          <button type="button" className={'hh-pill' + (tendenz === '30d' ? ' on' : '')} onClick={() => setTendenz(tendenz === '30d' ? null : '30d')}>Tendenzen · 30 Tage</button>
+          <button type="button" className={'hh-pill' + (tendenz === '6m' ? ' on' : '')} onClick={() => setTendenz(tendenz === '6m' ? null : '6m')}>Tendenzen · 6 Monate</button>
+        </>}
+      </div>
+      {insights && !tendenz && (() => {
+        const rows = (fetchedDaily || overview?.daily || []).filter(d => num(d.resting_hr) != null)
+        const half = Math.floor(rows.length / 2) || 1
+        const a1 = rows.slice(0, half).reduce((s, d) => s + num(d.resting_hr), 0) / half
+        const a2 = rows.slice(-half).reduce((s, d) => s + num(d.resting_hr), 0) / half
+        const pairs = rows.filter(d => num(d.sleep_min) != null)
+        const r = pearson(pairs.map(d => num(d.sleep_min)), pairs.map(d => num(d.resting_hr)))
+        const word = r == null ? 'liegen keine Paare vor' : Math.abs(r) >= 0.5 ? 'stark' : Math.abs(r) >= 0.25 ? 'mäßig' : 'kaum'
+        return <ul className="hh-notes">
+          <li>Ruhepuls: erste Hälfte Ø {fmt(a1, 0)} bpm, letzte Hälfte Ø {fmt(a2, 0)} bpm ({a2 > a1 ? 'steigend' : a2 < a1 ? 'sinkend' : 'stabil'}).</li>
+          <li>Schlaf ↔ Ruhepuls am selben Tag: Zusammenhang {word}{r != null ? ` (r = ${r.toFixed(2)})` : ''} — mehr Schlaf geht hier mit {r != null && r < 0 ? 'niedrigerem' : 'höherem'} Ruhepuls einher.</li>
+          <li>HFV {sub === 'hrv' ? 'wird gerade angezeigt' : 'siehst du über den Umschalter HFV oben'} — höhere Werte sprechen für gute Erholung.</li>
+        </ul>
+      })()}
+      {insights && tendenz && <BarChart
+        points={(tendenzDaily || []).map(d => ({ label: dayLabel(d.day), value: num(d.resting_hr) })).filter(p => p.value != null)}
+        color="var(--red)" formatValue={v => `${fmt(v, 0)} bpm`} />}
+    </>}
+
+    {metricKey === 'sleep' && <>
+      {mode !== 'tag' && <SleepPhaseBar row={periodRow.day ? periodRow : latestRow} />}
+      <div className="hh-breakdown">
+        <div><span>Schlaf-Score</span><b>{recRow?.score == null ? '-' : `${recRow.score} Punkte`}</b></div>
+        <div><span>Tiefschlaf</span><b>{fmtDur(periodRow.sleep_deep)}</b></div>
+        <div><span>Leichtschlaf</span><b>{fmtDur(periodRow.sleep_light)}</b></div>
+        <div><span>REM-Schlaf</span><b>{fmtDur(periodRow.sleep_rem)}</b></div>
+        <div><span>Aufwachen</span><b>{fmtDur(periodRow.sleep_awake)}</b></div>
+      </div>
+      <DonutChart
+        parts={[
+          { label: 'Tiefschlaf', value: num(periodRow.sleep_deep) || 0, color: '#3b5bdb' },
+          { label: 'Leichtschlaf', value: num(periodRow.sleep_light) || 0, color: '#74c0fc' },
+          { label: 'REM', value: num(periodRow.sleep_rem) || 0, color: '#9775fa' },
+          { label: 'Wach', value: num(periodRow.sleep_awake) || 0, color: '#ffa94d' }
+        ]}
+        centerValue={num(periodRow.sleep_min) != null ? fmtDur(periodRow.sleep_min) : '-'} centerLabel="Gesamtschlaf" />
+      <button type="button" className="hh-btn secondary hh-sheet-save" onClick={() => setShowAllSleep(v => !v)}>
+        {showAllSleep ? 'Metriken weniger anzeigen' : 'Alle Schlaf-Metriken anzeigen'}
+      </button>
+      {showAllSleep && (() => {
+        const r0 = periodRow.day ? periodRow : latestRow
+        const tot = num(r0.sleep_min) || 0
+        const segs = sleepSegs
+        const awakeCount = segs.filter(s => s.value === 0).length
+        const items = [
+          ['Tiefschlafkontinuität', tot ? `${Math.round((num(r0.sleep_deep) || 0) / tot * 100)} %` : null],
+          ['REM-Anteil', tot ? `${Math.round((num(r0.sleep_rem) || 0) / tot * 100)} %` : null],
+          ['Aufwachhäufigkeit', num(r0.sleep_awake) != null ? `${fmtDur(r0.sleep_awake)}${awakeCount ? ` · ${awakeCount}×` : ''}` : null],
+          ['Schlafeffizienz', tot + (num(r0.sleep_awake) || 0) > 0 ? `${Math.round(tot / (tot + (num(r0.sleep_awake) || 0)) * 100)} %` : null],
+          ['SpO₂ Ø', num(r0.spo2_avg) != null ? `${fmt(r0.spo2_avg, 1)} %` : null],
+          ['Atemfrequenz', num(r0.respiration) != null ? `${fmt(r0.respiration, 1)} /min` : null],
+          ['Ruhepuls', num(r0.resting_hr) != null ? `${fmt(r0.resting_hr)} bpm` : null],
+          ['Hauttemperatur', num(r0.skin_temp_c) != null ? `${fmt(r0.skin_temp_c, 1)} °C` : null],
+          ['Bettzeit', segs.length ? new Date(segs[0].at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null],
+          ['Weckzeit', segs.length ? new Date(Date.parse(segs[segs.length - 1].at) + (num(segs[segs.length - 1].value2) || 0) * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null]
+        ].filter(([, v]) => v != null)
+        return <div className="hh-grid hh-sleepmetrics">
+          {items.map(([label, v]) => <Stat key={label} label={label} value={v} />)}
+        </div>
+      })()}
+      {num(periodRow.sleep_min) != null && num(periodRow.sleep_deep) != null && periodRow.sleep_min > 0 && (num(periodRow.sleep_deep) / num(periodRow.sleep_min)) < 0.18 && <>
+        <div className="hh-insight">⚠ Tiefschlafkontinuität ist niedrig ({Math.round((num(periodRow.sleep_deep) / num(periodRow.sleep_min)) * 100)} % Tiefschlaf). Eine ruhige 4-7-8-Atemübung kann das Einschlafen erleichtern.</div>
+        <button type="button" className="hh-btn primary hh-sheet-save" onClick={() => onStartPreset('preset-478', 3)}>4-7-8-Atemübung starten</button>
+      </>}
+      <div className="hh-bsection">
+        <h3>Schlafüberwachung & Schlafmusik</h3>
+        <div className="hh-form-row">
+          <label className="hh-field"><span>Weckzeit</span>
+            <input type="time" value={wakeTime} onChange={e => setWakeTime(e.target.value)} />
+          </label>
+          <label className="hh-field"><span>Klanglandschaft</span>
+            <select value={sleepSound} onChange={e => setSleepSound(e.target.value)}>
+              <option value="none">Stille</option>
+              {BREATHING_MUSIC.map(m => <option key={m.key} value={m.key}>{m.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <button type="button" className="hh-btn secondary hh-sheet-save" onClick={startSleepPlayer}>▶ Schlafmusik starten</button>
+      </div>
+      {sleepPlaying && <SleepMusicPlayer soundKey={sleepPlaying.soundKey} wakeAt={sleepPlaying.wakeAt} onClose={() => setSleepPlaying(null)} />}
+    </>}
+
+    {metricKey === 'weight' && <>
+      {bodyComp && <div className="hh-bsection">
+        <h3>Daten zur Körpermessung</h3>
+        <div className="hh-grid">
+          <Stat label="Gewicht" value={fmt(periodRow.weight_kg ?? overview.weight?.kg, 1)} unit=" kg" />
+          <Stat label="Körperfett" value={fmt(bodyComp.body_fat, 1)} unit=" %" />
+          <Stat label="Fettfreie Masse" value={fmt(bodyComp.fat_free_mass, 1)} unit=" kg" />
+          <Stat label="Skelettmuskelmasse" value={fmt(bodyComp.skeletal_muscle, 1)} unit=" kg" />
+          <Stat label="Muskelmasse" value={fmt(bodyComp.muscle_mass, 1)} unit=" kg" />
+          <Stat label="Knochenmasse" value={fmt(bodyComp.bone_mass, 1)} unit=" kg" />
+          <Stat label="Körperwasser" value={fmt(bodyComp.body_water, 1)} unit=" %" />
+          <Stat label="Grundumsatz" value={fmt(bodyComp.basal_metabolism)} unit=" kcal" />
+          <Stat label="BMI" value={heightCm && overview.weight?.kg ? fmt(overview.weight.kg / ((heightCm / 100) ** 2), 1) : '-'} />
+        </div>
+        <DonutChart
+          parts={[
+            { label: 'Fettmasse', value: bodyComp.body_fat != null && bodyComp.fat_free_mass != null ? (overview.weight?.kg || 0) * num(bodyComp.body_fat) / 100 : 0, color: '#ffa94d' },
+            { label: 'Fettfreie Masse', value: num(bodyComp.fat_free_mass) || 0, color: '#66d9d2' }
+          ]}
+          centerValue={bodyComp.body_fat != null ? `${fmt(bodyComp.body_fat, 1)} %` : '-'} centerLabel="Körperzusammensetzung" />
+      </div>}
+      <div className="hh-bsection">
+        <h3>Stay Fit · Kaloriendefizit</h3>
+        <div className="hh-breakdown">
+          <div><span>Ziel heute</span><b>{fmt(overview?.target?.kcal)} kcal</b></div>
+          <div><span>Aufgenommen</span><b>{fmt(periodRow.kcal_in)} kcal</b></div>
+          <div><span>Defizit-Ziel</span><b>{overview?.target?.deficit == null ? '-' : `${fmt(overview.target.deficit)} kcal`}</b></div>
+        </div>
+        <Bar value={periodRow.kcal_in || 0} max={Math.max(1, overview?.target?.kcal || 2000)} color="var(--orange)" />
+        <div className="hh-form-row hh-mealrow">
+          <label className="hh-field"><span>Mahlzeit (kcal)</span>
+            <input inputMode="decimal" value={mealKcal} onChange={e => setMealKcal(e.target.value)} placeholder="z. B. 650" />
+          </label>
+          <button type="button" className="hh-btn secondary" disabled={!mealKcal} onClick={async () => {
+            const v = Number(String(mealKcal).replace(',', '.'))
+            if (!Number.isFinite(v) || v <= 0) return
+            try { await sendJson('manual', 'POST', { metric: 'kcal_in', value: v, day: period.to }); setMealKcal(''); onReload?.() } catch {}
+          }}>+ Mahlzeit eintragen</button>
+        </div>
+      </div>
+    </>}
+
+    {metricKey === 'stress' && <>
+      <DonutChart
+        parts={[
+          { label: 'Niedrig', value: daily.filter(d => num(d.stress_avg) != null && num(d.stress_avg) < 25).length, color: 'var(--green)' },
+          { label: 'Normal', value: daily.filter(d => num(d.stress_avg) >= 25 && num(d.stress_avg) < 50).length, color: 'var(--teal)' },
+          { label: 'Mittel', value: daily.filter(d => num(d.stress_avg) >= 50 && num(d.stress_avg) < 75).length, color: 'var(--orange)' },
+          { label: 'Hoch', value: daily.filter(d => num(d.stress_avg) >= 75).length, color: 'var(--red)' }
+        ]}
+        centerValue={num(periodRow.stress_avg) != null ? fmt(periodRow.stress_avg) : '-'} centerLabel="Stress heute" />
+      <button type="button" className="hh-btn secondary hh-sheet-save" onClick={() => onManual('stress')}>Stress kalibrieren (+ Wert eintragen)</button>
+    </>}
+
+    {metricKey === 'spo2' && <>
+      <Spo2Ranges rows={mode === 'tag'
+        ? (Array.isArray(daySamples) && daySamples.length ? [{ day: period.to, min: Math.min(...daySamples.map(s => num(s.value))), max: Math.max(...daySamples.map(s => num(s.value))) }] : [])
+        : (spo2Daily || [])} />
+      {(() => {
+        const lows = (Array.isArray(daySamples) ? daySamples : []).filter(s => num(s.value) != null && num(s.value) < 90).slice(-8)
+        if (!lows.length) return <p className="hh-note">Keine Werte unter 90 % in diesem Zeitraum.</p>
+        return <div className="hh-bsection"><h3>Niedrige SpO₂-Werte (&lt; 90 %)</h3>
+          {lows.map((s, i) => <div key={i} className="hh-row"><span>{new Date(s.at).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>{fmt(s.value, 1)} %</span></div>)}
+        </div>
+      })()}
+    </>}
+
+    {metricKey === 'bp' && <>
+      <DonutChart
+        parts={[
+          { label: 'Optimal', value: daily.filter(d => num(d.bp_sys) != null && num(d.bp_sys) < 120 && num(d.bp_dia) < 80).length, color: 'var(--green)' },
+          { label: 'Normal', value: daily.filter(d => num(d.bp_sys) >= 120 && num(d.bp_sys) < 140).length, color: 'var(--teal)' },
+          { label: 'Hoch', value: daily.filter(d => num(d.bp_sys) >= 140 || num(d.bp_dia) >= 90).length, color: 'var(--red)' }
+        ]}
+        centerValue={num(periodRow.bp_sys) != null ? `${fmt(periodRow.bp_sys)}/${fmt(periodRow.bp_dia)}` : '-'} centerLabel="mmHg" />
+      <div className="hh-grid">
+        <Stat label="Systolisch max" value={bpPoints.length ? fmt(Math.max(...bpPoints.map(p => p.sys))) : '-'} unit=" mmHg" />
+        <Stat label="Systolisch min" value={bpPoints.length ? fmt(Math.min(...bpPoints.map(p => p.sys))) : '-'} unit=" mmHg" />
+        <Stat label="Diastolisch max" value={bpPoints.length ? fmt(Math.max(...bpPoints.map(p => p.dia))) : '-'} unit=" mmHg" />
+        <Stat label="Diastolisch min" value={bpPoints.length ? fmt(Math.min(...bpPoints.map(p => p.dia))) : '-'} unit=" mmHg" />
+      </div>
+      <p className="hh-note">Referenz: optimal &lt; 120/80, normal &lt; 140/90 mmHg. ABPM (24-h-Blutdruckmessung) erfasst Werte über Tag und Nacht — vergleiche hier Tag- und Nachtmittel über die Tagesansicht.</p>
+    </>}
+
+    {metricKey === 'skin_temp' && (() => {
+      const prior = daily.filter(d => d.day < period.to && num(d.skin_temp_c) != null).slice(-14)
+      const base = prior.length ? prior.reduce((a, d) => a + num(d.skin_temp_c), 0) / prior.length : null
+      const cur = num(periodRow.skin_temp_c)
+      const dev = base != null && cur != null ? Math.round((cur - base) * 10) / 10 : null
+      return <div className="hh-breakdown">
+        <div><span>Basislinie (14 Tage)</span><b>{base == null ? '-' : `${fmt(base, 1)} °C`}</b></div>
+        <div><span>Abweichung</span><b>{dev == null ? '-' : `${dev > 0 ? '+' : ''}${fmt(dev, 1)} °C`}</b></div>
+        <div><span>Hinweis</span><b>{dev == null ? '-' : Math.abs(dev) > 0.5 ? 'Deutlich über/unter der Basislinie – Erholung, Schlaf oder beginnender Infekt können das erklären.' : 'Im üblichen Bereich.'}</b></div>
+      </div>
+    })()}
+
+    {metricKey === 'steps' && <p className="hh-note">
+      {healthGoals?.stepsMonthly ? `Monatsziel: ${fmt(healthGoals.stepsMonthly)} ÷ 30 = ${fmt(Math.round(healthGoals.stepsMonthly / 30))} Schritte/Tag` : `Tagesziel: ${fmt(healthGoals?.stepsDaily || STEPS_GOAL)} Schritte`}
+    </p>}
+
     {meta.manual && <button type="button" className="hh-btn primary hh-sheet-save" onClick={() => onManual(meta.manual)}>
       + Wert eintragen
     </button>}
   </div>
 }
+
 
 /* ---- Guided breathing -------------------------------------------------------
  * Presets live here in the UI (Huawei Health style catalogues); only the user's
@@ -1449,6 +2229,583 @@ function ConnectionsPage({ status, busy, onSync }) {
   </>
 }
 
+/* ---- Health hero: date, steps goal, clover calendar & rings/free-leaf hero -- */
+
+function CloverLeaves({ cats, size = 120 }) {
+  const order = ['sleep', 'train', 'nutrition', 'relax']
+  const labels = { sleep: 'Schlaf / Aufstehen', train: 'Trainieren', nutrition: 'Ernährung / Aufnahme', relax: 'Entspannung' }
+  return <div className="hh-cloverwrap">
+    <svg viewBox="0 0 200 200" width={size} height={size} role="img" aria-label="4-Blatt-Kleeblatt">
+      {order.map((key, i) =>
+        <path key={key} transform={`rotate(${i * 90 + 45} 100 100)`}
+          d="M100 100 C 72 72 72 34 100 10 C 128 34 128 72 100 100 Z"
+          fill={cats?.[key] ? '#3ddc84' : 'rgba(255,255,255,.13)'}
+          stroke="rgba(255,255,255,.35)" strokeWidth="1.5" />)}
+      <path d="M100 108 C 106 132 96 156 82 172" fill="none" stroke="#3ddc84" strokeWidth="5" strokeLinecap="round" opacity="0.85" />
+    </svg>
+    <div className="hh-cloverlegend">
+      {order.map(key =>
+        <span key={key}><i className={cats?.[key] ? 'on' : ''} />{labels[key]}</span>)}
+    </div>
+  </div>
+}
+
+function ActivityRings({ rings }) {
+  const R = [52, 38, 24]
+  const C = R.map(r => 2 * Math.PI * r)
+  const colors = ['var(--green)', 'var(--blue)', 'var(--orange)']
+  return <div className="hh-cloverwrap">
+    <svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Aktivitätsringe">
+      {R.map((r, i) => {
+        const pct = Math.max(0, Math.min(1, num(rings[i]?.pct) || 0))
+        return <g key={i}>
+          <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="9" />
+          <circle cx="60" cy="60" r={r} fill="none" stroke={colors[i]} strokeWidth="9" strokeLinecap="round"
+            strokeDasharray={`${C[i] * pct} ${C[i]}`} transform="rotate(-90 60 60)" />
+        </g>
+      })}
+    </svg>
+    <div className="hh-cloverlegend">
+      {rings.map((r, i) => <span key={i}><i className="on" style={{ background: colors[i] }} />{r.label} · {r.text}</span>)}
+    </div>
+  </div>
+}
+
+function CalendarModal({ month, selected, summary, onMonth, onSelect, onClose }) {
+  const [y, m] = month.split('-').map(Number)
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const shift = delta => {
+    const d = new Date(Date.UTC(y, m - 1 + delta, 1))
+    onMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`)
+  }
+  const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString([], { month: 'long', year: 'numeric' })
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => i + 1)]
+  return <div className="hh-sheet-back" onClick={onClose}>
+    <div className="hh-sheet" role="dialog" aria-modal="true" aria-label="Datum auswählen" onClick={e => e.stopPropagation()}>
+      <div className="hh-sheet-head">
+        <h2>Datum auswählen</h2>
+        <button type="button" className="hh-link" onClick={onClose}>Schließen</button>
+      </div>
+      <div className="hh-calnav">
+        <button type="button" className="hh-btn secondary hh-navbtn" aria-label="Vorheriger Monat" onClick={() => shift(-1)}>‹</button>
+        <strong>{monthName}</strong>
+        <button type="button" className="hh-btn secondary hh-navbtn" aria-label="Nächster Monat" onClick={() => shift(1)}>›</button>
+      </div>
+      <div className="hh-calgrid hh-calhead">
+        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <span key={d}>{d}</span>)}
+      </div>
+      <div className="hh-calgrid">
+        {cells.map((dayNum, i) => {
+          if (!dayNum) return <span key={'b' + i} />
+          const iso = `${month}-${String(dayNum).padStart(2, '0')}`
+          const cats = summary?.[iso] || {}
+          return <button key={iso} type="button"
+            className={'hh-calcell' + (iso === selected ? ' on' : '') + (iso === todayISO() ? ' today' : '')}
+            onClick={() => onSelect(iso)} aria-label={`${dayLabel(iso)}`}>
+            <span>{dayNum}</span>
+            <span className="hh-minicleaf">
+              {['sleep', 'train', 'nutrition', 'relax'].map(k => <i key={k} className={cats?.[k] ? 'on' : ''} />)}
+            </span>
+          </button>
+        })}
+      </div>
+      <p className="hh-note">Leuchtendes Blatt = Kategorie an diesem Tag erledigt (Schlaf · Training · Ernährung · Entspannung). Tippe einen Tag, um seine Daten zu laden.</p>
+    </div>
+  </div>
+}
+
+function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, onSelectDay, onOpenEntry }) {
+  const [heroMode, setHeroMode] = useState('clover')
+  const [calOpen, setCalOpen] = useState(false)
+  const [calMonth, setCalMonth] = useState(effDay.slice(0, 7))
+  const [summary, setSummary] = useState({})
+  const [heartHours, setHeartHours] = useState(null)
+  useEffect(() => { setCalMonth(effDay.slice(0, 7)) }, [effDay])
+  useEffect(() => {
+    let alive = true
+    getJson(`month-summary?month=${calMonth}`).then(d => { if (alive) setSummary(d.days || {}) }).catch(() => {})
+    return () => { alive = false }
+  }, [calMonth])
+  useEffect(() => {
+    if (heroMode !== 'rings') return
+    let alive = true
+    getJson(`day-samples?day=${effDay}&metric=heart_rate`)
+      .then(d => {
+        if (!alive) return
+        const hours = new Set((d.samples || []).map(s => new Date(s.at).getHours()))
+        setHeartHours(hours.size)
+      })
+      .catch(() => { if (alive) setHeartHours(0) })
+    return () => { alive = false }
+  }, [heroMode, effDay])
+
+  const dailyTarget = healthGoals?.stepsMonthly ? Math.round(healthGoals.stepsMonthly / 30) : (healthGoals?.stepsDaily || STEPS_GOAL)
+  const steps = num(row?.steps) || 0
+  const pct = dailyTarget > 0 ? Math.min(100, Math.round((steps / dailyTarget) * 100)) : 0
+  const cats = summary?.[effDay] || {
+    sleep: num(row?.sleep_min) > 0, train: trainingMin > 0, nutrition: num(row?.kcal_in) > 0, relax: false
+  }
+  const trainGoal = healthGoals?.trainingMinutes || 60
+  const standGoal = healthGoals?.standingHours || 12
+  const rings = [
+    { label: 'Bewegen', pct: dailyTarget ? steps / dailyTarget : 0, text: `${fmt(steps)} / ${fmt(dailyTarget)}` },
+    { label: 'Trainieren', pct: trainGoal ? trainingMin / trainGoal : 0, text: `${fmt(trainingMin)} / ${fmt(trainGoal)} Min.` },
+    { label: 'Stehen', pct: standGoal ? (heartHours || 0) / standGoal : 0, text: `${heartHours ?? '-'} / ${fmt(standGoal)} Std.` }
+  ]
+  return <section className="hh-hero hh-card">
+    <div className="hh-hero-main">
+      <div className="hh-hero-left">
+        <div className="hh-hero-date">
+          <div>
+            <strong>{dayLabel(effDay)}</strong>
+            <span>{effDay === todayReal ? 'Heute' : 'Ausgewählter Tag'}</span>
+          </div>
+          <div className="hh-hero-btns">
+            <button type="button" className="hh-iconbtn" aria-label="Datum auswählen" onClick={() => setCalOpen(true)}>📅</button>
+            <button type="button" className="hh-iconbtn" aria-label="Zwischen Kleeblatt und Aktivitätsringen wechseln"
+              aria-pressed={heroMode === 'rings'} onClick={() => setHeroMode(m => (m === 'clover' ? 'rings' : 'clover'))}>🍀</button>
+            <button type="button" className="hh-btn primary" onClick={() => onOpenEntry('vital')}>+ Eintragen</button>
+          </div>
+        </div>
+        <div className="hh-hero-steps">
+          <strong>{fmt(row?.steps)}</strong>
+          <span> / {fmt(dailyTarget)} Schritte{healthGoals?.stepsMonthly ? ` (${fmt(healthGoals.stepsMonthly)}/Monat ÷ 30)` : ''}</span>
+        </div>
+        <Bar value={steps} max={dailyTarget} color="var(--green)" />
+        <div className="hh-stat-sub">{pct} % vom Tagesziel</div>
+      </div>
+      <div className="hh-hero-widget">
+        {heroMode === 'clover' ? <CloverLeaves cats={cats} /> : <ActivityRings rings={rings} />}
+      </div>
+    </div>
+    {calOpen && <CalendarModal month={calMonth} selected={effDay} summary={summary}
+      onMonth={setCalMonth} onClose={() => setCalOpen(false)}
+      onSelect={d => { onSelectDay(d); setCalOpen(false) }} />}
+  </section>
+}
+
+/* ---- Tasks, goals & templates ---------------------------------------------- */
+
+function taskSlotsForDay(task, day) {
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(Date.UTC(y, m - 1, d))
+  const wd = date.getUTCDay()
+  if (task.rhythm === 'weekly' && !(task.weekdays || []).includes(wd)) return []
+  if (task.rhythm === 'monthly') {
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate()
+    const days = Array.from({ length: task.per_month || 1 }, (_, i) => 1 + Math.floor((i * dim) / (task.per_month || 1)))
+    if (!days.includes(d)) return []
+  }
+  const toMin = t => { const [a, b] = String(t || '08:00').split(':').map(Number); return (a || 0) * 60 + (b || 0) }
+  const fmtM = mins => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+  const start = toMin(task.start_time)
+  const end = toMin(task.end_time)
+  if (task.interval_hours > 0) {
+    const out = []
+    for (let t = start; t <= end; t += task.interval_hours * 60) out.push(fmtM(t))
+    return out
+  }
+  const n = task.rhythm === 'daily' ? (task.per_day || 1) : 1
+  if (n === 1) return [task.start_time]
+  return Array.from({ length: n }, (_, i) => fmtM(Math.round(start + ((end - start) * i) / (n - 1))))
+}
+
+const TASK_TEMPLATES = [
+  { label: 'Medikament 5× täglich', kind: 'medication', title: 'Medikament', rhythm: 'daily', perDay: 5, startTime: '08:00', endTime: '22:00' },
+  { label: 'Supplemente', kind: 'medication', title: 'Supplemente', rhythm: 'daily', perDay: 2, startTime: '08:00', endTime: '20:00' },
+  { label: 'Blutdruck 3× täglich', kind: 'bp', title: 'Blutdruck messen', rhythm: 'daily', perDay: 3, startTime: '07:00', endTime: '21:00' },
+  { label: 'Trinkwasser 8×250 ml', kind: 'water', title: 'Wasser trinken', rhythm: 'daily', perDay: 8, startTime: '08:00', endTime: '22:00', amount: 250, unit: 'ml' },
+  { label: 'Cardio 45 Min.', kind: 'training', title: 'Cardio', rhythm: 'weekly', weekdays: [1, 3, 5], perDay: 1, startTime: '17:00', endTime: '18:00' },
+  { label: 'Mobility & Dehnen', kind: 'training', title: 'Mobility & Dehnen', rhythm: 'daily', perDay: 1, startTime: '08:00', endTime: '08:30' },
+  { label: 'Aktive Stehpause', kind: 'training', title: 'Stehpause', rhythm: 'daily', perDay: 4, startTime: '09:00', endTime: '17:00', intervalHours: 2 },
+  { label: 'Bildschirm-Detox', kind: 'relax', title: 'Bildschirm-Detox', rhythm: 'daily', perDay: 1, startTime: '21:00', endTime: '21:30' }
+]
+
+const TASK_KIND_LABELS = {
+  medication: '💊 Medikament / Supplement', water: '💧 Wasser / Flüssigkeit',
+  bp: '🩺 Blutdruckmessung', training: '🏋️ Training & Bewegung', relax: '🌙 Schlaf & Entspannung'
+}
+
+function TaskForm({ initial, onClose, onSaved }) {
+  const editing = !!(initial && initial.id)
+  const [kind, setKind] = useState(initial?.kind || 'medication')
+  const [title, setTitle] = useState(initial?.title || '')
+  const [details, setDetails] = useState(initial?.details || '')
+  const [rhythm, setRhythm] = useState(initial?.rhythm || 'daily')
+  const [perDay, setPerDay] = useState(initial?.per_day || 1)
+  const [weekdays, setWeekdays] = useState(initial?.weekdays || [1, 3, 5])
+  const [perMonth, setPerMonth] = useState(initial?.per_month || 1)
+  const [startTime, setStartTime] = useState(initial?.start_time || '08:00')
+  const [endTime, setEndTime] = useState(initial?.end_time || '22:00')
+  const [intervalHours, setIntervalHours] = useState(initial?.interval_hours || 0)
+  const [amount, setAmount] = useState(initial?.amount != null ? String(initial.amount) : '')
+  const [unit, setUnit] = useState(initial?.unit || '')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const toggleDay = d => setWeekdays(w => (w.includes(d) ? w.filter(x => x !== d) : [...w, d].sort((a, b) => a - b)))
+  const submit = async () => {
+    if (!title.trim()) { setMsg('Bitte einen Titel geben.'); return }
+    const amt = Number(String(amount).replace(',', '.'))
+    const body = {
+      kind, title: title.trim(), details, rhythm, perDay: Number(perDay), weekdays,
+      perMonth: Number(perMonth), startTime, endTime, intervalHours: Number(intervalHours),
+      amount: String(amount).trim() === '' || !Number.isFinite(amt) ? null : amt, unit
+    }
+    setBusy(true); setMsg('')
+    try {
+      await sendJson(editing ? 'health-tasks/' + initial.id : 'health-tasks', editing ? 'PUT' : 'POST', body)
+      onSaved()
+    } catch (e) { setMsg(e.message) } finally { setBusy(false) }
+  }
+  const remove = async () => {
+    if (typeof window !== 'undefined' && !window.confirm(`„${initial.title}“ wirklich löschen?`)) return
+    try { await sendJson('health-tasks/' + initial.id, 'DELETE', {}); onSaved() }
+    catch (e) { setMsg(e.message) }
+  }
+  return <div className="hh-sheet-back" onClick={onClose}>
+    <div className="hh-sheet" role="dialog" aria-modal="true" aria-label={editing ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}
+      onClick={e => e.stopPropagation()}>
+      <div className="hh-sheet-head">
+        <h2>{editing ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}</h2>
+        <button type="button" className="hh-link" onClick={onClose}>Abbrechen</button>
+      </div>
+      <label className="hh-field"><span>Typ</span>
+        <select value={kind} onChange={e => setKind(e.target.value)}>
+          {Object.entries(TASK_KIND_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      <label className="hh-field"><span>Titel</span>
+        <input value={title} onChange={e => setTitle(e.target.value)} placeholder="z. B. Vitamin D" />
+      </label>
+      <label className="hh-field"><span>Details (optional)</span>
+        <input value={details} onChange={e => setDetails(e.target.value)} placeholder="z. B. 1000 IE, nach dem Essen" />
+      </label>
+      <label className="hh-field"><span>Rhythmus</span>
+        <select value={rhythm} onChange={e => setRhythm(e.target.value)}>
+          <option value="daily">Täglich</option>
+          <option value="weekly">Mehrmals pro Woche</option>
+          <option value="monthly">Monatlich</option>
+        </select>
+      </label>
+      {rhythm === 'daily' && <label className="hh-field"><span>Wie oft pro Tag</span>
+        <select value={perDay} onChange={e => setPerDay(Number(e.target.value))}>
+          {[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n}× pro Tag</option>)}
+        </select>
+      </label>}
+      {rhythm === 'weekly' && <div className="hh-field"><span>Wochentage</span>
+        <div className="hh-chips">
+          {[[1, 'Mo'], [2, 'Di'], [3, 'Mi'], [4, 'Do'], [5, 'Fr'], [6, 'Sa'], [0, 'So']].map(([v, label]) =>
+            <button key={v} type="button" aria-pressed={weekdays.includes(v)}
+              className={'hh-chip' + (weekdays.includes(v) ? ' on' : '')} onClick={() => toggleDay(v)}>{label}</button>)}
+        </div>
+        <label className="hh-field"><span>Zeiten pro ausgewähltem Tag</span>
+          <select value={perDay} onChange={e => setPerDay(Number(e.target.value))}>
+            {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}×</option>)}
+          </select>
+        </label>
+      </div>}
+      {rhythm === 'monthly' && <label className="hh-field"><span>Wie oft pro Monat</span>
+        <select value={perMonth} onChange={e => setPerMonth(Number(e.target.value))}>
+          {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}× pro Monat</option>)}
+        </select>
+      </label>}
+      <div className="hh-form-row">
+        <label className="hh-field"><span>Startzeit</span>
+          <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} />
+        </label>
+        <label className="hh-field"><span>Endzeit</span>
+          <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} />
+        </label>
+      </div>
+      <label className="hh-field"><span>Zeitabstand</span>
+        <select value={intervalHours} onChange={e => setIntervalHours(Number(e.target.value))}>
+          <option value={0}>Automatisch gleichverteilt</option>
+          {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>Alle {n} Std.</option>)}
+        </select>
+      </label>
+      <div className="hh-form-row">
+        <label className="hh-field"><span>Menge (optional)</span>
+          <input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="z. B. 250" />
+        </label>
+        <label className="hh-field"><span>Einheit</span>
+          <input value={unit} onChange={e => setUnit(e.target.value)} placeholder="ml, mg, Stück …" />
+        </label>
+      </div>
+      {msg && <div className="hh-error small" role="alert">{msg}</div>}
+      <button type="button" className="hh-btn primary hh-sheet-save" disabled={busy} onClick={submit}>
+        {busy ? 'Wird gespeichert…' : editing ? 'Änderungen speichern' : 'Aufgabe speichern'}
+      </button>
+      {editing && <button type="button" className="hh-btn secondary hh-sheet-save danger" onClick={remove}>Aufgabe löschen</button>}
+    </div>
+  </div>
+}
+
+function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
+  const [tasks, setTasks] = useState(null)
+  const [err, setErr] = useState('')
+  const [formFor, setFormFor] = useState(null)
+  const [showCatalog, setShowCatalog] = useState(false)
+  const [gForm, setGForm] = useState(null)
+  useEffect(() => { setGForm(healthGoals) }, [healthGoals])
+  const load = useCallback(async () => {
+    try {
+      const d = await getJson(`health-tasks?day=${day}`)
+      setTasks(d.tasks || [])
+      setErr('')
+    } catch (e) {
+      setErr(e.message)
+    }
+  }, [day])
+  useEffect(() => { load() }, [load])
+
+  const toggle = async (task, slot) => {
+    const done = !(task.checks || {})[slot]
+    setTasks(ts => (ts || []).map(t => t.id === task.id
+      ? { ...t, checks: { ...(t.checks || {}), [slot]: done ? 'x' : undefined } } : t))
+    try {
+      await sendJson(`health-tasks/${task.id}/check`, 'POST', { day, slot, done })
+    } catch (e) {
+      setErr(e.message)
+      load()
+    }
+  }
+  const quickWater = async task => {
+    const slots = taskSlotsForDay(task, day)
+    const slot = slots.find(s => !(task.checks || {})[s]) || (() => {
+      const d = new Date()
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    })()
+    try {
+      await sendJson('manual', 'POST', { metric: 'water', value: task.amount || 250, day, time: slot })
+      if (slots.includes(slot)) await sendJson(`health-tasks/${task.id}/check`, 'POST', { day, slot, done: true })
+      await load()
+      onDataChanged?.()
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+  const applyTemplate = async tpl => {
+    try {
+      await sendJson('health-tasks', 'POST', tpl)
+      await load()
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+  const saveGoals = async () => {
+    try {
+      const out = await sendJson('health-goals', 'PUT', {
+        stepsDaily: gForm?.stepsDaily || null, stepsMonthly: gForm?.stepsMonthly || null,
+        trainingMinutes: gForm?.trainingMinutes || null, waterMl: gForm?.waterMl || null,
+        caloriesKcal: gForm?.caloriesKcal || null, standingHours: gForm?.standingHours || null
+      })
+      onGoalsSaved?.(out.goals)
+      setErr('')
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+
+  return <>
+    <Card title="Aufgaben & Ziele" sub={`Deine Routinen am ${dayLabel(day)} – tippe eine Uhrzeit zum Abhaken`}
+      right={<div className="hh-hero-btns">
+        <button type="button" className="hh-btn secondary" onClick={() => setFormFor({})}>+ Aufgabe</button>
+        <button type="button" className="hh-btn secondary" aria-expanded={showCatalog} onClick={() => setShowCatalog(v => !v)}>Ziele & Katalog ›</button>
+      </div>}>
+      {err && <div className="hh-error small" role="alert">{err}</div>}
+      {!tasks && <Empty>Laden…</Empty>}
+      {tasks && tasks.length === 0 && <Empty>Noch keine Aufgaben. Lege oben deine erste Routine an oder nutze einen Katalog‑Eintrag.</Empty>}
+      {(tasks || []).map(task => {
+        const slots = taskSlotsForDay(task, day)
+        const rhythmText = task.rhythm === 'weekly'
+          ? `Wöchentlich · ${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'].filter((_, i) => (task.weekdays || []).includes(i)).join(' ')}`
+          : task.rhythm === 'monthly' ? `Monatlich ${task.per_month || 1}×` : `Täglich ${task.per_day || 1}× · ${task.start_time}–${task.end_time}`
+        return <div key={task.id} className="hh-task">
+          <div className="hh-task-head">
+            <span className="hh-task-kind">{TASK_KIND_LABELS[task.kind] || task.kind}</span>
+            <button type="button" className="hh-iconbtn small" aria-label={`${task.title} bearbeiten`} onClick={() => setFormFor(task)}>⚙️</button>
+          </div>
+          <div className="hh-task-title">{task.title}{task.details ? <small> · {task.details}</small> : ''}</div>
+          <div className="hh-task-sub">{rhythmText}{task.interval_hours ? ` · alle ${task.interval_hours} Std.` : ''}</div>
+          {task.rhythm === 'weekly' && slots.length === 0 && <div className="hh-note">Heute ist kein ausgewählter Wochentag.</div>}
+          {task.rhythm === 'monthly' && slots.length === 0 && <div className="hh-note">Dieser Monatstermin ist an einem anderen Tag fällig.</div>}
+          <div className="hh-timepills">
+            {slots.map(slot => {
+              const done = !!(task.checks || {})[slot]
+              return <button key={slot} type="button" aria-pressed={done}
+                className={'hh-timepill' + (done ? ' on' : '')} onClick={() => toggle(task, slot)}>
+                {slot}{done ? ' ✓' : ''}
+              </button>
+            })}
+            {task.kind === 'water' && <button type="button" className="hh-timepill add" onClick={() => quickWater(task)}>
+              +{fmt(task.amount || 250)} ml
+            </button>}
+          </div>
+        </div>
+      })}
+
+      {showCatalog && <div className="hh-catalog">
+        <h3>Persönliche Ziele</h3>
+        {gForm && <>
+          <div className="hh-form-row">
+            <label className="hh-field"><span>Schritte Tagesziel</span>
+              <input type="number" step="500" value={gForm.stepsDaily ?? ''} placeholder="10.000"
+                onChange={e => setGForm({ ...gForm, stepsDaily: e.target.value === '' ? null : Number(e.target.value) })} />
+            </label>
+            <label className="hh-field"><span>Schritte Monatsziel (÷ 30)</span>
+              <input type="number" step="10000" value={gForm.stepsMonthly ?? ''} placeholder="300.000"
+                onChange={e => setGForm({ ...gForm, stepsMonthly: e.target.value === '' ? null : Number(e.target.value) })} />
+            </label>
+          </div>
+          <div className="hh-form-row">
+            <label className="hh-field"><span>Trainingsminuten / Tag</span>
+              <input type="number" step="5" value={gForm.trainingMinutes ?? ''} placeholder="60"
+                onChange={e => setGForm({ ...gForm, trainingMinutes: e.target.value === '' ? null : Number(e.target.value) })} />
+            </label>
+            <label className="hh-field"><span>Wasser (ml / Tag)</span>
+              <input type="number" step="100" value={gForm.waterMl ?? ''} placeholder="2.500"
+                onChange={e => setGForm({ ...gForm, waterMl: e.target.value === '' ? null : Number(e.target.value) })} />
+            </label>
+          </div>
+          <div className="hh-form-row">
+            <label className="hh-field"><span>Kalorien (kcal / Tag)</span>
+              <input type="number" step="50" value={gForm.caloriesKcal ?? ''} placeholder="2.250"
+                onChange={e => setGForm({ ...gForm, caloriesKcal: e.target.value === '' ? null : Number(e.target.value) })} />
+            </label>
+            <label className="hh-field"><span>Stehstunden / Tag</span>
+              <input type="number" step="1" min="0" max="24" value={gForm.standingHours ?? ''} placeholder="12"
+                onChange={e => setGForm({ ...gForm, standingHours: e.target.value === '' ? null : Number(e.target.value) })} />
+            </label>
+          </div>
+          <button type="button" className="hh-btn primary" onClick={saveGoals}>Ziele speichern</button>
+        </>}
+        <h3>Vorlagen-Katalog</h3>
+        <div className="hh-templates">
+          {TASK_TEMPLATES.map(tpl =>
+            <button key={tpl.label} type="button" className="hh-template" onClick={() => applyTemplate(tpl)}>
+              <span>{tpl.label}</span><b>+</b>
+            </button>)}
+        </div>
+      </div>}
+    </Card>
+    {formFor && <TaskForm initial={formFor.id ? formFor : null}
+      onClose={() => setFormFor(null)} onSaved={async () => { setFormFor(null); await load() }} />}
+  </>
+}
+
+/* ---- Statistik (reine Auswertung) ------------------------------------------ */
+
+function StatistikView({ today, onOpenMetric }) {
+  const curYear = Number(today.slice(0, 4))
+  const [year, setYear] = useState(curYear)
+  const [period, setPeriod] = useState('jahr')
+  const [data, setData] = useState(null)
+  const [picked, setPicked] = useState(null)
+  const range = useMemo(() => {
+    const yearEnd = `${year}-12-31`
+    const to = today < yearEnd ? today : yearEnd
+    if (period === 'woche') return { from: addDays(to, -6), to }
+    if (period === 'monat') return { from: addDays(to, -29), to }
+    return { from: `${year}-01-01`, to }
+  }, [year, period, today])
+  useEffect(() => {
+    let alive = true
+    setPicked(null)
+    getJson(`overview?from=${range.from}&to=${range.to}`)
+      .then(d => { if (alive) setData(d) })
+      .catch(() => { if (alive) setData(null) })
+    return () => { alive = false }
+  }, [range.from, range.to])
+
+  const daily = data?.daily || []
+  const strength = data?.strength || []
+  const avgOf = col => {
+    const vals = daily.map(d => num(d[col])).filter(v => v != null)
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+  }
+  const byPeriod = col => {
+    if (period !== 'jahr') return daily.map(d => ({ label: dayLabel(d.day), value: num(d[col]) })).filter(p => p.value != null)
+    const byMonth = new Map()
+    for (const d of daily) {
+      if (num(d[col]) == null) continue
+      const key = d.day.slice(0, 7)
+      if (!byMonth.has(key)) byMonth.set(key, [])
+      byMonth.get(key).push(num(d[col]))
+    }
+    return [...byMonth.entries()].sort().map(([key, vals]) => ({
+      label: new Date(key + '-15T12:00:00Z').toLocaleDateString([], { month: 'short' }),
+      value: vals.reduce((a, b) => a + b, 0) / vals.length
+    }))
+  }
+  const volumeByDay = new Map()
+  for (const s of strength) volumeByDay.set(s.day, (volumeByDay.get(s.day) || 0) + (s.volumeKg || 0))
+  const sleepVol = daily.filter(d => num(d.sleep_min) != null && volumeByDay.has(d.day))
+  const rVol = pearson(sleepVol.map(d => num(d.sleep_min)), sleepVol.map(d => volumeByDay.get(d.day)))
+  const byDay = new Map(daily.map(d => [d.day, d]))
+  const sleepPairs = daily.filter(d => num(d.sleep_min) != null && num(byDay.get(addDays(d.day, 1))?.resting_hr) != null)
+  const rRest = pearson(sleepPairs.map(d => num(d.sleep_min)), sleepPairs.map(d => num(byDay.get(addDays(d.day, 1)).resting_hr)))
+  const word = r => (r == null ? 'keine Daten' : Math.abs(r) >= 0.5 ? 'stark' : Math.abs(r) >= 0.25 ? 'mäßig' : 'kaum')
+  const volT = strength.reduce((a, s) => a + (s.volumeKg || 0), 0) / 1000
+  const best1rm = strength.reduce((a, s) => Math.max(a, s.bestE1rmKg || 0), 0) || null
+  const trainMin = strength.reduce((a, s) => a + (s.durationMin || 0), 0)
+
+  return <div className="hh-statistik">
+    <div className="hh-range" role="group" aria-label="Jahr">
+      {[curYear - 2, curYear - 1, curYear, curYear + 1].map(y =>
+        <button key={y} type="button" className={'hh-pill' + (year === y ? ' on' : '')} onClick={() => setYear(y)}>{y}</button>)}
+    </div>
+    <div className="hh-range" role="group" aria-label="Zeitraum">
+      {[['woche', 'Woche · 7 Tage'], ['monat', 'Monat · 30 Tage'], ['jahr', 'Jahr · 12 Monate']].map(([id, label]) =>
+        <button key={id} type="button" className={'hh-pill' + (period === id ? ' on' : '')} onClick={() => setPeriod(id)}>{label}</button>)}
+    </div>
+    {!data && <div className="hh-loading">Laden…</div>}
+    {data && <>
+      <Card title="Health & Körper" sub={`${range.from} bis ${range.to}`}>
+        <div className="hh-grid">
+          <Stat label="Schlaf Ø" value={avgOf('sleep_min') == null ? '-' : fmtDur(avgOf('sleep_min'))} />
+          <Stat label="Ruhepuls Ø" value={fmt(avgOf('resting_hr'))} unit=" bpm" />
+          <Stat label="Schritte Ø" value={fmt(avgOf('steps'))} />
+          <Stat label="SpO₂ Ø" value={fmt(avgOf('spo2_avg'), 1)} unit=" %" />
+        </div>
+        <h3 className="hh-subhead">Schlafdauer</h3>
+        <BarChart points={byPeriod('sleep_min')} color="var(--blue)" formatValue={v => fmtDur(v)} onSelect={setPicked} />
+        <h3 className="hh-subhead">Ruheherzfrequenz</h3>
+        <BarChart points={byPeriod('resting_hr')} color="var(--red)" formatValue={v => `${fmt(v, 0)} bpm`} onSelect={setPicked} />
+        <div className="hh-actions">
+          <button type="button" className="hh-btn secondary" onClick={() => onOpenMetric('sleep')}>Schlaf-Details</button>
+          <button type="button" className="hh-btn secondary" onClick={() => onOpenMetric('heart_rate')}>Herz-Details</button>
+        </div>
+      </Card>
+
+      <Card title="openGym Training" sub={`${range.from} bis ${range.to}`}>
+        <div className="hh-grid">
+          <Stat label="Gesamtvolumen" value={fmt(volT, 1)} unit=" t" />
+          <Stat label="Workouts" value={fmt(strength.length)} />
+          <Stat label="Trainingsminuten" value={fmt(trainMin)} />
+          <Stat label="Bestes 1RM (geschätzt)" value={best1rm == null ? '-' : fmt(best1rm)} unit=" kg" />
+        </div>
+        <h3 className="hh-subhead">Trainingsvolumen pro Tag</h3>
+        <BarChart
+          points={[...volumeByDay.entries()].sort().map(([day, v]) => ({ label: dayLabel(day), value: num(v) })).filter(p => p.value != null)}
+          color="var(--green)" formatValue={v => `${fmt(v / 1000, 1)} t`} onSelect={setPicked}
+          emptyText="Keine Trainingssessions in diesem Zeitraum" />
+      </Card>
+
+      <Card title="Kombi-Analyse · Health × Training" sub="Wie Schlaf und Ruhepuls mit deiner Kraftleistung zusammenhängen">
+        <ul className="hh-notes">
+          <li><b>Schlaf → Volumen am selben Tag:</b> {rVol == null ? 'noch zu wenig gemeinsame Tage' : `${word(rVol)}er Zusammenhang (r = ${rVol.toFixed(2)}, ${sleepVol.length} Tage mit Training).`} {rVol != null && rVol > 0.25 ? 'An Tagen mit mehr Schlaf bewegst du tendenziell mehr Volumen.' : rVol != null && rVol < -0.25 ? 'An Tagen mit mehr Schlaf bewegst du weniger Volumen – viele Faktoren spielen mit, nimm es als Tendenz, nicht als Regel.' : ''}</li>
+          <li><b>Schlaf → Ruhepuls am Folgetag:</b> {rRest == null ? 'noch zu wenig Paare' : `${word(rRest)}er Zusammenhang (r = ${rRest.toFixed(2)}, ${sleepPairs.length} Nächte).`} {rRest != null && rRest < -0.25 ? 'Nach längerer Nacht ist dein Ruhepuls am nächsten Tag tendenziell niedriger – ein Zeichen für bessere Erholung.' : ''}</li>
+          <li><b>Regeneration heute:</b> {data.recoveryVerdict?.text || 'Noch kein klares Bild aus den letzten Tagen.'}</li>
+        </ul>
+        <p className="hh-note">Korrelationen beschreiben Muster in deinen Daten, keine medizinischen Diagnosen. Bei anhaltenden Auffälligkeiten sprich bitte eine Ärztin oder einen Arzt an.</p>
+      </Card>
+    </>}
+    {picked && <div className="hh-chartpick">Ausgewählt: {picked.label} · {fmt(picked.value, 1)}</div>}
+  </div>
+}
+
+
 /* ---- Konto & Einstellungs-Center -------------------------------------------
  * Reached from the bottom TabBar's Konto tab (/health-hub/account). It is a
  * page of its own: no Health Hub header, no Health Hub tabs — just the title
@@ -1535,7 +2892,7 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
   </>
 }
 
-function KontoCenter({ overview, status, error, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today }) {
+function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onOpenEntry, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today }) {
   const [sub, setSub] = useState('profil')
   const [showGuide, setShowGuide] = useState(false)
   const subtabs = [['profil', 'Profil'], ['daten', 'Health & Daten'], ['studio', 'Übungen & Studio']]
@@ -1626,7 +2983,8 @@ function KontoCenter({ overview, status, error, coreUser, coreLang, coreUnit, go
         </Card>
       </>}
 
-      {sub === 'daten' && <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
+      {sub === 'daten' && <>
+      <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
         {status?.sources?.map(s => <div key={s.id} className="hh-row">
           <span>{s.name}</span>
           <span>{s.configured ? (s.lastSyncAt ? `letzter Sync ${timeLabel(s.lastSyncAt)}` : 'bereit, noch nicht synchronisiert') : 'nicht konfiguriert'}</span>
@@ -1646,7 +3004,12 @@ function KontoCenter({ overview, status, error, coreUser, coreLang, coreUnit, go
           <button type="button" className="hh-btn secondary" onClick={onExport}>JSON exportieren</button>
         </div>
         {showGuide && <ConnectionsPage status={status} busy={busy} onSync={onSync} />}
-      </Card>}
+      </Card>
+
+      <Card title="Krankentagebuch & Arztberichte" sub="Chronik deiner Krankentage und Arztbesuche">
+        <IllnessLists refreshKey={refreshKey || 0} onAdd={onOpenEntry} />
+      </Card>
+      </>}
 
       {sub === 'studio' && <>
         <AtemStudio design={breathDesign} onDesign={onBreathDesign} />
@@ -1656,7 +3019,7 @@ function KontoCenter({ overview, status, error, coreUser, coreLang, coreUnit, go
   </div>
 }
 
-export default function HealthHub({ initialTab } = {}) {
+export default function HealthHub({ initialTab, initialMetric, initialManual } = {}) {
   const [tab, setTab] = useState(initialTab === 'account' ? 'account'
     : TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
   const [days, setDays] = useState(30)
@@ -1668,11 +3031,14 @@ export default function HealthHub({ initialTab } = {}) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const [selActivity, setSelActivity] = useState(null)
-  const [selMetric, setSelMetric] = useState(null)
-  const [manualMetric, setManualMetric] = useState(null)
+  const [selMetric, setSelMetric] = useState(initialMetric || null)
+  const [manualMetric, setManualMetric] = useState(initialManual || null)
   const [player, setPlayer] = useState(null)
   const [breathKey, setBreathKey] = useState(0)
   const [breathDesign, setBreathDesign] = useState('sphere')
+  const [selDay, setSelDay] = useState(null)
+  const [entryTab, setEntryTab] = useState(null)
+  const [healthGoals, setHealthGoals] = useState(null)
   const [savedMsg, setSavedMsg] = useState('')
   const [goalForm, setGoalForm] = useState(null)
   const [uploadMsg, setUploadMsg] = useState('')
@@ -1683,13 +3049,14 @@ export default function HealthHub({ initialTab } = {}) {
   const coreUnit = useStore(s => s.S.unit)
 
   const today = overview?.today || todayISO()
-  const from = addDays(today, -(days - 1))
+  const effDay = selDay || today
+  const from = addDays(effDay, -(days - 1))
 
   const load = useCallback(async () => {
     setError('')
     try {
       const [ov, st] = await Promise.all([
-        getJson(`overview?from=${from}&to=${today}`),
+        getJson(`overview?from=${from}&to=${effDay}`),
         getJson('status')
       ])
       setOverview(ov)
@@ -1698,7 +3065,7 @@ export default function HealthHub({ initialTab } = {}) {
     } catch (e) {
       setError(e.message)
     }
-  }, [from, today])
+  }, [from, effDay])
 
   useEffect(() => { load() }, [load])
 
@@ -1727,9 +3094,25 @@ export default function HealthHub({ initialTab } = {}) {
     setBusy('goals'); setError('')
     try {
       await sendJson('goals', 'PUT', goalForm)
-      const ov = await getJson(`overview?from=${from}&to=${today}`)
+      const ov = await getJson(`overview?from=${from}&to=${effDay}`)
       setOverview(ov)
     } catch (e) { setError(e.message) } finally { setBusy('') }
+  }
+
+  useEffect(() => {
+    getJson('health-goals').then(d => setHealthGoals(d.goals)).catch(() => {})
+  }, [])
+
+  const openEntry = tabId => setEntryTab(tabId || 'vital')
+  const entrySaved = async () => {
+    setEntryTab(null)
+    setBreathKey(k => k + 1)
+    setSavedMsg('Eintrag gespeichert.')
+    await load()
+  }
+  const startPreset = (presetId, minutes = 3) => {
+    const ex = BREATHING_PRESETS.find(p => p.id === presetId)
+    if (ex) setPlayer({ exercise: ex, minutes })
   }
 
   const upload = async file => {
@@ -1788,7 +3171,7 @@ export default function HealthHub({ initialTab } = {}) {
     } catch (e) { setError(e.message) }
   }
 
-  const todayRow = overview?.daily?.find(d => d.day === today) || {}
+  const todayRow = overview?.daily?.find(d => d.day === effDay) || {}
   const rec = overview?.recoveryToday
   const energy = overview?.energy
   const target = overview?.target
@@ -1802,6 +3185,34 @@ export default function HealthHub({ initialTab } = {}) {
   const weightPts = (overview?.daily || []).filter(d => num(d.weight_kg) > 0).map(d => num(d.weight_kg))
   const weightDelta = weightPts.length >= 2 ? Math.round((weightPts[weightPts.length - 1] - weightPts[weightPts.length - 2]) * 10) / 10 : null
 
+  const stepsDailyTarget = healthGoals?.stepsMonthly ? Math.round(healthGoals.stepsMonthly / 30) : (healthGoals?.stepsDaily || STEPS_GOAL)
+  const effTrainingMin = Math.round(
+    (overview?.importedWorkouts || [])
+      .filter(w => new Date(w.start_at).toLocaleDateString('en-CA') === effDay)
+      .reduce((a, w) => a + (num(w.duration_s) || 0) / 60, 0)
+    + (overview?.strength || []).filter(s => s.day === effDay).reduce((a, s) => a + (s.durationMin || 0), 0))
+  const insightHints = []
+  if (num(todayRow.sleep_min) && num(todayRow.sleep_deep) != null && num(todayRow.sleep_min) > 0
+    && num(todayRow.sleep_deep) / num(todayRow.sleep_min) < 0.18) {
+    insightHints.push({
+      id: 'deep',
+      text: `Tiefschlafkontinuität niedrig: nur ${Math.round((num(todayRow.sleep_deep) / num(todayRow.sleep_min)) * 100)} % Tiefschlaf in dieser Nacht.`,
+      action: 'preset-478'
+    })
+  }
+  if (num(todayRow.spo2_avg) != null && num(todayRow.spo2_avg) < 95) {
+    insightHints.push({ id: 'spo2', text: `SpO₂ heute nur ${fmt(todayRow.spo2_avg, 1)} % im Mittel – wirf einen Blick in die Details.`, metric: 'spo2' })
+  }
+  {
+    const rhr = (overview?.daily || []).filter(d => num(d.resting_hr) != null && d.day < effDay).slice(-7).map(d => num(d.resting_hr))
+    if (rhr.length >= 5 && num(todayRow.resting_hr) != null) {
+      const avg7 = rhr.reduce((a, b) => a + b, 0) / rhr.length
+      if (num(todayRow.resting_hr) > avg7 + 5) {
+        insightHints.push({ id: 'rhr', text: `Ruhepuls heute ${fmt(todayRow.resting_hr)} bpm – über deinem 7‑Tage‑Schnitt (${fmt(avg7, 0)} bpm). Erholung heute besonders wichtig.`, metric: 'heart_rate' })
+      }
+    }
+  }
+
   const trendMetrics = [
     { key: 'weight_kg', label: 'Weight', unit: ' kg', digits: 1, color: 'var(--purple)' },
     { key: 'sleep_min', label: 'Sleep', unit: ' min', digits: 0, color: 'var(--blue)' },
@@ -1812,9 +3223,9 @@ export default function HealthHub({ initialTab } = {}) {
   ]
 
   return <div className="health-hub">
-    {tab === 'account' ? <KontoCenter overview={overview} status={status} error={error} coreUser={coreUser} coreLang={coreLang} coreUnit={coreUnit}
+    {tab === 'account' ? <KontoCenter overview={overview} status={status} error={error} refreshKey={breathKey} coreUser={coreUser} coreLang={coreLang} coreUnit={coreUnit}
       goalForm={goalForm} setGoalForm={setGoalForm} onSaveGoals={saveGoals} busy={busy} onSync={syncNow}
-      onOpenManual={openManual} onExport={exportData} breathDesign={breathDesign} onBreathDesign={changeBreathDesign}
+      onOpenManual={openManual} onOpenEntry={openEntry} onExport={exportData} breathDesign={breathDesign} onBreathDesign={changeBreathDesign}
       onOpenBreathing={() => setTab('breathing')} onOpenData={() => setTab('data')} today={today} /> : <>
     <div className="hdr">
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1840,6 +3251,9 @@ export default function HealthHub({ initialTab } = {}) {
           Setup guide
         </button>
       </Card>}
+      <HeroHealth effDay={effDay} todayReal={today} row={todayRow} healthGoals={healthGoals}
+        trainingMin={effTrainingMin} onSelectDay={d => { setSelDay(d); setSelMetric(null) }} onOpenEntry={openEntry} />
+
       <div className="hh-today-top">
         <Card title="Recovery" sub={verdict?.text} className="hh-recovery">
           <div className="hh-recovery-main">
@@ -1880,11 +3294,20 @@ export default function HealthHub({ initialTab } = {}) {
         </Card>
       </div>
 
-      <Card title="Today" sub={dayLabel(today)} right={<button type="button" className="hh-btn primary" onClick={() => openManual('weight')}>+ Wert eintragen</button>}>
+      {insightHints.length > 0 && <Card title="Einblicke" sub="Auffälligkeiten am ausgewählten Tag">
+        {insightHints.map(h => <div key={h.id} className="hh-insight">
+          <span>{h.text}</span>
+          {h.action && <button type="button" className="hh-btn primary" onClick={() => startPreset(h.action, 3)}>4-7-8-Atemübung starten</button>}
+          {h.metric && <button type="button" className="hh-btn secondary" onClick={() => setSelMetric(h.metric)}>Details ansehen</button>}
+        </div>)}
+      </Card>}
+
+      <Card title="Today" sub={dayLabel(effDay)} right={<button type="button" className="hh-btn primary" onClick={() => openManual('weight')}>+ Wert eintragen</button>}>
         {savedMsg && <div className="hh-callout" role="status">{savedMsg}</div>}
         {selMetric
-          ? <MetricDetail metricKey={selMetric} overview={overview} today={today}
-              onBack={() => setSelMetric(null)} onManual={openManual} />
+          ? <MetricDetailPro metricKey={selMetric} overview={overview} today={effDay} refreshKey={breathKey}
+              onBack={() => setSelMetric(null)} onManual={openManual} onOpenEntry={openEntry}
+              onStartPreset={startPreset} onReload={load} healthGoals={healthGoals} heightCm={goalForm?.heightCm} />
           : <div className="hh-tiles">
             <Tile metaKey="sleep" onClick={() => setSelMetric('sleep')}
               value={todayRow.sleep_min == null ? '-' : fmtDur(todayRow.sleep_min)}
@@ -1893,8 +3316,8 @@ export default function HealthHub({ initialTab } = {}) {
             </Tile>
             <Tile metaKey="steps" onClick={() => setSelMetric('steps')}
               value={fmt(todayRow.steps)}
-              sub={`${fmt(todayRow.steps)} / ${fmt(STEPS_GOAL)}${num(todayRow.steps) != null ? ` · ${Math.min(100, Math.round((num(todayRow.steps) / STEPS_GOAL) * 100))}%` : ''}`}>
-              <Bar value={todayRow.steps || 0} max={STEPS_GOAL} color="var(--green)" />
+              sub={`${fmt(todayRow.steps)} / ${fmt(stepsDailyTarget)}${num(todayRow.steps) != null ? ` · ${Math.min(100, Math.round((num(todayRow.steps) / stepsDailyTarget) * 100))}%` : ''}`}>
+              <Bar value={todayRow.steps || 0} max={stepsDailyTarget} color="var(--green)" />
             </Tile>
             <Tile metaKey="heart_rate" onClick={() => setSelMetric('heart_rate')}
               value={`${fmt(todayRow.hr_avg)} bpm`}
@@ -1950,6 +3373,12 @@ export default function HealthHub({ initialTab } = {}) {
         {!selMetric && !todayRow.day && <div className="hh-note">No Health Sync file has covered today yet. The last import may be from {overview.daily?.at(-1)?.day ? dayLabel(overview.daily.at(-1).day) : 'an earlier day'}.</div>}
       </Card>
 
+      <TasksCard day={effDay} healthGoals={healthGoals} onGoalsSaved={setHealthGoals} onDataChanged={load} />
+
+      <button type="button" className="hh-btn secondary hh-sheet-save" onClick={() => setSelMetric('illness')}>
+        Krankentagebuch & Arztberichte
+      </button>
+
       {overview.strength?.filter(s => s.day === today).length > 0 &&
         <Card title="Strength today" sub="Read only, from openGym">
           {overview.strength.filter(s => s.day === today).map(s =>
@@ -1957,24 +3386,7 @@ export default function HealthHub({ initialTab } = {}) {
         </Card>}
     </>}
 
-    {overview && tab === 'trends' && <>
-      <div className="hh-range" role="group" aria-label="Range">
-        {[7, 30, 90].map(n => <button key={n} type="button" className={'hh-pill' + (days === n ? ' on' : '')} onClick={() => setDays(n)}>{n} days</button>)}
-      </div>
-      <div className="hh-trends">
-        {trendMetrics.map(m => <Card key={m.key}>
-          <TrendRow metric={m} daily={overview.daily}
-            onSelect={() => {
-              const target = { weight_kg: 'weight', sleep_min: 'sleep', spo2_avg: 'spo2' }[m.key] || m.key
-              if (METRIC_META[target]) { setSelMetric(target); setTab('today') }
-            }} />
-        </Card>)}
-        <Card title="Recovery" sub="Daily score">
-          <Spark points={overview.recovery.map(r => ({ day: r.day, value: r.score }))} color="var(--green)" height={54} />
-          <div className="hh-trend-foot">{overview.recovery.filter(r => r.score != null).length} scored days</div>
-        </Card>
-      </div>
-    </>}
+    {overview && tab === 'trends' && <StatistikView today={today} onOpenMetric={m => { setSelMetric(m); setTab('today') }} />}
 
     {overview && tab === 'breathing' && <BreathingHome refreshKey={breathKey} breathDesign={breathDesign} onBreathDesign={changeBreathDesign} onManual={openManual}
       onStart={(exercise, minutes) => setPlayer({ exercise, minutes })} />}
@@ -2135,6 +3547,7 @@ export default function HealthHub({ initialTab } = {}) {
         setBreathKey(k => k + 1)
         await load()
       }} />}
-    {manualMetric && <ManualEntry initialMetric={manualMetric} defaultDay={today} onClose={() => setManualMetric(null)} onSaved={manualSaved} />}
+    {entryTab && <EintragenModal initialTab={entryTab} defaultDay={effDay} onClose={() => setEntryTab(null)} onSaved={entrySaved} />}
+    {manualMetric && <ManualEntry initialMetric={manualMetric} defaultDay={effDay} onClose={() => setManualMetric(null)} onSaved={manualSaved} />}
   </div>
 }

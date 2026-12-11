@@ -9,18 +9,22 @@ export function strengthSessions(st, from, to) {
     const start = Number(w.start) > 0 ? Number(w.start) : null
     const end = Number(w.end) > 0 ? Number(w.end) : null
     const durationMin = start && end && end > start ? Math.min(360, Math.round((end - start) / 60000)) : null
-    let volumeKg = 0, sets = 0
+    let volumeKg = 0, sets = 0, bestE1rm = 0
     for (const entry of Array.isArray(w.entries) ? w.entries : []) {
       for (const s of Array.isArray(entry?.sets) ? entry.sets : []) {
         if (!s || s.done === false) continue
         const reps = Number(s.r), weight = Number(s.w)
-        if (reps > 0 && weight > 0) { volumeKg += reps * weight; sets++ }
+        if (reps > 0 && weight > 0) {
+          volumeKg += reps * weight; sets++
+          bestE1rm = Math.max(bestE1rm, weight * (1 + reps / 30))
+        }
         else if (reps > 0) sets++
       }
     }
     out.push({
       id: w.id, day: w.d, start, end, durationMin,
-      name: w.name || 'Strength', sets, volumeKg: Math.round(volumeKg)
+      name: w.name || 'Strength', sets, volumeKg: Math.round(volumeKg),
+      bestE1rmKg: bestE1rm > 0 ? Math.round(bestE1rm) : null
     })
   }
   return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))

@@ -33,6 +33,13 @@ const A = {
   avg_hr: ['averageheartrate', 'heartrateavg', 'avgheartrate', 'durchschnittsherzfrequenz', 'durchschnittlicherpuls', 'avgpulse', 'durchschnittspuls'],
   max_hr: ['maximumheartrate', 'maxheartrate', 'maxherzfrequenz', 'maxpuls', 'maxpulse'],
   weight: ['weightkg', 'weightlb', 'gewichtkg', 'gewichtinkg', 'bodyweight', 'korpergewicht', 'weight', 'gewicht'],
+  body_fat: ['korperfettanteil', 'bodyfatpercent', 'bodyfat'],
+  fat_free_mass: ['fettfreiemasse', 'fatfreemass'],
+  skeletal_muscle: ['skelettmuskelmasse', 'skeletalmusclemass'],
+  muscle_mass: ['muskelmasse', 'muskelmassekg', 'musclemass'],
+  bone_mass: ['knochenmasse', 'bonemass'],
+  body_water: ['gesamtkorperwasser', 'korperwasser', 'bodywater'],
+  basal_metabolism: ['grundumsatz', 'basalmetabolicrate', 'bmr'],
   bp: ['bloodpressure', 'blutdruck', 'bp'],
   bp_sys: ['systolicbp', 'systolic', 'systolisch', 'sys'],
   bp_dia: ['diastolicbp', 'diastolic', 'diastolisch', 'dia'],
@@ -167,6 +174,10 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
     sleep_light: pick(parsed, A.sleep_light), sleep_awake: pick(parsed, A.sleep_awake),
     avg_hr: pick(parsed, A.avg_hr), max_hr: pick(parsed, A.max_hr),
     weight: pick(parsed, A.weight), bp: pick(parsed, A.bp),
+    body_fat: pick(parsed, A.body_fat), fat_free_mass: pick(parsed, A.fat_free_mass),
+    skeletal_muscle: pick(parsed, A.skeletal_muscle), muscle_mass: pick(parsed, A.muscle_mass),
+    bone_mass: pick(parsed, A.bone_mass), body_water: pick(parsed, A.body_water),
+    basal_metabolism: pick(parsed, A.basal_metabolism),
     bp_sys: pick(parsed, A.bp_sys), bp_dia: pick(parsed, A.bp_dia),
     glucose: pick(parsed, A.glucose), spo2: pick(parsed, A.spo2),
     respiration: pick(parsed, A.respiration), skin_temp: pick(parsed, A.skin_temp),
@@ -257,6 +268,16 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
       const day = dayIn(group.lastEnd, tz)
       const startAt = group.firstStart
       const raw = group.segs[0].raw
+      // The segments themselves, for the hypnogram: stage code in value
+      // (0 awake, 1 light, 2 REM, 3 deep), segment minutes in value2. The daily
+      // rebuild ignores this metric; the totals below are what counts.
+      for (const s of group.segs) {
+        const code = /deep|tief/.test(s.stage) ? 3 : /rem/.test(s.stage) ? 2 : /awake|wach/.test(s.stage) ? 0 : 1
+        samples.push({
+          metric: 'sleep_segment', startAt: s.startAt, endAt: s.startAt,
+          day: dayIn(s.startAt, tz), value: code, value2: Math.round(s.durS / 60), unit: 'stage', raw: s.raw
+        })
+      }
       const emitAgg = (metric, sec) => {
         if (sec <= 0) return
         samples.push({ metric, startAt, endAt: startAt, day, value: Math.round(sec / 60), unit: 'min', raw })
@@ -336,6 +357,19 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
     emit('resting_hr', cols.resting_hr ? toNumber(valueOf(row, cols.resting_hr)) : null, 'bpm')
     emit('heart_rate', cols.heart_rate ? toNumber(valueOf(row, cols.heart_rate)) : null, 'bpm')
     emit('weight', cols.weight ? weightKg(valueOf(row, cols.weight), cols.weight.header) : null, 'kg')
+    // Body-composition scale columns (Huawei scale exports): only positive readings
+    // count — a file without the sensor writes zeros across the row.
+    const emitPositive = (metric, col, unit) => {
+      const v = col ? toNumber(valueOf(row, col)) : null
+      emit(metric, v != null && v > 0 ? v : null, unit)
+    }
+    emitPositive('body_fat', cols.body_fat, '%')
+    emitPositive('fat_free_mass', cols.fat_free_mass, 'kg')
+    emitPositive('skeletal_muscle', cols.skeletal_muscle, 'kg')
+    emitPositive('muscle_mass', cols.muscle_mass, 'kg')
+    emitPositive('bone_mass', cols.bone_mass, 'kg')
+    emitPositive('body_water', cols.body_water, '%')
+    emitPositive('basal_metabolism', cols.basal_metabolism, 'kcal')
 
     const sys = cols.bp_sys ? toNumber(valueOf(row, cols.bp_sys)) : null
     const dia = cols.bp_dia ? toNumber(valueOf(row, cols.bp_dia)) : null
