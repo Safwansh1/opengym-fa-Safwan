@@ -11,8 +11,10 @@ process.env.HEALTH_TZ = 'Europe/Berlin'
 
 const {
   createExercise, updateExercise, deleteExercise, listExercises, listSessions, saveSession,
-  createPack, updatePack, listPacks, deletePack, upsertClip, createTrack, listTracks, deleteTrack
+  createPack, updatePack, listPacks, deletePack, upsertClip, createTrack, listTracks, deleteTrack,
+  setBreathDesign
 } = await import('../src/health/breathing.js')
+const { goalsOf } = await import('../src/health/summary.js')
 const { db, get, all } = await import('../src/db.js')
 
 test('a custom exercise round-trips through create, list and update', () => {
@@ -118,6 +120,18 @@ test('voice packs hold one clip per phase, replaced in place; tracks round-trip'
   const removed = deletePack('u1', pack.id)
   assert.equal(removed.clips.length, 2)
   assert.equal(listPacks('u1').length, 0)
+})
+
+test('the breath design persists on the profile and is range-checked', () => {
+  assert.equal(goalsOf('u1').breathDesign, 'sphere')
+  assert.equal(setBreathDesign('u1', 'lotus'), 'lotus')
+  assert.equal(goalsOf('u1').breathDesign, 'lotus')
+  assert.equal(setBreathDesign('u1', 'aurora'), 'aurora')
+  assert.equal(goalsOf('u1').breathDesign, 'aurora')
+  assert.throws(() => setBreathDesign('u1', 'disco'), /unknown breath design/)
+  assert.equal(goalsOf('u1').breathDesign, 'aurora')
+  assert.equal(setBreathDesign('u2', 'rings'), 'rings')
+  assert.equal(goalsOf('u2').breathDesign, 'rings')
 })
 
 test.after(() => db.close())

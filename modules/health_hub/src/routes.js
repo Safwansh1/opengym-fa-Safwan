@@ -17,7 +17,7 @@ import { overview, goalsOf, saveGoals } from './health/summary.js'
 import {
   listExercises, createExercise, updateExercise, deleteExercise, listSessions, saveSession,
   listTracks, createTrack, getTrack, deleteTrack, createPack, updatePack, listPacks, getPack,
-  deletePack, upsertClip, getClip, deleteClip, VOICE_PHASES
+  deletePack, upsertClip, getClip, deleteClip, VOICE_PHASES, setBreathDesign
 } from './health/breathing.js'
 import { dailyRows, metricRows, workoutById, workoutPoints } from './health/metrics.js'
 
@@ -289,6 +289,9 @@ export async function handle(req, res, url) {
       }
       if (method === 'GET' && route === '/breathing-sessions') {
         return json(res, 200, { sessions: listSessions(uid, params.get('limit')) })
+      }
+      if (method === 'POST' && route === '/breathing-design') {
+        return json(res, 200, { design: setBreathDesign(uid, (await readJson(req)).design) })
       }
       if (method === 'POST' && route === '/breathing-sessions') {
         return json(res, 200, { session: saveSession(uid, await readJson(req), CONFIG.tz) })

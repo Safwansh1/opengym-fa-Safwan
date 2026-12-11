@@ -446,6 +446,7 @@ function BreathingIcon({ name, size = 26 }) {
     moon: 'M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5Z',
     box: 'M4 4h16v16H4V4Zm0 5h16M9 4v16',
     pulse: 'M3 12h4l2.5-6 4 12 2.5-6H21',
+    circle: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z',
     wind: 'M3 8h9a3 3 0 1 0-3-3M2 12h13a3 3 0 1 1-3 3M3 16h6a2.5 2.5 0 1 1-2.5 2.5',
     sparkles: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 15l.9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15Z'
   }
@@ -609,7 +610,78 @@ function DurationPicker({ value, onChange }) {
   </div>
 }
 
-function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
+/* The four breath figures. All are driven by the same breathT (0 = fully out,
+ * 1 = fully in) the player derives from the current phase, so switching design
+ * mid-session never changes the rhythm, voice or music. */
+const BREATH_DESIGNS = [
+  { id: 'sphere', name: 'Atem-Sphäre (Klassik)', sub: 'Weicher Glas-Kreis', icon: 'circle' },
+  { id: 'lotus', name: 'Lotus-Blüte', sub: 'Blätter öffnen & schließen', icon: 'leaf' },
+  { id: 'rings', name: 'Klang-Wellen (Ringe)', sub: 'Pulsierende Lichtringe', icon: 'wave' },
+  { id: 'aurora', name: 'Mond & Polarlicht', sub: 'Leuchtender Horizont', icon: 'moon' }
+]
+
+function BreathVisual({ design, breathT, exercise, children }) {
+  if (design === 'lotus') {
+    const open = 0.3 + 0.7 * breathT
+    return <div className="hh-breath-visual">
+      <svg viewBox="0 0 200 200" className="hh-breath-svg" aria-hidden="true">
+        {[-52, -26, 0, 26, 52].map(a =>
+          <path key={a} transform={`translate(100 160) rotate(${a * open})`}
+            d="M0 0 C -24 -38 -22 -74 0 -98 C 22 -74 24 -38 0 0 Z"
+            fill={exercise.glow} fillOpacity={a === 0 ? 0.75 : 0.45}
+            stroke="rgba(255,255,255,.4)" strokeWidth="1.2" />)}
+        <circle cx="100" cy="160" r="9" fill={exercise.glow} opacity="0.9" />
+      </svg>
+      <div className="hh-breath-overlay">{children}</div>
+    </div>
+  }
+  if (design === 'rings') return <div className="hh-breath-visual">
+    {[0, 1, 2, 3].map(i =>
+      <span key={i} className="hh-ringwave" aria-hidden="true"
+        style={{ borderColor: exercise.glow, opacity: 0.85 - i * 0.18, transform: `translate(-50%,-50%) scale(${(0.34 + 0.21 * i) * (0.82 + 0.42 * breathT)})` }} />)}
+    <div className="hh-breath-overlay">{children}</div>
+  </div>
+  if (design === 'aurora') return <div className="hh-breath-visual">
+    <svg viewBox="0 0 200 200" className="hh-breath-svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="hh-aurora-grad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={exercise.glow} stopOpacity=".9" />
+          <stop offset=".55" stopColor="#66d9d2" stopOpacity=".5" />
+          <stop offset="1" stopColor="#a79bff" stopOpacity=".22" />
+        </linearGradient>
+        <radialGradient id="hh-moon-grad" cx=".38" cy=".35" r=".85">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="1" stopColor={exercise.glow} />
+        </radialGradient>
+      </defs>
+      {[0, 1, 2].map(i =>
+        <path key={i} transform={`translate(0 ${-3 + breathT * 5})`}
+          d={`M-10 ${56 + i * 22} C 40 ${36 + i * 22}, 80 ${76 + i * 22}, 120 ${50 + i * 22} S 190 ${38 + i * 22}, 215 ${60 + i * 22} L 215 ${84 + i * 22} C 170 ${62 + i * 22}, 110 ${94 + i * 22}, 60 ${68 + i * 22} S 10 ${82 + i * 22}, -10 ${74 + i * 22} Z`}
+          fill="url(#hh-aurora-grad)" opacity={0.28 + 0.16 * breathT + i * 0.07} />)}
+      <circle cx="100" cy="122" r={32 + 9 * breathT} fill="url(#hh-moon-grad)" opacity="0.95" />
+      <path d="M15 168 Q 100 138 185 168" stroke={exercise.glow} strokeWidth="2.5" fill="none" opacity="0.7" strokeLinecap="round" />
+    </svg>
+    <div className="hh-breath-overlay">{children}</div>
+  </div>
+  return <div className="hh-breath-bubble"
+    style={{ transform: `scale(${1 + 0.45 * breathT})`, background: `radial-gradient(circle at 35% 30%, ${exercise.glow || '#8ab6ff'}, ${exercise.deep || '#33549e'})` }}>
+    {children}
+  </div>
+}
+
+function BreathDesignPicker({ value, onChange }) {
+  return <div className="hh-designs" role="group" aria-label="Atem-Animation">
+    {BREATH_DESIGNS.map(d =>
+      <button key={d.id} type="button" aria-pressed={value === d.id}
+        className={'hh-design' + (value === d.id ? ' on' : '')} onClick={() => onChange(d.id)}>
+        <span className="hh-design-ic" aria-hidden="true"><BreathingIcon name={d.icon} size={22} /></span>
+        <span className="hh-design-name">{d.name}</span>
+        <span className="hh-design-sub">{d.sub}</span>
+      </button>)}
+  </div>
+}
+
+function BreathingPlayer({ exercise, minutes, initialDesign, onDesignChange, onClose, onFinish }) {
   const phases = useMemo(() => buildPhases(exercise), [exercise])
   const cycle = phases.reduce((sum, p) => sum + p.dur, 0)
   const target = minutes * 60
@@ -625,6 +697,7 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
   const [tracks, setTracks] = useState([])
   const [listsReady, setListsReady] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
+  const [design, setDesign] = useState(BREATH_DESIGNS.some(d => d.id === initialDesign) ? initialDesign : 'sphere')
   const elapsedRef = useRef(0)
   const startedAtRef = useRef(new Date().toISOString())
   const audioRef = useRef(null)
@@ -832,6 +905,7 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
     : phase.key === 'in' ? 1 + 0.45 * ease(phaseProgress)
     : phase.key === 'hold' ? 1.45
     : phase.key === 'out' ? 1.45 - 0.45 * ease(phaseProgress) : 1
+  const breathT = Math.max(0, Math.min(1, (scale - 1) / 0.45))
   const breathNo = cycle > 0 ? Math.floor(elapsed / cycle) + 1 : 1
   const phaseKey = `${cycle > 0 ? Math.floor(elapsed / cycle) : 0}:${phase?.key || ''}`
 
@@ -910,18 +984,25 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
         <input type="range" min="0" max="1" step="0.01" value={musicVol} aria-label="Musik Lautstärke"
           onChange={e => setMusicVol(Number(e.target.value))} />
       </div>
+      <div className="hh-mixrow">
+        <label className="hh-mixsel"><span>Animation</span>
+          <select value={design} aria-label="Atem-Animation"
+            onChange={e => { setDesign(e.target.value); onDesignChange?.(e.target.value) }}>
+            {BREATH_DESIGNS.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </label>
+      </div>
     </div>
 
     {stage === 'countdown' && <div className="hh-countdown" aria-live="polite">{count}</div>}
     {stage === 'done' && <div className="hh-countdown" aria-live="polite">✓</div>}
     {stage === 'active' && <>
       <div className="hh-breath-wrap">
-        <div className="hh-breath-bubble"
-          style={{ transform: `scale(${scale})`, background: `radial-gradient(circle at 35% 30%, ${exercise.glow || '#8ab6ff'}, ${exercise.deep || '#33549e'})` }}>
+        <BreathVisual design={design} breathT={breathT} exercise={exercise}>
           <strong>{phase?.label}</strong>
           <span>{phase?.instr}</span>
           <em>{Math.max(0, Math.ceil((phase?.dur || 0) - phaseElapsed))}s</em>
-        </div>
+        </BreathVisual>
       </div>
       <div className="hh-player-meta">
         <span>Atemzug {breathNo}</span>
@@ -1036,7 +1117,7 @@ function BreathingForm({ initial, onClose, onSaved }) {
  * breathing phase, built-in generative music worlds with preview, and the
  * user's own uploaded background tracks. Missing phase clips fall back to the
  * browser voice in the player. */
-function AtemStudio() {
+function AtemStudio({ design, onDesign }) {
   const [packs, setPacks] = useState([])
   const [tracks, setTracks] = useState([])
   const [err, setErr] = useState('')
@@ -1124,6 +1205,10 @@ function AtemStudio() {
   }
 
   return <>
+    <Card title="Atem-Studio — Atem-Animation" sub="Das Design der Atem-Figur im Vollbild-Player. Gilt für alle Übungen und wird im Konto gespeichert.">
+      <BreathDesignPicker value={design} onChange={onDesign} />
+    </Card>
+
     <Card title="Atem-Studio — Stimmen-Sets" sub="Eigene Stimme pro Atemphase. Fehlende Phasen fallen weich auf die Browser-Stimme (Deutsch) zurück.">
       {err && <div className="hh-error small" role="alert">{err}</div>}
       {msg && <div className="hh-callout" role="status">{msg}</div>}
@@ -1185,7 +1270,7 @@ function AtemStudio() {
   </>
 }
 
-function BreathingHome({ refreshKey, onStart, onManual }) {
+function BreathingHome({ refreshKey, breathDesign, onBreathDesign, onStart, onManual }) {
   const [customs, setCustoms] = useState([])
   const [sessions, setSessions] = useState(null)
   const [selId, setSelId] = useState(null)
@@ -1235,6 +1320,9 @@ function BreathingHome({ refreshKey, onStart, onManual }) {
       {sel.result && <section className="hh-bsection"><h3>Ergebnis</h3><p>{sel.result}</p></section>}
       {sel.audience && <section className="hh-bsection"><h3>Zielgruppe</h3><p>{sel.audience}</p></section>}
       {sel.technique && sel.technique !== sel.description && <section className="hh-bsection"><h3>Technik</h3><p>{sel.technique}</p></section>}
+      <section className="hh-bsection"><h3>Animation</h3>
+        <BreathDesignPicker value={breathDesign} onChange={onBreathDesign} />
+      </section>
       <DurationPicker value={detailMinutes} onChange={setDetailMinutes} />
       <button type="button" className="hh-btn primary hh-sheet-save" onClick={() => onStart(sel, detailMinutes)}>
         ▶ Übung starten ({detailMinutes} Min.)
@@ -1375,6 +1463,7 @@ export default function HealthHub({ initialTab } = {}) {
   const [manualMetric, setManualMetric] = useState(null)
   const [player, setPlayer] = useState(null)
   const [breathKey, setBreathKey] = useState(0)
+  const [breathDesign, setBreathDesign] = useState('sphere')
   const [savedMsg, setSavedMsg] = useState('')
   const [goalForm, setGoalForm] = useState(null)
   const [uploadMsg, setUploadMsg] = useState('')
@@ -1464,6 +1553,17 @@ export default function HealthHub({ initialTab } = {}) {
     a.download = 'health-hub-export.json'
     a.click()
     URL.revokeObjectURL(url)
+  }
+
+  useEffect(() => {
+    const stored = overview?.goals?.breathDesign
+    if (stored && BREATH_DESIGNS.some(d => d.id === stored)) setBreathDesign(stored)
+  }, [overview?.goals?.breathDesign])
+
+  const changeBreathDesign = async design => {
+    setBreathDesign(design)
+    try { await sendJson('breathing-design', 'POST', { design }) }
+    catch (e) { setError(e.message) }
   }
 
   const uploadAvatar = async file => {
@@ -1669,7 +1769,7 @@ export default function HealthHub({ initialTab } = {}) {
       </div>
     </>}
 
-    {overview && tab === 'breathing' && <BreathingHome refreshKey={breathKey} onManual={openManual}
+    {overview && tab === 'breathing' && <BreathingHome refreshKey={breathKey} breathDesign={breathDesign} onBreathDesign={changeBreathDesign} onManual={openManual}
       onStart={(exercise, minutes) => setPlayer({ exercise, minutes })} />}
 
     {overview && tab === 'goal' && goalForm && <>
@@ -1888,7 +1988,7 @@ export default function HealthHub({ initialTab } = {}) {
         </button>
       </Card>
 
-      <AtemStudio />
+      <AtemStudio design={breathDesign} onDesign={changeBreathDesign} />
 
       <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
         {status?.sources?.map(s => <div key={s.id} className="hh-row">
@@ -1913,7 +2013,7 @@ export default function HealthHub({ initialTab } = {}) {
     </>}
 
     {tab === 'connections' && <ConnectionsPage status={status} busy={busy} onSync={syncNow} />}
-    {player && <BreathingPlayer exercise={player.exercise} minutes={player.minutes}
+    {player && <BreathingPlayer exercise={player.exercise} minutes={player.minutes} initialDesign={breathDesign} onDesignChange={changeBreathDesign}
       onClose={() => setPlayer(null)}
       onFinish={async payload => {
         try {

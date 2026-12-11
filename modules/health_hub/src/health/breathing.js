@@ -162,6 +162,19 @@ export function deleteClip(uid, id) {
   return clip
 }
 
+export const BREATH_DESIGNS = ['sphere', 'lotus', 'rings', 'aurora']
+
+/** The animation design the player draws; stored on the profile so it survives devices. */
+export function setBreathDesign(uid, design) {
+  if (!BREATH_DESIGNS.includes(design)) throw bad('unknown breath design')
+  if (!get('SELECT uid FROM profiles WHERE uid = ?', uid)) {
+    run('INSERT INTO profiles (uid, focus, created_at, updated_at) VALUES (?, ?, ?, ?)',
+      uid, 'maintain', nowIso(), nowIso())
+  }
+  run('UPDATE profiles SET breath_design = ?, updated_at = ? WHERE uid = ?', design, nowIso(), uid)
+  return design
+}
+
 export function listSessions(uid, limit = 20) {
   const lim = Math.min(100, Math.max(1, Number.parseInt(String(limit), 10) || 20))
   return all('SELECT * FROM breathing_sessions WHERE uid = ? ORDER BY id DESC LIMIT ?', uid, lim)

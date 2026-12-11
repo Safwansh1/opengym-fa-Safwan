@@ -335,9 +335,32 @@
   text-align: center; color: #fff; box-shadow: 0 24px 60px rgba(0,0,0,.35);
   transition: transform .12s linear; will-change: transform;
 }
-.hh-breath-bubble strong { font-size: 1.5rem; font-weight: 750; }
-.hh-breath-bubble span { font-size: var(--fs-footnote, .85rem); line-height: 1.35; opacity: .92; }
-.hh-breath-bubble em { font-style: normal; font-size: 1.05rem; font-weight: 650; opacity: .85; font-variant-numeric: tabular-nums; }
+.hh-breath-bubble strong, .hh-breath-overlay strong { font-size: 1.5rem; font-weight: 750; }
+.hh-breath-bubble span, .hh-breath-overlay span { font-size: var(--fs-footnote, .85rem); line-height: 1.35; opacity: .92; }
+.hh-breath-bubble em, .hh-breath-overlay em { font-style: normal; font-size: 1.05rem; font-weight: 650; opacity: .85; font-variant-numeric: tabular-nums; }
+.hh-breath-visual { position: relative; width: min(72vw, 340px); aspect-ratio: 1; }
+.hh-breath-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hh-breath-overlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; text-align: center; padding: 16%; text-shadow: 0 2px 14px rgba(0,0,0,.6); pointer-events: none;
+}
+.hh-ringwave {
+  position: absolute; left: 50%; top: 50%; width: 88%; aspect-ratio: 1; border-radius: 50%;
+  border: 2px solid; box-shadow: 0 0 24px -4px currentColor inset;
+}
+.hh-designs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.hh-design {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: start;
+  padding: 12px; border-radius: var(--r-card, 16px); min-width: 0;
+  background: rgba(22, 27, 34, 0.88); color: #f2f5fa; border: 1px solid rgba(255,255,255,.09);
+  transition: transform .12s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.hh-design:active { transform: scale(.985); }
+.hh-design.on { border-color: rgba(255,255,255,.55); box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 10px 28px -14px rgba(255,255,255,.45); }
+.hh-design-ic { color: #9db8e8; display: inline-flex; }
+.hh-design.on .hh-design-ic { color: #fff; }
+.hh-design-name { font-size: var(--fs-footnote, .85rem); font-weight: 700; line-height: 1.25; }
+.hh-design-sub { font-size: var(--fs-caption, .72rem); opacity: .68; line-height: 1.3; }
 .hh-player-meta { display: flex; justify-content: space-between; font-size: var(--fs-footnote, .9rem); font-weight: 600; margin: 4px 2px 10px; font-variant-numeric: tabular-nums; }
 .hh-player .hh-bar { background: rgba(255,255,255,.28); }
 .hh-player-actions { display: flex; gap: 10px; margin-top: 16px; }
