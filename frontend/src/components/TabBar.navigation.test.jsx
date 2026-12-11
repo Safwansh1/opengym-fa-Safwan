@@ -81,7 +81,7 @@ describe('root tab history', () => {
 
   it('opens the Health Hub account from the seventh tab, Start centred between three and three', async () => {
     const buttons = [...host.querySelectorAll('#tabbar button')]
-    expect(buttons.map(b => b.textContent)).toEqual(['Home', 'Plan', 'Start', 'Stats', 'Exercises', 'Health', 'Account'])
+    expect(buttons.map(b => b.textContent)).toEqual(['Home', 'Plan', 'Stats', 'Start', 'Exercises', 'Health', 'Account'])
     await tap('Account')
     expect(router.state.location.pathname).toBe('/health-hub/account')
     const account = [...host.querySelectorAll('#tabbar button')].find(b => b.textContent === 'Account')
