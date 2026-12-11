@@ -464,31 +464,197 @@ function IllnessLists({ refreshKey, onAdd }) {
 }
 
 
-/* Interactive bar chart shared by every detail page: hover or tap a bar and
- * the crosshair + tooltip show its exact value while the headline follows. */
-function BarChart({ points, color, colorFor, formatValue, onSelect, emptyText = 'Keine Daten in diesem Zeitraum' }) {
+/* Interactive bar chart shared by every detail page: fixed time slots
+ * (24 hours / 7 weekdays / a calendar month / 12 months), empty slots stay
+ * visible as gaps, and hovering or tapping a bar shows a crosshair, a floating
+ * tooltip right above the bar and drives the headline value via onSelect. */
+function BarChart({ points, color, colorFor, formatValue, onSelect, goalLine, dense, emptyText = 'Keine Daten in diesem Zeitraum' }) {
   const [active, setActive] = useState(null)
-  if (!points?.length) return <div className="hh-empty-chart">{emptyText}</div>
-  const max = Math.max(1, ...points.map(p => Math.abs(p.value) || 0))
+  const filled = (points || []).filter(p => num(p.value) != null)
+  if (!filled.length) return <div className="hh-empty-chart">{emptyText}</div>
+  const max = Math.max(1, ...filled.map(p => Math.abs(p.value) || 0), goalLine?.value || 0)
   const current = active != null ? points[active] : null
   const choose = i => {
     const next = active === i ? null : i
     setActive(next)
     onSelect?.(next == null ? null : points[next])
   }
-  const hover = i => { setActive(i); onSelect?.(points[i]) }
+  const hover = i => { if (num(points[i].value) == null) return; setActive(i); onSelect?.(points[i]) }
+  const pctOf = v => Math.max(0, Math.min(100, (Math.abs(v) / max) * 100))
   return <div className="hh-chartwrap">
-    <div className="hh-chart" role="img" aria-label={`${points.length} Werte`}>
-      {points.map((p, i) =>
-        <button key={i} type="button" className={'hh-barcol' + (active === i ? ' on' : '')}
-          style={{ height: `${Math.max(3, (Math.abs(p.value) / max) * 100)}%`, background: colorFor ? colorFor(p.value, p) : color }}
-          aria-label={`${p.label}: ${formatValue(p.value)}${p.sub ? ', ' + p.sub : ''}`}
-          onMouseEnter={() => hover(i)} onFocus={() => hover(i)} onClick={() => choose(i)} />)}
-      {current && <span className="hh-crosshair" style={{ left: `${((active + 0.5) / points.length) * 100}%` }} aria-hidden="true" />}
+    <div className={'hh-chart' + (dense ? ' dense' : '')} role="img" aria-label={`${filled.length} Werte`}>
+      {points.map((p, i) => num(p.value) == null
+        ? <span key={i} className="hh-barempty" aria-hidden="true" />
+        : <button key={i} type="button" className={'hh-barcol' + (active === i ? ' on' : '')}
+            style={{ height: `${Math.max(3, pctOf(p.value))}%`, background: colorFor ? colorFor(p.value, p) : color }}
+            aria-label={`${p.label}: ${formatValue(p.value)}${p.sub ? ', ' + p.sub : ''}`}
+            onMouseEnter={() => hover(i)} onFocus={() => hover(i)} onClick={() => choose(i)} />)}
+      {goalLine && num(goalLine.value) != null && <span className="hh-goalline" style={{ bottom: `${pctOf(goalLine.value)}%` }} aria-hidden="true">
+        <em>{goalLine.label}</em>
+      </span>}
+      {current && num(current.value) != null && <>
+        <span className="hh-crosshair" style={{ left: `${((active + 0.5) / points.length) * 100}%` }} aria-hidden="true" />
+        <span className="hh-floatingtip" role="status"
+          style={{ left: `${Math.max(14, Math.min(86, ((active + 0.5) / points.length) * 100))}%`, bottom: `calc(${pctOf(current.value)}% + 12px)` }}>
+          {current.label} · {formatValue(current.value)}{current.sub ? ` · ${current.sub}` : ''}
+        </span>
+      </>}
     </div>
-    <div className="hh-charttip" role="status">{current ? `${current.label} · ${formatValue(current.value)}${current.sub ? ` · ${current.sub}` : ''}` : 'Tippe oder fahre über einen Balken für den genauen Wert'}</div>
+    <div className="hh-charttip" aria-hidden="true">{current && num(current.value) != null
+      ? `${current.label} · ${formatValue(current.value)}`
+      : (dense ? 'Stunde ohne Messung bleibt leer' : 'Tippe oder fahre über einen Balken für den genauen Wert')}</div>
   </div>
 }
+
+/* Min-max range bars (heart rate spans, SpO2-style capsules turned vertical):
+ * each slot shows the segment between the day's low and high. */
+function RangeBarChart({ points, color, scaleMin, scaleMax, formatValue, onSelect, emptyText = 'Keine Daten in diesem Zeitraum' }) {
+  const [active, setActive] = useState(null)
+  const filled = (points || []).filter(p => num(p.min) != null && num(p.max) != null)
+  if (!filled.length) return <div className="hh-empty-chart">{emptyText}</div>
+  const lo = scaleMin ?? Math.min(...filled.map(p => p.min))
+  const hi = scaleMax ?? Math.max(...filled.map(p => p.max)) * 1.05
+  const span = Math.max(1, hi - lo)
+  const current = active != null ? points[active] : null
+  const choose = i => {
+    const next = active === i ? null : i
+    setActive(next)
+    onSelect?.(next == null ? null : points[next])
+  }
+  return <div className="hh-chartwrap">
+    <div className="hh-chart" role="img" aria-label={`${filled.length} Spannen`}>
+      {points.map((p, i) => num(p.min) == null
+        ? <span key={i} className="hh-barempty" aria-hidden="true" />
+        : <span key={i} className="hh-rangebar">
+            <span className="hh-rangeseg" style={{
+              bottom: `${Math.max(0, ((p.min - lo) / span) * 100)}%`,
+              height: `${Math.max(3, ((p.max - p.min) / span) * 100)}%`,
+              background: color, opacity: active === i ? 1 : 0.75
+            }} />
+            <button type="button" className="hh-rangehit"
+              aria-label={`${p.label}: ${formatValue(p.min)} bis ${formatValue(p.max)}`}
+              onMouseEnter={() => { setActive(i); onSelect?.(p) }}
+              onFocus={() => { setActive(i); onSelect?.(p) }}
+              onClick={() => choose(i)} />
+          </span>)}
+      {current && num(current.min) != null && <>
+        <span className="hh-crosshair" style={{ left: `${((active + 0.5) / points.length) * 100}%` }} aria-hidden="true" />
+        <span className="hh-floatingtip" role="status"
+          style={{ left: `${Math.max(14, Math.min(86, ((active + 0.5) / points.length) * 100))}%`, bottom: `${Math.max(6, ((current.max - lo) / span) * 100)}%` }}>
+          {current.label} · {formatValue(current.min)}–{formatValue(current.max)}
+        </span>
+      </>}
+    </div>
+    <div className="hh-charttip" aria-hidden="true">{current && num(current.min) != null
+      ? `${current.label} · ${formatValue(current.min)}–${formatValue(current.max)}`
+      : 'Tippe oder fahre über eine Spanne für den genauen Wert'}</div>
+  </div>
+}
+
+/* Semicircle gauge (Stay-Fit calorie deficit): filled arc = progress to target. */
+function GaugeArc({ pct, label, valueText, color = '#a3e635' }) {
+  const clamped = Math.max(0, Math.min(1, num(pct) || 0))
+  const len = Math.PI * 60
+  return <div className="hh-gauge">
+    <svg viewBox="0 0 140 82" role="img" aria-label={`${label}: ${valueText}`}>
+      <path d="M10 78 A 60 60 0 0 1 130 78" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="11" strokeLinecap="round" />
+      <path d="M10 78 A 60 60 0 0 1 130 78" fill="none" stroke={color} strokeWidth="11" strokeLinecap="round"
+        strokeDasharray={`${len * clamped} ${len}`} />
+    </svg>
+    <div className="hh-gauge-text"><strong>{valueText}</strong><span>{label}</span></div>
+  </div>
+}
+
+/* Fixed time-axis slots. Tag = 24 hour buckets (passed in as samples by the
+ * caller); Woche = Mon-Sun of the anchor week; Monat = every calendar day of
+ * the anchor month; Jahr = Jan-Dec of the anchor year. Empty slots keep
+ * value null so the chart shows a gap instead of stretching. */
+const mondayOf = day => {
+  const d = new Date(day + 'T12:00:00Z')
+  const wd = (d.getUTCDay() + 6) % 7
+  return addDays(day, -wd)
+}
+const monthFirstOf = (day, shiftMonths = 0) => {
+  const [y, m] = day.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 + shiftMonths, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`
+}
+const daysInMonth = monthFirst => {
+  const [y, m] = monthFirst.split('-').map(Number)
+  return new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+const MONTH_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+
+function fixedDayPoints(dayVals, mode, period) {
+  const byDay = new Map(dayVals.filter(v => v.value != null).map(v => [v.day, v.value]))
+  if (mode === 'woche') {
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = addDays(period.from, i)
+      return { label: WEEKDAY_SHORT[i], day, value: byDay.get(day) ?? null }
+    })
+  }
+  if (mode === 'monat') {
+    const dim = daysInMonth(period.from)
+    return Array.from({ length: dim }, (_, i) => {
+      const day = `${period.from.slice(0, 8)}${String(i + 1).padStart(2, '0')}`
+      return { label: `${i + 1}.`, day, value: byDay.get(day) ?? null }
+    })
+  }
+  // jahr: 12 fixed month slots with the monthly average
+  return MONTH_SHORT.map((label, i) => {
+    const mk = `${period.from.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`
+    const vals = dayVals.filter(v => v.day.startsWith(mk) && v.value != null).map(v => v.value)
+    return { label, value: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null }
+  })
+}
+
+function fixedRangePoints(ranges, mode, period) {
+  const byDay = new Map(ranges.map(r => [r.day, r]))
+  if (mode === 'woche') {
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = addDays(period.from, i)
+      const r = byDay.get(day)
+      return r ? { label: WEEKDAY_SHORT[i], day, min: r.min, max: r.max, value: r.avg } : { label: WEEKDAY_SHORT[i], day, value: null }
+    })
+  }
+  if (mode === 'monat') {
+    const dim = daysInMonth(period.from)
+    return Array.from({ length: dim }, (_, i) => {
+      const day = `${period.from.slice(0, 8)}${String(i + 1).padStart(2, '0')}`
+      const r = byDay.get(day)
+      return r ? { label: `${i + 1}.`, day, min: r.min, max: r.max, value: r.avg } : { label: `${i + 1}.`, day, value: null }
+    })
+  }
+  return MONTH_SHORT.map((label, i) => {
+    const mk = `${period.from.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`
+    const ms = ranges.filter(r => r.day.startsWith(mk))
+    if (!ms.length) return { label, value: null }
+    return {
+      label,
+      min: Math.min(...ms.map(r => r.min)), max: Math.max(...ms.map(r => r.max)),
+      value: ms.reduce((a, r) => a + r.avg, 0) / ms.length
+    }
+  })
+}
+
+function hourlyPoints(samples, isSum) {
+  const buckets = new Map()
+  for (const s of samples || []) {
+    const v = num(s.value)
+    if (v == null) continue
+    const h = new Date(s.at).getHours()
+    if (!buckets.has(h)) buckets.set(h, [])
+    buckets.get(h).push(v)
+  }
+  return Array.from({ length: 24 }, (_, h) => {
+    const vals = buckets.get(h)
+    if (!vals?.length) return { label: `${String(h).padStart(2, '0')}:00`, value: null }
+    const value = isSum ? vals.reduce((a, b) => a + b, 0) : vals.reduce((a, b) => a + b, 0) / vals.length
+    return { label: `${String(h).padStart(2, '0')}:00`, value }
+  })
+}
+
 
 function DonutChart({ parts, centerValue, centerLabel }) {
   const clean = parts.filter(p => num(p.value) > 0)
@@ -662,6 +828,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   const [daySamples, setDaySamples] = useState(null)
   const [seriesPoints, setSeriesPoints] = useState(null)
   const [spo2Daily, setSpo2Daily] = useState(null)
+  const [heartRange, setHeartRange] = useState(null)
   const [bodyComp, setBodyComp] = useState(null)
   const [showAllSleep, setShowAllSleep] = useState(false)
   const [insights, setInsights] = useState(false)
@@ -680,18 +847,19 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       return { from: d, to: d, label: dayLabel(d) }
     }
     if (mode === 'woche') {
-      const to = addDays(today, offset * 7)
-      return { from: addDays(to, -6), to, label: `${dayLabel(addDays(to, -6))} – ${dayLabel(to)}` }
+      const from = mondayOf(addDays(today, offset * 7))
+      return { from, to: addDays(from, 6), label: `${dayLabel(from)} – ${dayLabel(addDays(from, 6))}` }
     }
     if (mode === 'monat') {
-      const to = addDays(today, offset * 30)
-      return { from: addDays(to, -29), to, label: `${dayLabel(addDays(to, -29))} – ${dayLabel(to)}` }
+      const from = monthFirstOf(today, offset)
+      const [y, m] = from.split('-').map(Number)
+      const label = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString([], { month: 'long', year: 'numeric' })
+      return { from, to: addDays(from, daysInMonth(from) - 1), label }
     }
     const yr = Number(today.slice(0, 4)) + offset
-    const curYr = Number(today.slice(0, 4))
-    return { from: `${yr}-01-01`, to: yr === curYr ? today : `${yr}-12-31`, label: String(yr) }
+    return { from: `${yr}-01-01`, to: `${yr}-12-31`, label: String(yr) }
   }, [mode, offset, today])
-  const canNext = period.to < today
+  const canNext = offset < 0
 
   const baseSampleMetric = {
     steps: 'steps', heart_rate: 'heart_rate', spo2: 'spo2', stress: 'stress',
@@ -753,7 +921,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   useEffect(() => {
     if (metricKey !== 'spo2' || mode === 'tag') return
     let alive = true
-    getJson(`metrics/spo2?from=${period.from}&to=${period.to}`).catch(() => ({ points: [] }))
+    getJson(`metrics/spo2?samples=1&from=${period.from}&to=${period.to}`).catch(() => ({ points: [] }))
       .then(d => {
         if (!alive) return
         const byDay = new Map()
@@ -766,6 +934,23 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       })
     return () => { alive = false }
   }, [metricKey, mode, period.from, period.to])
+
+  useEffect(() => {
+    if (metricKey !== 'heart_rate' || sub !== 'hr' || mode === 'tag') return
+    let alive = true
+    getJson(`metrics/heart_rate?samples=1&from=${period.from}&to=${period.to}`).catch(() => ({ points: [] }))
+      .then(d => {
+        if (!alive) return
+        const byDay = new Map()
+        for (const p of d.points || []) {
+          if (!byDay.has(p.day)) byDay.set(p.day, [])
+          byDay.get(p.day).push(num(p.value))
+        }
+        setHeartRange([...byDay.entries()].sort().map(([day, vals]) =>
+          ({ day, min: Math.min(...vals), max: Math.max(...vals), avg: vals.reduce((a, b) => a + b, 0) / vals.length })))
+      })
+    return () => { alive = false }
+  }, [metricKey, sub, mode, period.from, period.to])
 
   useEffect(() => {
     if (metricKey !== 'weight') return
@@ -790,8 +975,10 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
 
   if (metricKey === 'illness') {
     return <div className="hh-detail">
-      <div className="hh-sheet-head"><h2>Krankentagebuch</h2>
-        <button type="button" className="hh-link" onClick={onBack}>Zurück</button></div>
+      <div className="hh-detail-head">
+        <button type="button" className="hh-btn secondary hh-backbtn" onClick={onBack}>← Zurück zur Übersicht</button>
+        <h2>Krankentagebuch</h2>
+      </div>
       <IllnessLists refreshKey={refreshKey || 0} onAdd={tab => onOpenEntry(tab)} />
     </div>
   }
@@ -814,40 +1001,62 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   }
 
   let points = []
+  let rangePoints = null
   if (mode === 'tag') {
     if (metricKey === 'sleep') {
       points = []
     } else if (Array.isArray(daySamples)) {
-      const buckets = new Map()
-      for (const s of daySamples) {
-        const h = new Date(s.at).getHours()
-        if (!buckets.has(h)) buckets.set(h, [])
-        buckets.get(h).push(num(s.value))
+      points = hourlyPoints(daySamples, metricKey === 'steps')
+      if (metricKey === 'heart_rate' && sub === 'hr') {
+        const byHour = new Map()
+        for (const s of daySamples) {
+          const v = num(s.value)
+          if (v == null) continue
+          const h = new Date(s.at).getHours()
+          if (!byHour.has(h)) byHour.set(h, [])
+          byHour.get(h).push(v)
+        }
+        rangePoints = Array.from({ length: 24 }, (_, h) => {
+          const v = byHour.get(h)
+          const label = `${String(h).padStart(2, '0')}:00`
+          return v?.length
+            ? { label, day: period.to, min: Math.min(...v), max: Math.max(...v), value: v.reduce((a, b) => a + b, 0) / v.length }
+            : { label, value: null }
+        })
       }
-      points = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([h, vals]) => ({
-        label: `${String(h).padStart(2, '0')}:00`,
-        value: metricKey === 'steps' ? vals.reduce((a, b) => a + b, 0) : vals.reduce((a, b) => a + b, 0) / vals.length
-      }))
     }
+  } else if (metricKey === 'heart_rate' && sub === 'hr' && heartRange) {
+    rangePoints = fixedRangePoints(heartRange, mode, period)
+    points = rangePoints.map(p => ({ label: p.label, day: p.day, value: p.value }))
   } else if (seriesPoints) {
-    points = seriesPoints
+    points = fixedDayPoints(seriesPoints.map(p => ({ day: p.day, value: p.value })), mode, period)
   } else if (col) {
-    if (mode === 'jahr') {
-      const byMonth = new Map()
-      for (const d of daily) {
-        if (num(d[col]) == null) continue
-        const key = d.day.slice(0, 7)
-        if (!byMonth.has(key)) byMonth.set(key, [])
-        byMonth.get(key).push(num(d[col]))
-      }
-      points = [...byMonth.entries()].sort().map(([key, vals]) => ({
-        label: new Date(key + '-15T12:00:00Z').toLocaleDateString([], { month: 'short' }),
-        value: vals.reduce((a, b) => a + b, 0) / vals.length
-      }))
-    } else {
-      points = daily.map(d => ({ label: dayLabel(d.day), day: d.day, value: num(d[col]) })).filter(p => p.value != null)
-    }
+    points = fixedDayPoints(daily.map(d => ({ day: d.day, value: num(d[col]) })), mode, period)
   }
+  const skinBaseline = metricKey === 'skin_temp'
+    ? (() => {
+        const prior = daily.filter(d => d.day < period.to && num(d.skin_temp_c) != null).slice(-14)
+        return prior.length ? prior.reduce((a, d) => a + num(d.skin_temp_c), 0) / prior.length : null
+      })()
+    : null
+  const goalLineForChart = metricKey === 'weight' && wSub === 'weight_kg' && num(overview?.goals?.targetWeightKg) != null
+    ? { value: num(overview.goals.targetWeightKg), label: `Ziel ${fmt(overview.goals.targetWeightKg, 1)} kg` }
+    : metricKey === 'skin_temp' && skinBaseline != null
+      ? { value: skinBaseline, label: `Basis ${fmt(skinBaseline, 1)} °C` }
+      : null
+  const stepsTargetLocal = healthGoals?.stepsMonthly ? Math.round(healthGoals.stepsMonthly / 30) : (healthGoals?.stepsDaily || STEPS_GOAL)
+  const pickedSub = picked ? (() => {
+    if (metricKey === 'heart_rate' && picked.day) {
+      const r = daily.find(d => d.day === picked.day)
+      return `📍 Ausgewählt: ${picked.label}${r && num(r.resting_hr) != null ? ` · Ruhepuls ${fmt(r.resting_hr)} bpm` : ''}`
+    }
+    if (metricKey === 'steps') return `📍 Ausgewählt: ${picked.label} · ${Math.min(100, Math.round((num(picked.value) || 0) / stepsTargetLocal * 100))} % vom Tagesziel`
+    if (metricKey === 'skin_temp' && skinBaseline != null) {
+      const dev = Math.round((num(picked.value) - skinBaseline) * 10) / 10
+      return `📍 Ausgewählt: ${picked.label} · ${dev > 0 ? '+' : ''}${fmt(dev, 1)} °C zur Basis`
+    }
+    return `📍 Ausgewählt: ${picked.label}`
+  })() : null
   const vals = points.map(p => p.value)
   const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
   const bpPoints = mode === 'tag' && daySamples && !Array.isArray(daySamples)
@@ -862,7 +1071,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     : metricKey === 'sleep'
       ? (picked ? fmtVal(picked.value) : num(periodRow.sleep_min) != null ? fmtDur(periodRow.sleep_min) : '-')
       : picked ? fmtVal(picked.value) : vals.length ? fmtVal(vals[vals.length - 1]) : '-'
-  const bigSub = picked ? picked.label
+  const bigSub = picked ? pickedSub
     : mode === 'tag' ? dayLabel(period.to)
     : mode === 'jahr' ? `${period.label} · Monatsdurchschnitt`
     : period.label
@@ -878,9 +1087,9 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   }
 
   return <div className="hh-detail">
-    <div className="hh-sheet-head">
+    <div className="hh-detail-head">
+      <button type="button" className="hh-btn secondary hh-backbtn" onClick={onBack}>← Zurück zur Übersicht</button>
       <h2>{meta.label}</h2>
-      <button type="button" className="hh-link" onClick={onBack}>Zurück</button>
     </div>
 
     {metricKey === 'heart_rate' && <div className="hh-seg" role="group" aria-label="Herz-Ansicht">
@@ -915,9 +1124,11 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       ? <TwoLineChart points={bpPoints} />
       : metricKey === 'sleep' && mode === 'tag' && sleepSegs.length > 0
         ? <Hypnogram segments={sleepSegs} />
-        : <BarChart points={points} color={meta.color} formatValue={v => fmtVal(v)}
-            onSelect={setPicked}
-            colorFor={metricKey === 'stress' ? v => (v < 25 ? 'var(--green)' : v < 50 ? 'var(--teal)' : v < 75 ? 'var(--orange)' : 'var(--red)') : null} />}
+        : metricKey === 'heart_rate' && sub === 'hr' && rangePoints
+          ? <RangeBarChart points={rangePoints} color="var(--red)" formatValue={v => `${fmt(v, 0)} bpm`} onSelect={setPicked} />
+          : <BarChart points={points} color={meta.color} formatValue={v => fmtVal(v)}
+              onSelect={setPicked} dense={mode === 'tag'} goalLine={goalLineForChart}
+              colorFor={metricKey === 'stress' ? v => (v < 25 ? '#4dabf7' : v < 50 ? '#2DD4BF' : v < 75 ? '#f5c542' : '#FB923C') : null} />}
 
     {metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && Array.isArray(daySamples) && daySamples.length > 0 &&
       <p className="hh-note">Spanne heute: {fmt(Math.min(...daySamples.map(s => num(s.value))), 0)}–{fmt(Math.max(...daySamples.map(s => num(s.value))), 0)} bpm · Ruhepuls {num(periodRow.resting_hr) != null ? `${fmt(periodRow.resting_hr)} bpm` : '-'}</p>}
@@ -1049,7 +1260,8 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
           <div><span>Aufgenommen</span><b>{fmt(periodRow.kcal_in)} kcal</b></div>
           <div><span>Defizit-Ziel</span><b>{overview?.target?.deficit == null ? '-' : `${fmt(overview.target.deficit)} kcal`}</b></div>
         </div>
-        <Bar value={periodRow.kcal_in || 0} max={Math.max(1, overview?.target?.kcal || 2000)} color="var(--orange)" />
+        <GaugeArc pct={(num(periodRow.kcal_in) || 0) / Math.max(1, overview?.target?.kcal || 2000)}
+          label="Kalorienziel heute erreicht" valueText={`${fmt(periodRow.kcal_in)} kcal`} color="#FB923C" />
         <div className="hh-form-row hh-mealrow">
           <label className="hh-field"><span>Mahlzeit (kcal)</span>
             <input inputMode="decimal" value={mealKcal} onChange={e => setMealKcal(e.target.value)} placeholder="z. B. 650" />
@@ -1066,10 +1278,10 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     {metricKey === 'stress' && <>
       <DonutChart
         parts={[
-          { label: 'Niedrig', value: daily.filter(d => num(d.stress_avg) != null && num(d.stress_avg) < 25).length, color: 'var(--green)' },
-          { label: 'Normal', value: daily.filter(d => num(d.stress_avg) >= 25 && num(d.stress_avg) < 50).length, color: 'var(--teal)' },
-          { label: 'Mittel', value: daily.filter(d => num(d.stress_avg) >= 50 && num(d.stress_avg) < 75).length, color: 'var(--orange)' },
-          { label: 'Hoch', value: daily.filter(d => num(d.stress_avg) >= 75).length, color: 'var(--red)' }
+          { label: 'Niedrig', value: daily.filter(d => num(d.stress_avg) != null && num(d.stress_avg) < 25).length, color: '#4dabf7' },
+          { label: 'Normal', value: daily.filter(d => num(d.stress_avg) >= 25 && num(d.stress_avg) < 50).length, color: '#2DD4BF' },
+          { label: 'Mittel', value: daily.filter(d => num(d.stress_avg) >= 50 && num(d.stress_avg) < 75).length, color: '#f5c542' },
+          { label: 'Hoch', value: daily.filter(d => num(d.stress_avg) >= 75).length, color: '#FB923C' }
         ]}
         centerValue={num(periodRow.stress_avg) != null ? fmt(periodRow.stress_avg) : '-'} centerLabel="Stress heute" />
       <button type="button" className="hh-btn secondary hh-sheet-save" onClick={() => onManual('stress')}>Stress kalibrieren (+ Wert eintragen)</button>
@@ -2089,7 +2301,7 @@ function BreathingHome({ refreshKey, breathDesign, onBreathDesign, onStart, onMa
     <div className="hh-bdetail">
       <div className="hh-sheet-head">
         <h2>{sel.name}</h2>
-        <button type="button" className="hh-link" onClick={() => setSelId(null)}>← Alle Übungen</button>
+        <button type="button" className="hh-btn secondary hh-backbtn" onClick={() => setSelId(null)}>← Zurück zur Übersicht</button>
       </div>
       <div className="hh-bhero" style={{ background: 'rgba(22, 27, 34, 0.88)', boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${sel.glow}80` }}>
         <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: sel.glow }} aria-hidden="true"><BreathingIcon name={sel.icon} /></span>
@@ -2171,7 +2383,7 @@ function ActivityDetail({ id, onClose }) {
     return pts.map(p => `${((p.lon - minLon) / dLon) * 100},${((maxLat - p.lat) / dLat) * 60}`).join(' ')
   }, [data])
   const a = data?.activity
-  return <Card title={`Activity ${id}`} right={<button className="hh-link" type="button" onClick={onClose}>Close</button>}>
+  return <Card title={`Activity ${id}`} right={<button type="button" className="hh-btn secondary hh-backbtn" onClick={onClose}>← Zurück zur Übersicht</button>}>
     {error && <Empty>{error}</Empty>}
     {!data && !error && <Empty>Loading…</Empty>}
     {a && <>
@@ -2239,9 +2451,9 @@ function CloverLeaves({ cats, size = 120 }) {
       {order.map((key, i) =>
         <path key={key} transform={`rotate(${i * 90 + 45} 100 100)`}
           d="M100 100 C 72 72 72 34 100 10 C 128 34 128 72 100 100 Z"
-          fill={cats?.[key] ? '#3ddc84' : 'rgba(255,255,255,.13)'}
+          fill={cats?.[key] ? '#a3e635' : 'rgba(255,255,255,.13)'}
           stroke="rgba(255,255,255,.35)" strokeWidth="1.5" />)}
-      <path d="M100 108 C 106 132 96 156 82 172" fill="none" stroke="#3ddc84" strokeWidth="5" strokeLinecap="round" opacity="0.85" />
+      <path d="M100 108 C 106 132 96 156 82 172" fill="none" stroke="#a3e635" strokeWidth="5" strokeLinecap="round" opacity="0.85" />
     </svg>
     <div className="hh-cloverlegend">
       {order.map(key =>
@@ -2253,7 +2465,7 @@ function CloverLeaves({ cats, size = 120 }) {
 function ActivityRings({ rings }) {
   const R = [52, 38, 24]
   const C = R.map(r => 2 * Math.PI * r)
-  const colors = ['var(--green)', 'var(--blue)', 'var(--orange)']
+  const colors = ['#a3e635', '#2DD4BF', '#A78BFA']
   return <div className="hh-cloverwrap">
     <svg viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Aktivitätsringe">
       {R.map((r, i) => {
@@ -2704,10 +2916,16 @@ function StatistikView({ today, onOpenMetric }) {
   const [picked, setPicked] = useState(null)
   const range = useMemo(() => {
     const yearEnd = `${year}-12-31`
-    const to = today < yearEnd ? today : yearEnd
-    if (period === 'woche') return { from: addDays(to, -6), to }
-    if (period === 'monat') return { from: addDays(to, -29), to }
-    return { from: `${year}-01-01`, to }
+    const anchor = today < yearEnd ? today : yearEnd
+    if (period === 'woche') {
+      const from = mondayOf(anchor)
+      return { from, to: addDays(from, 6) }
+    }
+    if (period === 'monat') {
+      const from = monthFirstOf(anchor)
+      return { from, to: addDays(from, daysInMonth(from) - 1) }
+    }
+    return { from: `${year}-01-01`, to: yearEnd }
   }, [year, period, today])
   useEffect(() => {
     let alive = true
@@ -2724,20 +2942,7 @@ function StatistikView({ today, onOpenMetric }) {
     const vals = daily.map(d => num(d[col])).filter(v => v != null)
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
   }
-  const byPeriod = col => {
-    if (period !== 'jahr') return daily.map(d => ({ label: dayLabel(d.day), value: num(d[col]) })).filter(p => p.value != null)
-    const byMonth = new Map()
-    for (const d of daily) {
-      if (num(d[col]) == null) continue
-      const key = d.day.slice(0, 7)
-      if (!byMonth.has(key)) byMonth.set(key, [])
-      byMonth.get(key).push(num(d[col]))
-    }
-    return [...byMonth.entries()].sort().map(([key, vals]) => ({
-      label: new Date(key + '-15T12:00:00Z').toLocaleDateString([], { month: 'short' }),
-      value: vals.reduce((a, b) => a + b, 0) / vals.length
-    }))
-  }
+  const byPeriod = col => fixedDayPoints(daily.map(d => ({ day: d.day, value: num(d[col]) })), period, range)
   const volumeByDay = new Map()
   for (const s of strength) volumeByDay.set(s.day, (volumeByDay.get(s.day) || 0) + (s.volumeKg || 0))
   const sleepVol = daily.filter(d => num(d.sleep_min) != null && volumeByDay.has(d.day))
@@ -2787,7 +2992,7 @@ function StatistikView({ today, onOpenMetric }) {
         </div>
         <h3 className="hh-subhead">Trainingsvolumen pro Tag</h3>
         <BarChart
-          points={[...volumeByDay.entries()].sort().map(([day, v]) => ({ label: dayLabel(day), value: num(v) })).filter(p => p.value != null)}
+          points={fixedDayPoints([...volumeByDay.entries()].map(([day, v]) => ({ day, value: num(v) })), period, range)}
           color="var(--green)" formatValue={v => `${fmt(v / 1000, 1)} t`} onSelect={setPicked}
           emptyText="Keine Trainingssessions in diesem Zeitraum" />
       </Card>

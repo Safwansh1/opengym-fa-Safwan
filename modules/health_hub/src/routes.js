@@ -210,7 +210,7 @@ export async function handle(req, res, url) {
       const metric = decodeURIComponent(route.slice('/metrics/'.length))
       const to = dayParam(params.get('to'), today)
       const from = dayParam(params.get('from'), addDays(to, -29))
-      const col = DAILY_COLUMNS[metric]
+      const col = params.get('samples') ? null : DAILY_COLUMNS[metric]
       if (col) {
         const points = dailyRows(uid, from, to)
           .map(r => ({ day: r.day, value: r[col] }))

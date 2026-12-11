@@ -2,7 +2,15 @@
  * picker and the seasonal themes apply without a second palette. Only layout and the few shapes
  * specific to this screen live here. */
 
-.health-hub { display: flex; flex-direction: column; gap: 10px; padding-bottom: 120px; }
+.health-hub {
+  display: flex; flex-direction: column; gap: 10px; padding-bottom: 120px;
+  padding-left: 12px; padding-right: 12px; padding-top: 12px;
+  background: #0b0f14; border-radius: 18px;
+  --label: #f2f5fa; --label-2: #aeb9c9; --label-3: #8b98ad;
+  --sep: rgba(255,255,255,.14); --surface: #161b22; --surface-2: rgba(255,255,255,.08);
+  --acc: #a3e635; --acc-ink: #d9f99d; --on-acc: #14200a;
+  --hh-lime: #a3e635; --hh-cyan: #2DD4BF; --hh-violet: #A78BFA; --hh-coral: #FB7185;
+}
 
 .hh-tabs {
   display: flex; gap: 4px; padding: 4px; border-radius: 999px;
@@ -454,7 +462,7 @@
   display: inline-block; width: 10px; height: 10px; margin-right: 5px;
   border-radius: 0 60% 0 60%; transform: rotate(45deg); background: rgba(255,255,255,.18);
 }
-.hh-cloverlegend i.on { background: #3ddc84; }
+.hh-cloverlegend i.on { background: #a3e635; }
 @media (min-width: 560px) {
   .hh-hero-main { flex-direction: row; align-items: center; }
 }
@@ -473,7 +481,7 @@
 .hh-calcell.today > span:first-child { color: var(--acc-ink); font-weight: 800; }
 .hh-minileaf { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5px; width: 15px; height: 15px; }
 .hh-minileaf i { border-radius: 0 60% 0 60%; transform: rotate(45deg); background: rgba(128,128,128,.35); }
-.hh-minileaf i.on { background: #35c26a; }
+.hh-minileaf i.on { background: #a3e635; }
 
 /* Interactive charts shared by all detail pages. */
 .hh-chartwrap { margin-top: 10px; }
@@ -567,3 +575,35 @@
 .hh-statistik .hh-range { flex-wrap: wrap; }
 .hh-mealrow { align-items: end; }
 .hh-btn.danger { color: var(--red); }
+
+/* Fixed time-axis charts: dense day view, empty slots, goal/baseline lines,
+ * floating tooltip, range segments, gauge and the detail back button. */
+.hh-chartwrap { position: relative; padding-top: 34px; }
+.hh-barempty { flex: 1 1 0; min-width: 0; height: 4px; align-self: flex-end; border-radius: 2px; background: rgba(255,255,255,.07); }
+.hh-chart.dense { justify-content: space-between; }
+.hh-chart.dense .hh-barcol { flex: 0 1 14px; max-width: 14px; }
+.hh-chart.dense .hh-barempty { flex: 0 1 14px; max-width: 14px; }
+.hh-goalline { position: absolute; left: 0; right: 0; border-top: 2px dashed rgba(255,255,255,.8); pointer-events: none; }
+.hh-goalline em {
+  position: absolute; right: 2px; top: -19px; font-style: normal; font-size: .66rem; font-weight: 650;
+  background: rgba(22,27,34,.92); color: #fff; padding: 1px 7px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25);
+}
+.hh-floatingtip {
+  position: absolute; transform: translateX(-50%); white-space: nowrap; pointer-events: none; z-index: 3;
+  background: rgba(22,27,34,.95); color: #f2f5fa; border: 1px solid rgba(255,255,255,.22);
+  border-radius: 10px; padding: 5px 9px; font-size: var(--fs-caption, .72rem); font-weight: 650;
+  box-shadow: 0 8px 22px -8px rgba(0,0,0,.7); font-variant-numeric: tabular-nums;
+}
+.hh-rangebar { position: relative; flex: 1 1 0; min-width: 0; height: 100%; }
+.hh-rangeseg { position: absolute; left: 22%; right: 22%; border-radius: 999px; min-height: 4px; }
+.hh-rangehit { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent; padding: 0; }
+.hh-gauge { position: relative; max-width: 240px; margin: 12px auto 2px; text-align: center; }
+.hh-gauge svg { width: 100%; height: auto; display: block; }
+.hh-gauge-text { margin-top: -34px; }
+.hh-gauge-text strong { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.hh-gauge-text span { font-size: var(--fs-caption, .7rem); color: var(--label-2); }
+.hh-detail-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.hh-detail-head h2 { flex: 1; min-width: 120px; font-size: 1.05rem; font-weight: 700; }
+.hh-backbtn { flex: none; border-radius: 999px; font-weight: 650; }
+.hh-pickedsub { color: var(--acc-ink); font-weight: 650; font-size: var(--fs-footnote, .82rem); margin-top: 2px; }
+.hh-sleepmetrics { margin-top: 10px; }
