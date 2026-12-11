@@ -2,7 +2,7 @@
  * picker and the seasonal themes apply without a second palette. Only layout and the few shapes
  * specific to this screen live here. */
 
-.health-hub { display: flex; flex-direction: column; gap: 10px; }
+.health-hub { display: flex; flex-direction: column; gap: 10px; padding-bottom: 110px; }
 
 .hh-tabs {
   display: flex; gap: 4px; padding: 4px; border-radius: 999px;
@@ -276,22 +276,27 @@
  * The pastel tints are fixed light colours, so their text stays dark in both themes. */
 .hh-bgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
 .hh-bcard {
-  display: flex; flex-direction: column; gap: 10px; padding: 12px; min-width: 0;
-  border-radius: var(--r-card, 16px); border: 1px solid rgba(38,48,63,.08); color: #26303f;
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; min-width: 0; width: 100%;
+  text-align: start; border-radius: var(--r-card, 16px); border: 1px solid rgba(255,255,255,.08);
+  background: rgba(22, 27, 34, 0.88); color: #f2f5fa; transition: transform .12s ease;
 }
+.hh-bcard:active { transform: scale(.985); }
+.hh-bcard-short { font-size: var(--fs-caption, .78rem); opacity: .72; line-height: 1.35; }
 .hh-bcard-main { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; text-align: start; width: 100%; }
 .hh-bcard-name { font-size: .95rem; font-weight: 700; line-height: 1.25; }
 .hh-bcard-rhythm {
-  background: rgba(255,255,255,.65); border-radius: 999px; padding: 3px 9px;
+  background: rgba(255,255,255,.12); color: #dbe4f0; border-radius: 999px; padding: 3px 9px;
   font-size: var(--fs-caption, .72rem); font-weight: 700; font-variant-numeric: tabular-nums;
+  align-self: flex-start;
 }
 .hh-bpills { display: flex; gap: 6px; flex-wrap: wrap; }
 .hh-bpills .hh-pill.small { flex: none; padding: 5px 9px; font-size: var(--fs-caption, .72rem); background: rgba(255,255,255,.55); }
 .hh-bpills .hh-pill.small.on { background: #26303f; color: #fff; border-color: transparent; }
 .hh-bstart { margin-top: auto; }
-.hh-badd { background: transparent; border: 1.5px dashed var(--label-3); color: var(--label); align-items: center; justify-content: center; text-align: center; min-height: 150px; }
+.hh-badd { background: transparent; border: 1.5px dashed rgba(128,128,128,.45); color: var(--label); align-items: center; justify-content: center; text-align: center; min-height: 150px; }
 .hh-badd-plus { font-size: 1.7rem; line-height: 1; color: var(--label-2); }
-.hh-bdetail .hh-bhero { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--r-card, 16px); color: #26303f; margin: 10px 0 4px; }
+.hh-bdetail .hh-bhero { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--r-card, 16px); color: #f2f5fa; margin: 10px 0 4px; }
+.hh-bhero span { opacity: .88; }
 .hh-bhero strong { display: block; font-size: 1.1rem; font-weight: 750; }
 .hh-bhero span { font-size: var(--fs-footnote, .8rem); }
 .hh-bsection { margin-top: 12px; }
@@ -338,3 +343,38 @@
 .hh-player-actions { display: flex; gap: 10px; margin-top: 16px; }
 .hh-player-actions .hh-btn { flex: 1; padding: 13px; }
 .hh-player-actions .hh-btn-end { background: rgba(255,255,255,.14); color: #fff; border-color: rgba(255,255,255,.35); }
+
+/* Player mixer: separate voice and music selects + volume sliders. */
+.hh-mixer {
+  display: flex; flex-direction: column; gap: 8px; margin-top: 12px;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+  border-radius: 14px; padding: 10px 12px;
+}
+.hh-mixrow { display: flex; align-items: center; gap: 10px; }
+.hh-mixsel { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.hh-mixsel span { font-size: .68rem; font-weight: 650; opacity: .8; }
+.hh-mixsel select {
+  background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.25);
+  border-radius: 8px; padding: 6px 8px; font-size: var(--fs-footnote, .82rem); max-width: 100%;
+}
+.hh-mixsel select option { color: #111; }
+.hh-mixrow input[type="range"] { flex: 1; min-width: 90px; accent-color: #fff; }
+
+/* Atem-Studio (account view) and avatar. */
+.hh-pack { border-top: 1px solid var(--sep, rgba(128,128,128,.14)); padding: 12px 0 4px; margin-top: 12px; }
+.hh-pack-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.hh-cliprow {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 7px 0; border-top: 1px solid var(--sep, rgba(128,128,128,.12));
+}
+.hh-cliprow > span:first-child { min-width: 140px; font-size: var(--fs-footnote, .8rem); font-weight: 600; }
+.hh-cliprow audio { height: 36px; flex: 1; min-width: 170px; max-width: 340px; }
+.hh-inline-input {
+  flex: 1; min-width: 180px; padding: 10px 14px; border-radius: 999px;
+  background: var(--surface-2, var(--surface)); border: 1px solid var(--sep, rgba(128,128,128,.2)); color: var(--label);
+}
+.hh-trackform { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; border-top: 1px solid var(--sep, rgba(128,128,128,.14)); padding-top: 12px; }
+.hh-musiccard .hh-bcard-name { color: #f2f5fa; }
+.hh-avatarrow { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.hh-avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 1px solid var(--sep, rgba(128,128,128,.2)); flex: none; }
+.hh-avatar-ph { display: inline-flex; align-items: center; justify-content: center; background: var(--acc); color: var(--on-acc, #000); font-size: 1.3rem; font-weight: 750; }

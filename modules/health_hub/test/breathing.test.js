@@ -9,7 +9,10 @@ process.env.DATA_DIR = dir
 process.env.HEALTH_HUB_UID = 'u1'
 process.env.HEALTH_TZ = 'Europe/Berlin'
 
-const { createExercise, updateExercise, deleteExercise, listExercises, listSessions, saveSession } = await import('../src/health/breathing.js')
+const {
+  createExercise, updateExercise, deleteExercise, listExercises, listSessions, saveSession,
+  createPack, updatePack, listPacks, deletePack, upsertClip, createTrack, listTracks, deleteTrack
+} = await import('../src/health/breathing.js')
 const { db, get, all } = await import('../src/db.js')
 
 test('a custom exercise round-trips through create, list and update', () => {
@@ -83,6 +86,38 @@ test('deleting an exercise keeps the session history', () => {
   assert.equal(deleteExercise('u1', created.id), false)
   assert.equal(listExercises('u1').some(e => e.name === 'Weg damit'), false)
   assert.ok(listSessions('u1').length >= 3)
+})
+
+test('voice packs hold one clip per phase, replaced in place; tracks round-trip', () => {
+  const pack = createPack('u1', 'Sanfte Frauenstimme')
+  const first = upsertClip('u1', pack.id, 'inhale', { filename: 'a.mp3', mime: 'audio/mpeg', size: 100 })
+  assert.equal(first.clip.phase, 'inhale')
+  assert.equal(first.replacedFilename, null)
+  const second = upsertClip('u1', pack.id, 'inhale', { filename: 'b.mp3', mime: 'audio/mpeg', size: 120 })
+  assert.equal(second.replacedFilename, 'a.mp3')
+  assert.equal(second.clip.filename, 'b.mp3')
+  upsertClip('u1', pack.id, 'exhale', { filename: 'c.ogg', mime: 'audio/ogg', size: 90 })
+  assert.throws(
+    () => upsertClip('u1', pack.id, 'boom', { filename: 'x.mp3', mime: 'audio/mpeg', size: 1 }),
+    /unknown phase/)
+
+  const mine = listPacks('u1').find(p => p.id === pack.id)
+  assert.equal(mine.clips.inhale.filename, 'b.mp3')
+  assert.equal(mine.clips.exhale.filename, 'c.ogg')
+  assert.equal(mine.clips.hold, undefined)
+  assert.equal(listPacks('someone-else').length, 0)
+
+  const renamed = updatePack('u1', pack.id, 'Ruhige Männerstimme')
+  assert.equal(renamed.name, 'Ruhige Männerstimme')
+
+  const track = createTrack('u1', { title: 'Mein Regen', filename: 'r.mp3', mime: 'audio/mpeg', size: 999 })
+  assert.equal(listTracks('u1').length, 1)
+  assert.equal(deleteTrack('u1', track.id).title, 'Mein Regen')
+  assert.equal(listTracks('u1').length, 0)
+
+  const removed = deletePack('u1', pack.id)
+  assert.equal(removed.clips.length, 2)
+  assert.equal(listPacks('u1').length, 0)
 })
 
 test.after(() => db.close())

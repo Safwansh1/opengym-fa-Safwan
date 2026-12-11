@@ -60,8 +60,11 @@ const dayLabel = d => {
 const timeLabel = iso => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '')
 const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok' : n >= 40 ? 'warn' : 'bad')
 
+/* Only the main views live in the top tab bar. Everything settings-shaped —
+ * profile, breathing studio, connections, backup — is bundled in the account
+ * view behind the bottom Konto tab (/health-hub/account). */
 const TABS = [
-  ['today', 'Today'], ['trends', 'Trends'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data'], ['connections', 'Connect'], ['account', 'Account']
+  ['today', 'Today'], ['trends', 'Trends'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -366,57 +369,68 @@ function buildPhases(ex) {
 }
 
 const PHASE_TONES = { in: 392, hold: 329.63, out: 293.66, pause: 261.63 }
+const PHASE_CLIP = { in: 'inhale', hold: 'hold', out: 'exhale', pause: 'rest', done: 'done' }
+
+/* Built-in background worlds. These are generative WebAudio pieces (no audio
+ * files ship with the module), looped seamlessly by the player and previewable
+ * in the Atem-Studio. Uploaded tracks are the user's own rows from the API. */
+const BREATHING_MUSIC = [
+  { key: 'dschungel', name: 'Dschungelgeflüster', icon: '🌿' },
+  { key: 'meer', name: 'Meeresrauschen', icon: '🌊' },
+  { key: 'regen', name: 'Sanfter Regen', icon: '🌧️' },
+  { key: 'schalen', name: 'Tiefe Klangschalen', icon: '🔔' }
+]
 
 const BREATHING_PRESETS = [
   {
-    id: 'preset-bauch', name: 'Bauchatmung', icon: '🫧', rhythm: '4-6',
+    id: 'preset-bauch', name: 'Bauchatmung', icon: 'leaf', rhythm: '4-6', short: 'Ruhig in den Bauch atmen – 4 ein, 6 aus',
     inS: 4, holdS: 0, outS: 6, pauseS: 0, defaultMinutes: 3,
-    tint: '#e3f0ff', deep: '#33549e', glow: '#8ab6ff',
+    tint: '#0e2a3d', deep: '#1d3a5f', glow: '#6bb8ff',
     description: 'Eine ruhige Technik für den Alltag: Sie atmen bewusst langsam in den Bauch und verlangsamen so Herzschlag und Gedanken.',
     result: 'Kann Anspannung lösen und das Nervensystem beruhigen.',
     audience: 'Für Einsteiger und alle mit innerer Unruhe.',
     technique: 'Legen Sie eine Hand auf den Bauch. Atmen Sie 4 Sekunden durch die Nase ein und spüren Sie, wie sich der Bauch dehnt. Atmen Sie anschließend 6 Sekunden langsam aus.'
   },
   {
-    id: 'preset-meditativ', name: 'Meditative Atmung', icon: '🧘', rhythm: '5-2-6',
+    id: 'preset-meditativ', name: 'Meditative Atmung', icon: 'wave', rhythm: '5-2-6', short: 'Einatmen, halten, länger ausatmen',
     inS: 5, holdS: 2, outS: 6, pauseS: 0, defaultMinutes: 3,
-    tint: '#e6e2ff', deep: '#5b4bc4', glow: '#a79bff',
+    tint: '#241d4d', deep: '#342a6e', glow: '#a79bff',
     description: 'Langsames Einatmen, kurzes Halten und langes Ausatmen – zur Vertiefung der Meditation.',
     result: 'Fördert Fokus und Ruhe, vor der Meditation oder dem Schlaf.',
     audience: 'Für Meditierende und alle, die abschalten möchten.',
     technique: '5 Sekunden einatmen, 2 Sekunden halten, 6 Sekunden ausatmen. Wiederholen Sie den Zyklus ohne Hast.'
   },
   {
-    id: 'preset-478', name: '4-7-8-Atemtechnik', icon: '🌙', rhythm: '4-7-8',
+    id: 'preset-478', name: '4-7-8-Atemtechnik', icon: 'moon', rhythm: '4-7-8', short: 'Die Einschlaf-Technik: 4 – 7 – 8',
     inS: 4, holdS: 7, outS: 8, pauseS: 0, defaultMinutes: 3,
-    tint: '#ffe9d6', deep: '#b05c1e', glow: '#ffb26b',
+    tint: '#3a2410', deep: '#6e3a12', glow: '#ffb26b',
     description: 'Die bekannte Einschlaf-Technik: einatmen, lange halten, doppelt so lange ausatmen.',
     result: 'Kann beim Einschlafen helfen und abendliche Unruhe senken.',
     audience: 'Für Menschen mit Einschlafschwierigkeiten.',
     technique: '4 Sekunden durch die Nase einatmen, 7 Sekunden halten und 8 Sekunden langsam durch den Mund ausatmen.'
   },
   {
-    id: 'preset-box', name: 'Box-Atmung', icon: '⬛', rhythm: '4-4-4-4',
+    id: 'preset-box', name: 'Box-Atmung', icon: 'box', rhythm: '4-4-4-4', short: 'Vier gleiche Seiten: ein, halten, aus, halten',
     inS: 4, holdS: 4, outS: 4, pauseS: 4, defaultMinutes: 3,
-    tint: '#d9f4e3', deep: '#237a4b', glow: '#7fd6a8',
+    tint: '#0f2e1f', deep: '#14532d', glow: '#7fd6a8',
     description: 'Atmung in vier gleich langen Phasen, wie ein Quadrat – für Konzentration und innere Stabilität. Auch als dreidimensionale Atmung bekannt.',
     result: 'Kann Fokus und Gelassenheit vor anspruchsvollen Aufgaben stärken.',
     audience: 'Für Sportler, Vielbeschäftigte und alle unter Druck.',
     technique: '4 Sekunden einatmen, 4 Sekunden halten, 4 Sekunden ausatmen, 4 Sekunden halten – wie die vier Seiten einer Box.'
   },
   {
-    id: 'preset-resonanz', name: 'Resonanzatmung', icon: '〰️', rhythm: '5,5-5,5',
+    id: 'preset-resonanz', name: 'Resonanzatmung', icon: 'pulse', rhythm: '5,5-5,5', short: 'Gleichmäßig wie ein Pendel: 5,5 – 5,5',
     inS: 5.5, holdS: 0, outS: 5.5, pauseS: 0, defaultMinutes: 3,
-    tint: '#d8f6f3', deep: '#147a74', glow: '#66d9d2',
+    tint: '#0b2f2c', deep: '#0f4f4a', glow: '#66d9d2',
     description: 'Ein- und Ausatmen gleich lang im Wohlfühl-Rhythmus von etwa fünfeinhalb Sekunden – ohne Pause dazwischen.',
     result: 'Kann die Herzratenvariabilität und das innere Gleichgewicht unterstützen.',
     audience: 'Für alle, die Stress abbauen und ruhig bleiben möchten.',
     technique: '5,5 Sekunden einatmen und 5,5 Sekunden ausatmen, weich und gleichmäßig, ganz ohne zu stoppen.'
   },
   {
-    id: 'preset-tief', name: 'Tiefes Atmen', icon: '🌬️', rhythm: '6-2-7',
+    id: 'preset-tief', name: 'Tiefes Atmen', icon: 'wind', rhythm: '6-2-7', short: 'Tief ein, kurz halten, lang aus',
     inS: 6, holdS: 2, outS: 7, pauseS: 0, defaultMinutes: 3,
-    tint: '#ffe3ec', deep: '#b0345f', glow: '#ff9dbd',
+    tint: '#3d1226', deep: '#6e1f3d', glow: '#ff9dbd',
     description: 'Tiefes Atmen mit kurzem Halten – für mehr Ruhe und ein bewusstes Körpergefühl.',
     result: 'Kann die Körperwahrnehmung verbessern und Anspannung lösen.',
     audience: 'Für alle, die bewusst tief durchatmen möchten.',
@@ -424,13 +438,164 @@ const BREATHING_PRESETS = [
   }
 ]
 
+/* Small stroke icons for the catalogue (the module ships no icon font). */
+function BreathingIcon({ name, size = 26 }) {
+  const paths = {
+    leaf: 'M5 19C5 10 10 5 19 5c0 9-5 14-14 14Zm0 0c3-6 7-9 11-11',
+    wave: 'M2 12c3-6 6-6 9 0s6 6 11 0',
+    moon: 'M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5Z',
+    box: 'M4 4h16v16H4V4Zm0 5h16M9 4v16',
+    pulse: 'M3 12h4l2.5-6 4 12 2.5-6H21',
+    wind: 'M3 8h9a3 3 0 1 0-3-3M2 12h13a3 3 0 1 1-3 3M3 16h6a2.5 2.5 0 1 1-2.5 2.5',
+    sparkles: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 15l.9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15Z'
+  }
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={paths[name] || paths.sparkles} />
+  </svg>
+}
+
+const mediaUrlOf = (kind, id) => `${apiBase()}/health-hub/api/breathing-media/${kind}/${id}`
+
+async function fileToPayload(file) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error('could not read file'))
+    reader.readAsDataURL(file)
+  })
+  const text = String(dataUrl)
+  return { mime: file.type || 'audio/mpeg', dataBase64: text.slice(text.indexOf(',') + 1) }
+}
+
+const prefStr = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback } catch { return fallback } }
+const prefNum = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key)
+    const n = Number(raw)
+    return raw != null && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback
+  } catch { return fallback }
+}
+const storePref = (key, value) => { try { localStorage.setItem(key, String(value)) } catch {} }
+
+function breathingNoiseBuffer(ctx) {
+  const len = Math.floor(ctx.sampleRate * 2)
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+  const data = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
+  return buf
+}
+
+/* Generative background worlds (no audio files): looped noise beds with slow
+ * swells, birdsong, raindrops or singing bowls, all through one gain node the
+ * player controls. Returns a stop function. */
+function startBreathingMusic(key, ctx, out) {
+  const timers = []
+  const stops = []
+  const gainNode = value => { const g = ctx.createGain(); g.gain.value = value; return g }
+  const filter = (type, freq, q = 0.8) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; return f }
+  const chain = nodes => {
+    for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(nodes[i + 1])
+    if (nodes.length) nodes[nodes.length - 1].connect(out)
+  }
+  const noise = () => {
+    const src = ctx.createBufferSource()
+    src.buffer = breathingNoiseBuffer(ctx)
+    src.loop = true
+    src.start()
+    stops.push(() => { try { src.stop() } catch {} })
+    return src
+  }
+  const lfo = (freq, depth, param) => {
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = freq
+    const g = gainNode(depth)
+    osc.connect(g).connect(param)
+    osc.start()
+    stops.push(() => { try { osc.stop() } catch {} })
+  }
+  const every = (ms, fn) => timers.push(setInterval(fn, ms))
+  try {
+    if (key === 'meer') {
+      const swell = gainNode(0.30)
+      const tone = filter('lowpass', 420)
+      chain([noise(), tone, swell])
+      lfo(0.07, 0.16, swell.gain)
+      lfo(0.045, 150, tone.frequency)
+    } else if (key === 'regen') {
+      chain([noise(), filter('lowpass', 1500, 0.5), gainNode(0.16)])
+      every(650, () => {
+        if (Math.random() < 0.45) return
+        const t = ctx.currentTime
+        const from = 1600 + Math.random() * 1700
+        const osc = ctx.createOscillator()
+        osc.type = 'sine'
+        osc.frequency.setValueAtTime(from, t)
+        osc.frequency.exponentialRampToValueAtTime(from * 0.6, t + 0.09)
+        const g = gainNode(0.045)
+        osc.connect(g).connect(out)
+        osc.start(t)
+        osc.stop(t + 0.12)
+      })
+    } else if (key === 'dschungel') {
+      const bed = gainNode(0.075)
+      chain([noise(), filter('bandpass', 380, 1.1), bed])
+      lfo(0.11, 0.035, bed.gain)
+      chain([noise(), filter('highpass', 3200, 0.8), gainNode(0.014)])
+      every(3400, () => {
+        if (Math.random() < 0.3) return
+        const t0 = ctx.currentTime
+        for (const off of [0, 0.24]) {
+          const base = 2200 + Math.random() * 700
+          const t = t0 + off
+          const osc = ctx.createOscillator()
+          osc.type = 'sine'
+          osc.frequency.setValueAtTime(base, t)
+          osc.frequency.exponentialRampToValueAtTime(base * 1.35, t + 0.09)
+          osc.frequency.exponentialRampToValueAtTime(base * 1.08, t + 0.19)
+          const g = gainNode(0.05)
+          osc.connect(g).connect(out)
+          osc.start(t)
+          osc.stop(t + 0.22)
+        }
+      })
+    } else {
+      const freqs = [174, 220, 261.63, 349.23]
+      let step = 0
+      const bowl = () => {
+        const f0 = freqs[step++ % freqs.length]
+        const t = ctx.currentTime
+        for (const [mult, amp] of [[1, 0.13], [2.74, 0.04], [5.4, 0.015]]) {
+          const osc = ctx.createOscillator()
+          osc.type = 'sine'
+          osc.frequency.value = f0 * mult
+          const g = ctx.createGain()
+          g.gain.setValueAtTime(0.0001, t)
+          g.gain.exponentialRampToValueAtTime(amp, t + 0.7)
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 8)
+          osc.connect(g).connect(out)
+          osc.start(t)
+          osc.stop(t + 8.2)
+        }
+      }
+      bowl()
+      every(6800, bowl)
+    }
+  } catch {}
+  return () => {
+    for (const id of timers) clearInterval(id)
+    for (const stop of stops) { try { stop() } catch {} }
+  }
+}
+
 const breathingFromApi = row => {
   const ex = {
     id: 'custom-' + row.id, dbId: row.id, custom: true, name: row.name,
     description: row.description || '', technique: row.description || '',
     inS: row.in_s, holdS: row.hold_s, outS: row.out_s, pauseS: row.pause_s,
-    defaultMinutes: row.default_minutes, icon: '✨',
-    tint: '#e8e6ff', deep: '#4b3f9e', glow: '#9d8fff'
+    defaultMinutes: row.default_minutes, icon: 'sparkles', short: '',
+    tint: '#221d4d', deep: '#2e2a63', glow: '#9d8fff'
   }
   ex.rhythm = rhythmOf(ex)
   return ex
@@ -452,28 +617,43 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
   const [count, setCount] = useState(3)
   const [elapsed, setElapsed] = useState(0)
   const [paused, setPaused] = useState(false)
-  const [voiceOn, setVoiceOn] = useState(true)
-  const [toneOn, setToneOn] = useState(true)
+  const [voiceVol, setVoiceVol] = useState(() => prefNum('hh-breath-voice-vol', 0.9))
+  const [musicVol, setMusicVol] = useState(() => prefNum('hh-breath-music-vol', 0.6))
+  const [voiceSel, setVoiceSel] = useState(() => prefStr('hh-breath-voice-sel', 'browser'))
+  const [musicSel, setMusicSel] = useState(() => prefStr('hh-breath-music-sel', 'builtin:meer'))
+  const [packs, setPacks] = useState([])
+  const [tracks, setTracks] = useState([])
+  const [listsReady, setListsReady] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const elapsedRef = useRef(0)
   const startedAtRef = useRef(new Date().toISOString())
   const audioRef = useRef(null)
   const lastPhaseRef = useRef('')
   const finishedRef = useRef(false)
+  const voiceVolRef = useRef(voiceVol)
+  const musicVolRef = useRef(musicVol)
+  const pausedRef = useRef(false)
+  const musicGainRef = useRef(null)
+  const musicStopRef = useRef(null)
+  const trackRef = useRef(null)
+  const voiceClipRef = useRef(null)
 
   const speak = useCallback(text => {
-    if (!voiceOn || typeof window === 'undefined' || !('speechSynthesis' in window)) return
+    const vol = voiceVolRef.current
+    if (vol <= 0.01 || typeof window === 'undefined' || !('speechSynthesis' in window)) return
     try {
       window.speechSynthesis.cancel()
       const u = new SpeechSynthesisUtterance(text)
       u.lang = 'de-DE'
       u.rate = 0.92
+      u.volume = Math.min(1, Math.max(0, vol))
       window.speechSynthesis.speak(u)
     } catch {}
-  }, [voiceOn])
+  }, [])
 
   const tone = useCallback(freq => {
-    if (!toneOn) return
+    const vol = voiceVolRef.current
+    if (vol <= 0.01) return
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext
       if (!Ctx) return
@@ -486,13 +666,131 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
       osc.frequency.value = freq
       const t = ctx.currentTime
       gain.gain.setValueAtTime(0.0001, t)
-      gain.gain.exponentialRampToValueAtTime(0.07, t + 0.15)
+      gain.gain.exponentialRampToValueAtTime(0.07 * vol, t + 0.15)
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.9)
       osc.connect(gain).connect(ctx.destination)
       osc.start(t)
       osc.stop(t + 1)
     } catch {}
-  }, [toneOn])
+  }, [])
+
+  /* --- Mixer: voice (clip or browser speech) and music (generated or upload) --- */
+  const ensureCtx = useCallback(() => {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext
+      if (!Ctx) return null
+      if (!audioRef.current) audioRef.current = new Ctx()
+      const ctx = audioRef.current
+      if (ctx.state === 'suspended') ctx.resume()
+      if (!musicGainRef.current) {
+        const gain = ctx.createGain()
+        gain.gain.value = 0
+        gain.connect(ctx.destination)
+        musicGainRef.current = gain
+      }
+      return ctx
+    } catch { return null }
+  }, [])
+
+  const stopVoiceClip = useCallback(() => {
+    if (voiceClipRef.current) {
+      try { voiceClipRef.current.pause() } catch {}
+      voiceClipRef.current = null
+    }
+  }, [])
+
+  const stopMusic = useCallback(() => {
+    try { musicStopRef.current?.() } catch {}
+    musicStopRef.current = null
+    if (trackRef.current) {
+      try { trackRef.current.pause() } catch {}
+      trackRef.current = null
+    }
+  }, [])
+
+  const applyMusicVol = useCallback(() => {
+    const value = musicVolRef.current * (pausedRef.current ? 0.25 : 1)
+    try {
+      if (musicGainRef.current && audioRef.current) {
+        musicGainRef.current.gain.setTargetAtTime(value, audioRef.current.currentTime, 0.25)
+      }
+    } catch {}
+    if (trackRef.current) trackRef.current.volume = Math.min(1, value)
+  }, [])
+
+  const playPhaseVoice = useCallback((phaseKey, label) => {
+    stopVoiceClip()
+    const pack = voiceSel.startsWith('pack:')
+      ? packs.find(p => 'pack:' + p.id === voiceSel) : null
+    const clip = pack?.clips?.[PHASE_CLIP[phaseKey]]
+    if (clip) {
+      const audio = new Audio(mediaUrlOf('voice', clip.id))
+      audio.volume = Math.min(1, Math.max(0, voiceVolRef.current))
+      voiceClipRef.current = audio
+      audio.play().catch(() => speak(label))
+      return
+    }
+    speak(label)
+  }, [packs, voiceSel, speak, stopVoiceClip])
+
+  useEffect(() => {
+    let alive = true
+    Promise.all([getJson('breathing-voice-packs'), getJson('breathing-tracks')])
+      .then(([p, t]) => {
+        if (!alive) return
+        setPacks(p.packs || [])
+        setTracks(t.tracks || [])
+        setListsReady(true)
+      })
+      .catch(() => { if (alive) setListsReady(true) })
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    if (!listsReady) return
+    if (voiceSel.startsWith('pack:') && !packs.some(p => 'pack:' + p.id === voiceSel)) setVoiceSel('browser')
+    if (musicSel.startsWith('track:') && !tracks.some(t => 'track:' + t.id === musicSel)) setMusicSel('none')
+  }, [listsReady, packs, tracks, voiceSel, musicSel])
+
+  useEffect(() => {
+    if (!listsReady) return
+    stopMusic()
+    if (musicSel === 'none') return
+    if (musicSel.startsWith('builtin:')) {
+      const ctx = ensureCtx()
+      if (ctx && musicGainRef.current) {
+        try { musicStopRef.current = startBreathingMusic(musicSel.slice('builtin:'.length), ctx, musicGainRef.current) } catch {}
+      }
+    } else if (musicSel.startsWith('track:')) {
+      const audio = new Audio(mediaUrlOf('tracks', musicSel.slice('track:'.length)))
+      audio.loop = true
+      audio.volume = Math.min(1, musicVolRef.current * (pausedRef.current ? 0.25 : 1))
+      trackRef.current = audio
+      audio.play().catch(() => {})
+    }
+    applyMusicVol()
+  }, [listsReady, musicSel, ensureCtx, stopMusic, applyMusicVol])
+
+  useEffect(() => {
+    voiceVolRef.current = voiceVol
+    storePref('hh-breath-voice-vol', voiceVol)
+    if (voiceClipRef.current) voiceClipRef.current.volume = Math.min(1, Math.max(0, voiceVol))
+  }, [voiceVol])
+  useEffect(() => {
+    musicVolRef.current = musicVol
+    storePref('hh-breath-music-vol', musicVol)
+    applyMusicVol()
+  }, [musicVol, applyMusicVol])
+  useEffect(() => { storePref('hh-breath-voice-sel', voiceSel) }, [voiceSel])
+  useEffect(() => { storePref('hh-breath-music-sel', musicSel) }, [musicSel])
+  useEffect(() => {
+    pausedRef.current = paused
+    applyMusicVol()
+    if (trackRef.current) {
+      if (paused) trackRef.current.pause()
+      else trackRef.current.play().catch(() => {})
+    }
+  }, [paused, applyMusicVol])
 
   useEffect(() => {
     if (stage !== 'countdown') return
@@ -541,33 +839,34 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
     if (stage !== 'active' || paused || !phase) return
     if (lastPhaseRef.current === phaseKey) return
     lastPhaseRef.current = phaseKey
-    speak(phase.label)
-    tone(PHASE_TONES[phase.key] || 392)
-  }, [stage, paused, phase, phaseKey, speak, tone])
+    playPhaseVoice(phase.key, phase.label)
+  }, [stage, paused, phase, phaseKey, playPhaseVoice])
 
   const save = useCallback(completed => {
     if (finishedRef.current) return
     finishedRef.current = true
+    stopVoiceClip()
     try { window.speechSynthesis?.cancel() } catch {}
     const breaths = elapsedRef.current <= 0 || cycle <= 0 ? 0 : Math.ceil(elapsedRef.current / cycle - 1e-9)
     onFinish({
       exerciseName: exercise.name, durationS: Math.round(elapsedRef.current),
       breaths, completed, startedAt: startedAtRef.current
     })
-  }, [cycle, exercise.name, onFinish])
+  }, [cycle, exercise.name, onFinish, stopVoiceClip])
 
   useEffect(() => {
     if (stage !== 'done') return
-    speak('Übung abgeschlossen')
-    tone(523.25)
+    playPhaseVoice('done', 'Übung abgeschlossen')
     const t = setTimeout(() => save(true), 1200)
     return () => clearTimeout(t)
-  }, [stage, save, speak, tone])
+  }, [stage, save, playPhaseVoice])
 
   useEffect(() => () => {
+    stopMusic()
+    stopVoiceClip()
     try { window.speechSynthesis?.cancel() } catch {}
     if (audioRef.current) { try { audioRef.current.close() } catch {} }
-  }, [])
+  }, [stopMusic, stopVoiceClip])
 
   const togglePause = () => {
     if (paused) {
@@ -575,23 +874,41 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
       setPaused(false)
     } else {
       setPaused(true)
+      stopVoiceClip()
       try { window.speechSynthesis?.cancel() } catch {}
     }
   }
   const endNow = () => { if (stage === 'countdown') onClose(); else save(false) }
 
   return <div className="hh-player" data-phase={phase?.key || ''} role="dialog" aria-modal="true" aria-label={`${exercise.name} läuft`}
-    style={{ backgroundImage: `linear-gradient(160deg, ${exercise.deep || '#33549e'} 0%, #10131f 78%)` }}>
+    style={{ backgroundImage: `radial-gradient(circle at 50% 42%, ${exercise.glow || '#8ab6ff'}55, transparent 62%), linear-gradient(160deg, ${exercise.deep || '#1d3a5f'} 0%, #0b0e14 78%)` }}>
     <div className="hh-player-top">
       <div className="hh-player-title">
         <h2>{exercise.name}</h2>
         <span>{fmtClock(target)} · Rhythmus {exercise.rhythm}</span>
       </div>
-      <div className="hh-player-toggles">
-        <button type="button" className="hh-player-tool" aria-label={voiceOn ? 'Sprachansage aus' : 'Sprachansage an'}
-          aria-pressed={voiceOn} onClick={() => setVoiceOn(v => !v)}>{voiceOn ? '🔊' : '🔇'}</button>
-        <button type="button" className="hh-player-tool" aria-label={toneOn ? 'Töne aus' : 'Töne an'}
-          aria-pressed={toneOn} onClick={() => setToneOn(v => !v)}>{toneOn ? '🎵' : '🔕'}</button>
+    </div>
+    <div className="hh-mixer" aria-label="Stimme und Musik">
+      <div className="hh-mixrow">
+        <label className="hh-mixsel"><span>Stimme</span>
+          <select value={voiceSel} onChange={e => setVoiceSel(e.target.value)} aria-label="Stimmen-Set">
+            <option value="browser">Browser-Stimme (Deutsch)</option>
+            {packs.map(p => <option key={p.id} value={'pack:' + p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <input type="range" min="0" max="1" step="0.01" value={voiceVol} aria-label="Stimme Lautstärke"
+          onChange={e => setVoiceVol(Number(e.target.value))} />
+      </div>
+      <div className="hh-mixrow">
+        <label className="hh-mixsel"><span>Musik</span>
+          <select value={musicSel} onChange={e => setMusicSel(e.target.value)} aria-label="Hintergrundmusik">
+            <option value="none">Keine Musik</option>
+            {BREATHING_MUSIC.map(m => <option key={m.key} value={'builtin:' + m.key}>{m.icon} {m.name}</option>)}
+            {tracks.map(t => <option key={t.id} value={'track:' + t.id}>{t.title}</option>)}
+          </select>
+        </label>
+        <input type="range" min="0" max="1" step="0.01" value={musicVol} aria-label="Musik Lautstärke"
+          onChange={e => setMusicVol(Number(e.target.value))} />
       </div>
     </div>
 
@@ -625,17 +942,22 @@ function BreathingPlayer({ exercise, minutes, onClose, onFinish }) {
   </div>
 }
 
-function ExerciseCard({ ex, onOpen, onStart }) {
-  const [minutes, setMinutes] = useState([1, 3, 5, 10].includes(ex.defaultMinutes) ? ex.defaultMinutes : 3)
-  return <div className="hh-bcard" style={{ background: ex.tint }}>
-    <button type="button" className="hh-bcard-main" onClick={onOpen} aria-label={`${ex.name} Details`}>
-      <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.65)' }} aria-hidden="true">{ex.icon}</span>
-      <span className="hh-bcard-name">{ex.name}</span>
-      <span className="hh-bcard-rhythm">{ex.rhythm}</span>
-    </button>
-    <DurationPicker value={minutes} onChange={setMinutes} />
-    <button type="button" className="hh-btn primary hh-bstart" onClick={() => onStart(ex, minutes)}>▶ Starten</button>
-  </div>
+/* Calm Dark Glass tile: the whole card is the tap target (detail page), with the
+ * exercise's accent as a soft glow instead of button clutter. */
+function ExerciseCard({ ex, onOpen }) {
+  return <button type="button" className="hh-bcard" onClick={onOpen} aria-label={`${ex.name} Details`}
+    style={{
+      background: 'rgba(22, 27, 34, 0.88)',
+      borderColor: `${ex.glow}38`,
+      boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${ex.glow}80`
+    }}>
+    <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: ex.glow }} aria-hidden="true">
+      <BreathingIcon name={ex.icon} />
+    </span>
+    <span className="hh-bcard-name">{ex.name}</span>
+    {ex.short && <span className="hh-bcard-short">{ex.short}</span>}
+    <span className="hh-bcard-rhythm">{ex.rhythm}</span>
+  </button>
 }
 
 function BreathingForm({ initial, onClose, onSaved }) {
@@ -710,6 +1032,159 @@ function BreathingForm({ initial, onClose, onSaved }) {
   </div>
 }
 
+/* Atem-Studio (in the account view): voice packs with one uploaded clip per
+ * breathing phase, built-in generative music worlds with preview, and the
+ * user's own uploaded background tracks. Missing phase clips fall back to the
+ * browser voice in the player. */
+function AtemStudio() {
+  const [packs, setPacks] = useState([])
+  const [tracks, setTracks] = useState([])
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+  const [newPack, setNewPack] = useState('')
+  const [trackTitle, setTrackTitle] = useState('')
+  const [trackFile, setTrackFile] = useState(null)
+  const [previewKey, setPreviewKey] = useState(null)
+  const prevRef = useRef({ ctx: null, gain: null, stop: null })
+  const phases = [['inhale', 'Einatmen'], ['hold', 'Halten'], ['exhale', 'Ausatmen'], ['rest', 'Pause'], ['done', 'Abgeschlossen (optional)']]
+
+  const load = useCallback(async () => {
+    try {
+      const [p, t] = await Promise.all([getJson('breathing-voice-packs'), getJson('breathing-tracks')])
+      setPacks(p.packs || [])
+      setTracks(t.tracks || [])
+      setErr('')
+    } catch (e) {
+      setErr(e.message)
+    }
+  }, [])
+  useEffect(() => { load() }, [load])
+  useEffect(() => () => {
+    try { prevRef.current.stop?.() } catch {}
+    if (prevRef.current.ctx) { try { prevRef.current.ctx.close() } catch {} }
+  }, [])
+
+  const togglePreview = key => {
+    try { prevRef.current.stop?.() } catch {}
+    prevRef.current.stop = null
+    if (previewKey === key) { setPreviewKey(null); return }
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext
+      if (!Ctx) return
+      if (!prevRef.current.ctx) prevRef.current.ctx = new Ctx()
+      const ctx = prevRef.current.ctx
+      ctx.resume()
+      if (!prevRef.current.gain) {
+        const g = ctx.createGain()
+        g.gain.value = 0.5
+        g.connect(ctx.destination)
+        prevRef.current.gain = g
+      }
+      prevRef.current.stop = startBreathingMusic(key, ctx, prevRef.current.gain)
+      setPreviewKey(key)
+    } catch {}
+  }
+
+  const act = async fn => {
+    setErr(''); setMsg('')
+    try { await fn(); await load() } catch (e) { setErr(e.message) }
+  }
+  const createPack = () => {
+    const name = newPack.trim()
+    if (!name) return
+    act(async () => { await sendJson('breathing-voice-packs', 'POST', { name }); setNewPack('') })
+  }
+  const uploadClip = (pack, phase, file) => {
+    if (!file) return
+    act(async () => {
+      const payload = await fileToPayload(file)
+      await sendJson(`breathing-voice-packs/${pack.id}/clips`, 'POST', { phase, ...payload })
+      setMsg(`Clip gespeichert: ${pack.name} · ${phase}`)
+    })
+  }
+  const deleteClip = clip => act(() => sendJson('breathing-voice-clips/' + clip.id, 'DELETE', {}))
+  const deletePack = pack => {
+    if (typeof window !== 'undefined' && !window.confirm(`Stimmen-Set „${pack.name}“ wirklich löschen?`)) return
+    act(() => sendJson('breathing-voice-packs/' + pack.id, 'DELETE', {}))
+  }
+  const uploadTrack = () => {
+    if (!trackFile) { setErr('Bitte eine Audiodatei wählen.'); return }
+    act(async () => {
+      const payload = await fileToPayload(trackFile)
+      const title = trackTitle.trim() || trackFile.name.replace(/\.[^.]+$/, '')
+      await sendJson('breathing-tracks', 'POST', { title, ...payload })
+      setTrackTitle('')
+      setTrackFile(null)
+      setMsg(`Track gespeichert: ${title}`)
+    })
+  }
+  const deleteTrackUi = track => {
+    if (typeof window !== 'undefined' && !window.confirm(`Track „${track.title}“ wirklich löschen?`)) return
+    act(() => sendJson('breathing-tracks/' + track.id, 'DELETE', {}))
+  }
+
+  return <>
+    <Card title="Atem-Studio — Stimmen-Sets" sub="Eigene Stimme pro Atemphase. Fehlende Phasen fallen weich auf die Browser-Stimme (Deutsch) zurück.">
+      {err && <div className="hh-error small" role="alert">{err}</div>}
+      {msg && <div className="hh-callout" role="status">{msg}</div>}
+      <div className="hh-callout muted">Eingebaut: <b>Browser-Stimme (Deutsch)</b> — immer verfügbar, auch ganz ohne Uploads. Lege eigene Sets an, z. B. „Sanfte Frauenstimme“, „Ruhige Männerstimme“ oder „Meine eigene Stimme“, und lade für jede Phase eine Audiodatei hoch.</div>
+      {packs.map(pack => <div key={pack.id} className="hh-pack">
+        <div className="hh-pack-head">
+          <b>{pack.name}</b>
+          <button type="button" className="hh-link" onClick={() => deletePack(pack)}>Set löschen</button>
+        </div>
+        {phases.map(([phase, label]) => {
+          const clip = pack.clips?.[phase]
+          return <div key={phase} className="hh-cliprow">
+            <span>{label}</span>
+            {clip
+              ? <>
+                <audio controls preload="none" src={mediaUrlOf('voice', clip.id)} aria-label={`${pack.name} ${label}`} />
+                <button type="button" className="hh-link" onClick={() => deleteClip(clip)}>Entfernen</button>
+              </>
+              : <label className="hh-btn secondary hh-linkbtn">Audio hochladen
+                  <input type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden
+                    onChange={e => uploadClip(pack, phase, e.target.files?.[0])} />
+                </label>}
+          </div>
+        })}
+      </div>)}
+      {packs.length === 0 && <p className="hh-note">Noch keine eigenen Stimmen-Sets. Lege oben eines an und lade die Phasen-Clips hoch — der Player spielt sie synchron zum Atemkreis.</p>}
+      <div className="hh-actions">
+        <input className="hh-inline-input" value={newPack} onChange={e => setNewPack(e.target.value)}
+          placeholder="Name des neuen Stimmen-Sets" aria-label="Name des neuen Stimmen-Sets" />
+        <button type="button" className="hh-btn primary" onClick={createPack}>Stimmen-Set anlegen</button>
+      </div>
+    </Card>
+
+    <Card title="Atem-Studio — Hintergrundmusik" sub="Naturklänge laufen während der Übung im Loop. Eigene Tracks als MP3, M4A, OGG oder WAV hochladen.">
+      <div className="hh-bgrid">
+        {BREATHING_MUSIC.map(m => <div key={m.key} className="hh-bcard hh-musiccard">
+          <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)' }} aria-hidden="true">{m.icon}</span>
+          <span className="hh-bcard-name">{m.name}</span>
+          <span className="hh-bcard-rhythm">Eingebaut</span>
+          <button type="button" className="hh-btn secondary" aria-pressed={previewKey === m.key}
+            onClick={() => togglePreview(m.key)}>{previewKey === m.key ? '■ Stopp' : '▶ Vorhören'}</button>
+        </div>)}
+      </div>
+      {tracks.map(track => <div key={track.id} className="hh-cliprow">
+        <span>{track.title}</span>
+        <audio controls preload="none" src={mediaUrlOf('tracks', track.id)} aria-label={track.title} />
+        <button type="button" className="hh-link" onClick={() => deleteTrackUi(track)}>Löschen</button>
+      </div>)}
+      <div className="hh-trackform">
+        <label className="hh-field"><span>Titel (optional, sonst Dateiname)</span>
+          <input value={trackTitle} onChange={e => setTrackTitle(e.target.value)} placeholder="z. B. Mein Meeresrauschen" />
+        </label>
+        <label className="hh-field"><span>Audiodatei (.mp3, .m4a, .ogg, .wav)</span>
+          <input type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav" onChange={e => setTrackFile(e.target.files?.[0] || null)} />
+        </label>
+        <button type="button" className="hh-btn primary" onClick={uploadTrack}>Track hochladen</button>
+      </div>
+    </Card>
+  </>
+}
+
 function BreathingHome({ refreshKey, onStart, onManual }) {
   const [customs, setCustoms] = useState([])
   const [sessions, setSessions] = useState(null)
@@ -749,8 +1224,8 @@ function BreathingHome({ refreshKey, onStart, onManual }) {
         <h2>{sel.name}</h2>
         <button type="button" className="hh-link" onClick={() => setSelId(null)}>← Alle Übungen</button>
       </div>
-      <div className="hh-bhero" style={{ background: sel.tint }}>
-        <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.65)' }} aria-hidden="true">{sel.icon}</span>
+      <div className="hh-bhero" style={{ background: 'rgba(22, 27, 34, 0.88)', boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${sel.glow}80` }}>
+        <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: sel.glow }} aria-hidden="true"><BreathingIcon name={sel.icon} /></span>
         <div>
           <strong>{sel.rhythm}</strong>
           <span>{fmtSec(sel.inS)}s ein · {fmtSec(sel.holdS)}s halten · {fmtSec(sel.outS)}s aus{num(sel.pauseS) > 0 ? ` · ${fmtSec(sel.pauseS)}s Pause` : ''}</span>
@@ -778,7 +1253,7 @@ function BreathingHome({ refreshKey, onStart, onManual }) {
       right={<button type="button" className="hh-btn secondary" onClick={() => onManual('respiration')}>+ Wert eintragen</button>}>
       {err && <div className="hh-error small" role="alert">{err}</div>}
       <div className="hh-bgrid">
-        {all.map(ex => <ExerciseCard key={ex.id} ex={ex} onOpen={() => openDetail(ex)} onStart={onStart} />)}
+        {all.map(ex => <ExerciseCard key={ex.id} ex={ex} onOpen={() => openDetail(ex)} />)}
         <button type="button" className="hh-bcard hh-badd" onClick={() => setFormFor({})}>
           <span className="hh-badd-plus" aria-hidden="true">+</span>
           <span className="hh-bcard-name">Eigene Übung</span>
@@ -885,7 +1360,8 @@ function ConnectionsPage({ status, busy, onSync }) {
 }
 
 export default function HealthHub({ initialTab } = {}) {
-  const [tab, setTab] = useState(TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
+  const [tab, setTab] = useState(initialTab === 'account' ? 'account'
+    : TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
   const [days, setDays] = useState(30)
   const [overview, setOverview] = useState(null)
   const [status, setStatus] = useState(null)
@@ -990,6 +1466,16 @@ export default function HealthHub({ initialTab } = {}) {
     URL.revokeObjectURL(url)
   }
 
+  const uploadAvatar = async file => {
+    if (!file) return
+    setError('')
+    try {
+      const payload = await fileToPayload(file)
+      await sendJson('avatar', 'POST', payload)
+      await load()
+    } catch (e) { setError(e.message) }
+  }
+
   const toggleSource = async (s) => {
     setError('')
     try {
@@ -1030,9 +1516,6 @@ export default function HealthHub({ initialTab } = {}) {
       </div>
       <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={syncNow}>
         {busy === 'sync' ? 'Syncing…' : 'Sync now'}
-      </button>
-      <button type="button" className="hh-btn secondary" onClick={() => setTab('account')} style={{ marginLeft: 8 }} aria-label="Account and settings">
-        ⚙️
       </button>
     </div>
 
@@ -1331,7 +1814,15 @@ export default function HealthHub({ initialTab } = {}) {
     </>}
 
     {overview && tab === 'account' && goalForm && <>
-      <Card title="Account" sub="Health Hub profile for this openGym account">
+      <Card title="Profil & Körperdaten" sub="Dein Health-Hub-Konto">
+        <div className="hh-avatarrow">
+          {status?.avatar
+            ? <img className="hh-avatar" src={`${apiBase()}/health-hub/api/avatar?v=${status.avatar.version}`} alt="Profilbild" />
+            : <span className="hh-avatar hh-avatar-ph" aria-hidden="true">{String(goalForm.displayName || '?').slice(0, 1).toUpperCase()}</span>}
+          <label className="hh-btn secondary hh-linkbtn">Profilbild hochladen
+            <input type="file" accept="image/*" hidden onChange={e => uploadAvatar(e.target.files?.[0])} />
+          </label>
+        </div>
         <div className="hh-row"><span>Account ID</span><code>{status?.account || '-'}</code></div>
         <div className="hh-row"><span>Timezone</span><span>{status?.tz}</span></div>
         <div className="hh-row"><span>Background sync</span><span>{status?.scheduler?.on ? `every ${status.scheduler.minutes} min` : 'off'}</span></div>
@@ -1344,6 +1835,10 @@ export default function HealthHub({ initialTab } = {}) {
       </Card>
 
       <Card title="Profile & body data" sub="Mifflin-St Jeor needs these. A value your openGym profile already has wins.">
+        <label className="hh-field"><span>Name</span>
+          <input value={goalForm.displayName ?? ''} placeholder="Dein Name"
+            onChange={e => setGoalForm({ ...goalForm, displayName: e.target.value === '' ? null : e.target.value })} />
+        </label>
         <div className="hh-seg" role="group" aria-label="Sex">
           {[['male', 'Male'], ['female', 'Female'], ['other', 'Other']].map(([id, label]) =>
             <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
@@ -1393,12 +1888,18 @@ export default function HealthHub({ initialTab } = {}) {
         </button>
       </Card>
 
-      <Card title="Data & connections" sub="Google Drive, local folder and sync state">
+      <AtemStudio />
+
+      <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
         {status?.sources?.map(s => <div key={s.id} className="hh-row">
           <span>{s.name}</span>
           <span>{s.configured ? (s.lastSyncAt ? `last sync ${timeLabel(s.lastSyncAt)}` : 'ready, not synced yet') : 'not configured'}</span>
         </div>)}
         <div className="hh-row"><span>Stored</span><span>{fmt(status?.counts?.samples)} readings · {fmt(status?.counts?.workouts)} activities · {fmt(status?.counts?.days)} days</span></div>
+        <div className="hh-row"><span>Manuelle Werte</span><span>{fmt(status?.counts?.manualSamples)}</span></div>
+        <div className="hh-row"><span>Atem-Sessions</span><span>{fmt(status?.counts?.breathingSessions)}</span></div>
+        <div className="hh-row"><span>Eigene Musik-Tracks</span><span>{fmt(status?.counts?.breathingTracks)}</span></div>
+        <div className="hh-row"><span>Eigene Stimmen-Sets</span><span>{fmt(status?.counts?.breathingPacks)}</span></div>
         <div className="hh-row"><span>Last sync</span><span>{status?.lastRun ? `${status.lastRun.status} · ${status.lastRun.rows_written} rows` : '-'}</span></div>
         <div className="hh-actions">
           <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={syncNow}>

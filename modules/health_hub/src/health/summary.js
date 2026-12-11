@@ -31,6 +31,7 @@ export function goalsOf(uid) {
     proteinPerKg: r.protein_g_per_kg,
     tdeeOverride: r.tdee_override,
     targetWeightKg: r.target_weight_kg,
+    displayName: r.display_name || null,
     sex: r.sex || null,
     birthYear: r.birth_year || null,
     heightCm: r.height_cm || null,
@@ -66,10 +67,12 @@ export function saveGoals(uid, body = {}) {
   const birthYear = has('birthYear') ? profileNumber(body.birthYear, 1900, thisYear - 10) : (row.birth_year || null)
   const heightCm = has('heightCm') ? profileNumber(body.heightCm, 100, 250) : (row.height_cm || null)
   const targetWeight = has('targetWeightKg') ? profileNumber(body.targetWeightKg, 30, 350) : (row.target_weight_kg || null)
+  const displayName = has('displayName')
+    ? (String(body.displayName || '').trim().slice(0, 60) || null) : (row.display_name || null)
   run(`UPDATE profiles SET focus = ?, target_rate_kg_week = ?, protein_g_per_kg = ?,
-       tdee_override = ?, target_weight_kg = ?, sex = ?, birth_year = ?, height_cm = ?, updated_at = ? WHERE uid = ?`,
+       tdee_override = ?, target_weight_kg = ?, display_name = ?, sex = ?, birth_year = ?, height_cm = ?, updated_at = ? WHERE uid = ?`,
   focus, rate, protein != null && protein > 0 ? protein : null,
-  override != null && override > 0 ? override : null, targetWeight, sex, birthYear, heightCm, nowIso(), uid)
+  override != null && override > 0 ? override : null, targetWeight, displayName, sex, birthYear, heightCm, nowIso(), uid)
   return goalsOf(uid)
 }
 

@@ -64,6 +64,104 @@ export function deleteExercise(uid, id) {
   return Number(res.changes || 0) > 0
 }
 
+/* ---- Uploaded media: background tracks and voice packs ---------------------
+ * The audio bytes themselves are files under DATA_DIR/media/breathing (written by
+ * the routes); these helpers own only the metadata rows. Built-in music worlds
+ * and the browser voice are UI constants, never rows. */
+
+export const VOICE_PHASES = ['inhale', 'hold', 'exhale', 'rest', 'done']
+
+export function createTrack(uid, { title, filename, mime, size }) {
+  const res = run('INSERT INTO breathing_tracks (uid, title, filename, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    uid, title, filename, mime, size, nowIso())
+  return get('SELECT * FROM breathing_tracks WHERE id = ?', Number(res.lastInsertRowid))
+}
+
+export function listTracks(uid) {
+  return all('SELECT * FROM breathing_tracks WHERE uid = ? ORDER BY id', uid)
+}
+
+export function getTrack(uid, id) {
+  return get('SELECT * FROM breathing_tracks WHERE id = ? AND uid = ?', id, uid) || null
+}
+
+export function deleteTrack(uid, id) {
+  const row = getTrack(uid, id)
+  if (!row) return null
+  run('DELETE FROM breathing_tracks WHERE id = ? AND uid = ?', id, uid)
+  return row
+}
+
+export function createPack(uid, name) {
+  const clean = String(name || '').trim().slice(0, 60)
+  if (!clean) throw bad('name is required')
+  const res = run('INSERT INTO breathing_voice_packs (uid, name, created_at, updated_at) VALUES (?, ?, ?, ?)',
+    uid, clean, nowIso(), nowIso())
+  return get('SELECT * FROM breathing_voice_packs WHERE id = ?', Number(res.lastInsertRowid))
+}
+
+export function updatePack(uid, id, name) {
+  const clean = String(name || '').trim().slice(0, 60)
+  if (!clean) throw bad('name is required')
+  const existing = get('SELECT id FROM breathing_voice_packs WHERE id = ? AND uid = ?', id, uid)
+  if (!existing) return null
+  run('UPDATE breathing_voice_packs SET name = ?, updated_at = ? WHERE id = ? AND uid = ?', clean, nowIso(), id, uid)
+  return get('SELECT * FROM breathing_voice_packs WHERE id = ?', id)
+}
+
+/** Packs with their clips attached as { phase: clipRow }, ready for the player. */
+export function listPacks(uid) {
+  return all('SELECT * FROM breathing_voice_packs WHERE uid = ? ORDER BY id', uid).map(pack => {
+    const clips = {}
+    for (const clip of all('SELECT * FROM breathing_voice_clips WHERE pack_id = ? AND uid = ? ORDER BY id', pack.id, uid)) {
+      clips[clip.phase] = clip
+    }
+    return { ...pack, clips }
+  })
+}
+
+export function getPack(uid, id) {
+  const pack = get('SELECT * FROM breathing_voice_packs WHERE id = ? AND uid = ?', id, uid)
+  if (!pack) return null
+  const clips = all('SELECT * FROM breathing_voice_clips WHERE pack_id = ? ORDER BY id', id)
+  return { ...pack, clips }
+}
+
+/** Delete a pack and its clip rows; returns the clip filenames so the caller can unlink them. */
+export function deletePack(uid, id) {
+  const pack = getPack(uid, id)
+  if (!pack) return null
+  run('DELETE FROM breathing_voice_clips WHERE pack_id = ? AND uid = ?', id, uid)
+  run('DELETE FROM breathing_voice_packs WHERE id = ? AND uid = ?', id, uid)
+  return pack
+}
+
+/** Store (or replace) the clip for one phase of one pack; returns the replaced filename, if any. */
+export function upsertClip(uid, packId, phase, { filename, mime, size }) {
+  if (!VOICE_PHASES.includes(phase)) throw bad('unknown phase')
+  const pack = get('SELECT id FROM breathing_voice_packs WHERE id = ? AND uid = ?', packId, uid)
+  if (!pack) return null
+  const replaced = get('SELECT filename FROM breathing_voice_clips WHERE pack_id = ? AND phase = ?', packId, phase)
+  run(`INSERT INTO breathing_voice_clips (uid, pack_id, phase, filename, mime, size, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (pack_id, phase) DO UPDATE SET uid = excluded.uid, filename = excluded.filename,
+        mime = excluded.mime, size = excluded.size, created_at = excluded.created_at`,
+  uid, packId, phase, filename, mime, size, nowIso())
+  const clip = get('SELECT * FROM breathing_voice_clips WHERE pack_id = ? AND phase = ?', packId, phase)
+  return { clip, replacedFilename: replaced && replaced.filename !== filename ? replaced.filename : null }
+}
+
+export function getClip(uid, id) {
+  return get('SELECT * FROM breathing_voice_clips WHERE id = ? AND uid = ?', id, uid) || null
+}
+
+export function deleteClip(uid, id) {
+  const clip = getClip(uid, id)
+  if (!clip) return null
+  run('DELETE FROM breathing_voice_clips WHERE id = ? AND uid = ?', id, uid)
+  return clip
+}
+
 export function listSessions(uid, limit = 20) {
   const lim = Math.min(100, Math.max(1, Number.parseInt(String(limit), 10) || 20))
   return all('SELECT * FROM breathing_sessions WHERE uid = ? ORDER BY id DESC LIMIT ?', uid, lim)

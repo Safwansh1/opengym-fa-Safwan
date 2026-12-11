@@ -1,6 +1,9 @@
 /* The module's JSON API. Every route except the health probe is behind the core session check
  * (auth.js); data is always scoped to the one configured account. The browser never sees a Drive
  * credential and cannot write to the core. */
+import fs from 'node:fs'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { CONFIG, driveConfigured, localConfigured, schedulerConfigured } from './config.js'
 import { user, dataUid, csrfOk } from './auth.js'
 import { state } from './core.js'
@@ -11,7 +14,11 @@ import { sha256 } from './util/hash.js'
 import { ensureSources, sourceId, registerFile, importParsed, finishFile, insertManualSample } from './sync/importer.js'
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
-import { listExercises, createExercise, updateExercise, deleteExercise, listSessions, saveSession } from './health/breathing.js'
+import {
+  listExercises, createExercise, updateExercise, deleteExercise, listSessions, saveSession,
+  listTracks, createTrack, getTrack, deleteTrack, createPack, updatePack, listPacks, getPack,
+  deletePack, upsertClip, getClip, deleteClip, VOICE_PHASES
+} from './health/breathing.js'
 import { dailyRows, metricRows, workoutById, workoutPoints } from './health/metrics.js'
 
 const PREFIX = '/health-hub/api'
@@ -47,6 +54,13 @@ async function readJson(req) {
   try { return JSON.parse(buf.toString('utf8')) } catch { throw new Error('invalid JSON') }
 }
 
+/** JSON body for base64 uploads (audio, avatar): the module carries no multipart parser. */
+async function readJsonLarge(req, max = 32 * 1024 * 1024) {
+  const buf = await readBody(req, max)
+  if (!buf.length) return {}
+  try { return JSON.parse(buf.toString('utf8')) } catch { throw new Error('invalid JSON') }
+}
+
 const dayParam = (value, fallback) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? value : fallback)
 
 const DAILY_COLUMNS = {
@@ -74,6 +88,57 @@ const MANUAL_METRICS = {
 const manualNumber = (value, min, max) => {
   const n = Number(String(value ?? '').trim().replace(',', '.'))
   return Number.isFinite(n) && n >= min && n <= max ? n : null
+}
+
+const AUDIO_EXT = {
+  'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a',
+  'audio/aac': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav',
+  'audio/wave': 'wav', 'audio/vnd.wave': 'wav'
+}
+const IMAGE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
+const mediaDir = (...parts) => path.join(CONFIG.dataDir, 'media', 'breathing', ...parts)
+const avatarDir = () => path.join(CONFIG.dataDir, 'avatars')
+const safeUid = uid => String(uid).replace(/[^A-Za-z0-9_-]/g, '_')
+const unlinkQuiet = file => { try { fs.unlinkSync(file) } catch {} }
+
+function decodeUpload(body, extMap, maxBytes) {
+  const mime = String(body.mime || '').toLowerCase()
+  const ext = extMap[mime]
+  if (!ext) { const err = new Error('unsupported file type'); err.status = 400; throw err }
+  const buf = Buffer.from(String(body.dataBase64 || ''), 'base64')
+  if (!buf.length || buf.length > maxBytes) { const err = new Error('file is empty or too large'); err.status = 400; throw err }
+  return { buf, ext, mime }
+}
+
+function avatarFile(uid) {
+  let names = []
+  try { names = fs.readdirSync(avatarDir()) } catch { return null }
+  const hit = names.filter(n => n.startsWith(safeUid(uid) + '.')).sort()[0]
+  return hit ? path.join(avatarDir(), hit) : null
+}
+
+/** Serve a stored media file, with single-range support for <audio> seeking/looping. */
+function serveFile(req, res, file, mime) {
+  let stat
+  try { stat = fs.statSync(file) } catch { return fail(res, 404, 'not found') }
+  const data = fs.readFileSync(file)
+  const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '')
+  if (range) {
+    const start = Number(range[1])
+    const end = range[2] ? Number(range[2]) : stat.size - 1
+    if (start >= stat.size) {
+      res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` })
+      return res.end()
+    }
+    const chunk = data.subarray(start, end + 1)
+    res.writeHead(206, {
+      'Content-Type': mime, 'Content-Length': chunk.length,
+      'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Accept-Ranges': 'bytes'
+    })
+    return res.end(chunk)
+  }
+  res.writeHead(200, { 'Content-Type': mime, 'Content-Length': data.length, 'Accept-Ranges': 'bytes' })
+  return res.end(data)
 }
 
 function sourceStatus() {
@@ -104,12 +169,18 @@ export async function handle(req, res, url) {
     if (method === 'GET' && route === '/status') {
       const counts = {
         samples: get('SELECT COUNT(*) AS n FROM samples WHERE uid = ?', uid)?.n || 0,
+        manualSamples: get("SELECT COUNT(*) AS n FROM samples WHERE uid = ? AND source = 'manual'", uid)?.n || 0,
         workouts: get('SELECT COUNT(*) AS n FROM workouts WHERE uid = ?', uid)?.n || 0,
         files: get('SELECT COUNT(*) AS n FROM source_files')?.n || 0,
-        days: get('SELECT COUNT(*) AS n FROM daily_metrics WHERE uid = ?', uid)?.n || 0
+        days: get('SELECT COUNT(*) AS n FROM daily_metrics WHERE uid = ?', uid)?.n || 0,
+        breathingSessions: get('SELECT COUNT(*) AS n FROM breathing_sessions WHERE uid = ?', uid)?.n || 0,
+        breathingTracks: get('SELECT COUNT(*) AS n FROM breathing_tracks WHERE uid = ?', uid)?.n || 0,
+        breathingPacks: get('SELECT COUNT(*) AS n FROM breathing_voice_packs WHERE uid = ?', uid)?.n || 0
       }
+      const avFile = avatarFile(uid)
+      const avatar = avFile ? { version: Math.round(fs.statSync(avFile).mtimeMs) } : null
       return json(res, 200, {
-        account: uid, tz: CONFIG.tz,
+        account: uid, tz: CONFIG.tz, avatar,
         scheduler: { minutes: CONFIG.syncMinutes, on: schedulerConfigured() && CONFIG.syncMinutes > 0 },
         sources: sourceStatus(), counts, lastRun: lastRun(),
         canSync: !!CONFIG.uid && (localConfigured() || driveConfigured())
@@ -224,6 +295,109 @@ export async function handle(req, res, url) {
       }
     } catch (err) {
       const code = Number(err.status || 500)
+      if (code >= 500) throw err
+      return fail(res, code, err.message)
+    }
+
+    // Uploaded breathing audio (background tracks, voice-pack phase clips) and the
+    // profile avatar. Bytes arrive as base64 JSON and live under DATA_DIR; rows in
+    // the breathing tables are scoped to this account, files are served back
+    // through /breathing-media and /avatar behind the same session check.
+    try {
+      if (method === 'GET' && route === '/breathing-tracks') {
+        return json(res, 200, { tracks: listTracks(uid) })
+      }
+      if (method === 'POST' && route === '/breathing-tracks') {
+        const body = await readJsonLarge(req)
+        const { buf, ext, mime } = decodeUpload(body, AUDIO_EXT, 25 * 1024 * 1024)
+        const title = String(body.title || '').trim().slice(0, 80) || 'Eigener Track'
+        const filename = `${randomUUID()}.${ext}`
+        fs.mkdirSync(mediaDir('tracks'), { recursive: true })
+        fs.writeFileSync(path.join(mediaDir('tracks'), filename), buf)
+        return json(res, 200, { track: createTrack(uid, { title, filename, mime, size: buf.length }) })
+      }
+      if (method === 'DELETE' && route.startsWith('/breathing-tracks/')) {
+        const row = deleteTrack(uid, Number(route.slice('/breathing-tracks/'.length)))
+        if (!row) return fail(res, 404, 'track not found')
+        unlinkQuiet(path.join(mediaDir('tracks'), row.filename))
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route === '/breathing-voice-packs') {
+        return json(res, 200, { packs: listPacks(uid) })
+      }
+      if (method === 'POST' && route === '/breathing-voice-packs') {
+        const body = await readJson(req)
+        return json(res, 200, { pack: createPack(uid, body.name) })
+      }
+      if (method === 'PUT' && route.startsWith('/breathing-voice-packs/') && !route.includes('/clips')) {
+        const pack = updatePack(uid, Number(route.slice('/breathing-voice-packs/'.length)), (await readJson(req)).name)
+        if (!pack) return fail(res, 404, 'voice pack not found')
+        return json(res, 200, { pack })
+      }
+      if (method === 'DELETE' && route.startsWith('/breathing-voice-packs/')) {
+        const pack = deletePack(uid, Number(route.slice('/breathing-voice-packs/'.length)))
+        if (!pack) return fail(res, 404, 'voice pack not found')
+        for (const clip of pack.clips) unlinkQuiet(path.join(mediaDir('voice'), clip.filename))
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'POST' && route.startsWith('/breathing-voice-packs/') && route.endsWith('/clips')) {
+        const packId = Number(route.slice('/breathing-voice-packs/'.length, -'/clips'.length))
+        const body = await readJsonLarge(req)
+        if (!VOICE_PHASES.includes(body.phase)) return fail(res, 400, 'unknown phase')
+        const { buf, ext, mime } = decodeUpload(body, AUDIO_EXT, 6 * 1024 * 1024)
+        const filename = `${randomUUID()}.${ext}`
+        fs.mkdirSync(mediaDir('voice'), { recursive: true })
+        fs.writeFileSync(path.join(mediaDir('voice'), filename), buf)
+        const out = upsertClip(uid, packId, body.phase, { filename, mime, size: buf.length })
+        if (!out) {
+          unlinkQuiet(path.join(mediaDir('voice'), filename))
+          return fail(res, 404, 'voice pack not found')
+        }
+        if (out.replacedFilename) unlinkQuiet(path.join(mediaDir('voice'), out.replacedFilename))
+        return json(res, 200, { clip: out.clip })
+      }
+      if (method === 'DELETE' && route.startsWith('/breathing-voice-clips/')) {
+        const clip = deleteClip(uid, Number(route.slice('/breathing-voice-clips/'.length)))
+        if (!clip) return fail(res, 404, 'clip not found')
+        unlinkQuiet(path.join(mediaDir('voice'), clip.filename))
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route.startsWith('/breathing-media/')) {
+        const parts = route.split('/').filter(Boolean)
+        const id = Number(parts[2])
+        if (parts[1] === 'tracks') {
+          const track = getTrack(uid, id)
+          if (!track) return fail(res, 404, 'not found')
+          return serveFile(req, res, path.join(mediaDir('tracks'), track.filename), track.mime)
+        }
+        if (parts[1] === 'voice') {
+          const clip = getClip(uid, id)
+          if (!clip) return fail(res, 404, 'not found')
+          return serveFile(req, res, path.join(mediaDir('voice'), clip.filename), clip.mime)
+        }
+        return fail(res, 404, 'not found')
+      }
+      if (method === 'GET' && route === '/avatar') {
+        const file = avatarFile(uid)
+        if (!file) return fail(res, 404, 'no avatar')
+        const ext = path.extname(file).slice(1)
+        const mime = Object.keys(IMAGE_EXT).find(k => IMAGE_EXT[k] === ext) || 'image/png'
+        return serveFile(req, res, file, mime)
+      }
+      if (method === 'POST' && route === '/avatar') {
+        const body = await readJsonLarge(req, 4 * 1024 * 1024)
+        const { buf, ext } = decodeUpload(body, IMAGE_EXT, 3 * 1024 * 1024)
+        fs.mkdirSync(avatarDir(), { recursive: true })
+        const prefix = safeUid(uid) + '.'
+        for (const name of fs.readdirSync(avatarDir())) {
+          if (name.startsWith(prefix)) unlinkQuiet(path.join(avatarDir(), name))
+        }
+        fs.writeFileSync(path.join(avatarDir(), prefix + ext), buf)
+        return json(res, 200, { ok: true, ext })
+      }
+    } catch (err) {
+      const code = Number(err.status || 500)
+      if (String(err.message).includes('too large')) return fail(res, 413, 'file is too large')
       if (code >= 500) throw err
       return fail(res, code, err.message)
     }
