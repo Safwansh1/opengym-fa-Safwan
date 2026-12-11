@@ -5,10 +5,10 @@ import { CONFIG, driveConfigured, localConfigured, schedulerConfigured } from '.
 import { user, dataUid, csrfOk } from './auth.js'
 import { state } from './core.js'
 import { all, get, run, nowIso } from './db.js'
-import { dayIn, addDays, dayStartIso } from './util/time.js'
+import { dayIn, addDays, dayStartIso, parseDate } from './util/time.js'
 import { extensionOf, parseFile, HEALTH_EXTENSIONS } from './parsers/index.js'
 import { sha256 } from './util/hash.js'
-import { ensureSources, sourceId, registerFile, importParsed, finishFile } from './sync/importer.js'
+import { ensureSources, sourceId, registerFile, importParsed, finishFile, insertManualSample } from './sync/importer.js'
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
 import { dailyRows, metricRows, workoutById, workoutPoints } from './health/metrics.js'
@@ -55,6 +55,24 @@ const DAILY_COLUMNS = {
   skin_temp: 'skin_temp_c', weight: 'weight_kg', bp_sys: 'bp_sys', bp_dia: 'bp_dia',
   glucose: 'glucose', stress: 'stress_avg', water: 'water_ml',
   kcal_in: 'kcal_in', protein: 'protein_g', carbs: 'carbs_g', fat: 'fat_g'
+}
+
+/* Readings the sync does not deliver, entered by hand in the UI. Ranges are the
+ * plausibility window the value must fall into; anything outside is refused rather
+ * than stored. Blood pressure arrives as metric 'bp' with value + value2. */
+const MANUAL_METRICS = {
+  weight: { unit: 'kg', min: 20, max: 400 },
+  skin_temp: { unit: 'C', min: 20, max: 45 },
+  stress: { unit: 'score', min: 0, max: 100 },
+  glucose: { unit: 'mmol/L', min: 1, max: 40 },
+  respiration: { unit: '/min', min: 2, max: 60 },
+  water: { unit: 'ml', min: 1, max: 10000 },
+  resting_hr: { unit: 'bpm', min: 20, max: 220 },
+  heart_rate: { unit: 'bpm', min: 20, max: 240 }
+}
+const manualNumber = (value, min, max) => {
+  const n = Number(String(value ?? '').trim().replace(',', '.'))
+  return Number.isFinite(n) && n >= min && n <= max ? n : null
 }
 
 function sourceStatus() {
@@ -174,6 +192,36 @@ export async function handle(req, res, url) {
       if (!get('SELECT id FROM sources WHERE id = ?', id)) return fail(res, 404, 'not found')
       run('UPDATE sources SET enabled = ? WHERE id = ?', body.enabled === false ? 0 : 1, id)
       return json(res, 200, { sources: sourceStatus() })
+    }
+
+    if (method === 'POST' && route === '/manual') {
+      const body = await readJson(req)
+      let startAt = null
+      if (body.at) startAt = parseDate(body.at, CONFIG.tz)
+      else if (body.day) startAt = parseDate(`${body.day} ${body.time || ''}`.trim(), CONFIG.tz)
+      if (startAt == null) startAt = Date.now()
+      if (startAt > Date.now() + 24 * 3600 * 1000) return fail(res, 400, 'timestamp is too far in the future')
+      const day = dayIn(startAt, CONFIG.tz)
+      const saved = []
+      if (body.metric === 'bp') {
+        const sys = manualNumber(body.value, 40, 300)
+        const dia = manualNumber(body.value2, 20, 200)
+        if (sys == null || dia == null || sys <= dia) {
+          return fail(res, 400, 'blood pressure needs systolic and diastolic values in mmHg')
+        }
+        for (const [metric, value] of [['bp_sys', sys], ['bp_dia', dia]]) {
+          insertManualSample(uid, { metric, startAt, endAt: startAt, day, value, unit: 'mmHg' })
+          saved.push(metric)
+        }
+      } else {
+        const spec = MANUAL_METRICS[body.metric]
+        if (!spec) return fail(res, 400, 'unknown metric')
+        const value = manualNumber(body.value, spec.min, spec.max)
+        if (value == null) return fail(res, 400, 'value is outside the plausible range')
+        insertManualSample(uid, { metric: body.metric, startAt, endAt: startAt, day, value, unit: spec.unit })
+        saved.push(body.metric)
+      }
+      return json(res, 200, { ok: true, day, saved })
     }
 
     if (method === 'POST' && route === '/upload') {

@@ -53,8 +53,11 @@ export default function TabBar({ onStart, onPick }) {
 
   // Health Hub (modules/health_hub) is its own container, so it only exists where there is a
   // server to run it: the demo and the offline build leave the tab out, exactly as they leave
-  // the Settings row out. The name stays English like the module's own screen.
+  // the Settings row out. The name stays English like the module's own screen. Its Account
+  // tab (profile, goals, connections) is the seventh bar item, so with three tabs on each
+  // side the Start button sits exactly in the middle, as in Huawei Health.
   const showHealth = !DEMO && !offlineBuild()
+  const onAccount = loc.pathname.startsWith('/health-hub/account')
   const running = !!S.active && cur !== 'workout' && !S.active.editingWorkoutId && !S.active.backfill && S.active.start > 0
   const startWorkout = () => {
     // The press was held: the picker is open already, and this click is its release.
@@ -106,7 +109,8 @@ export default function TabBar({ onStart, onPick }) {
       </button>
       <Tab active={on('stats')} icon="chart" label={t('Stats')} onClick={() => switchTab('/stats')} tour="tab-stats" />
       <Tab active={on('library')} icon="dumbbell" label={t('Exercises')} onClick={() => switchTab('/library')} tour="tab-library" />
-      {showHealth && <Tab active={on('health-hub')} icon="heart" label="Health" onClick={() => switchTab('/health-hub')} tour="tab-health" />}
+      {showHealth && <Tab active={on('health-hub') && !onAccount} icon="heart" label="Health" onClick={() => switchTab('/health-hub')} tour="tab-health" />}
+      {showHealth && <Tab active={onAccount} icon="person" label={t('Account')} onClick={() => switchTab('/health-hub/account')} tour="tab-account" />}
     </nav>
   )
 }

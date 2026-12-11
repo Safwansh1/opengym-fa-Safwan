@@ -79,6 +79,17 @@ describe('root tab history', () => {
     expect(health.className).toBe('on')
   })
 
+  it('opens the Health Hub account from the seventh tab, Start centred between three and three', async () => {
+    const buttons = [...host.querySelectorAll('#tabbar button')]
+    expect(buttons.map(b => b.textContent)).toEqual(['Home', 'Plan', 'Start', 'Stats', 'Exercises', 'Health', 'Account'])
+    await tap('Account')
+    expect(router.state.location.pathname).toBe('/health-hub/account')
+    const account = [...host.querySelectorAll('#tabbar button')].find(b => b.textContent === 'Account')
+    expect(account.className).toBe('on')
+    const health = [...host.querySelectorAll('#tabbar button')].find(b => b.textContent === 'Health')
+    expect(health.className).toBe('')
+  })
+
   it('preserves the workout chooser return path', async () => {
     useStore.setState({ S: { ...useStore.getState().S, routines: [] } })
     await tap('Start')

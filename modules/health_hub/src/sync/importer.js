@@ -270,3 +270,16 @@ export function importParsed({ uid, parsed, source, fileId = null, fileName = ''
   rebuildDays(uid, days)
   return { samples, workouts, points, days: days.size }
 }
+
+/**
+ * One reading typed in by hand (source 'manual', no file). It is stored exactly like
+ * an imported sample, minus the file tie: importParsed's replace-by-file deletes by
+ * (source, file_id), so a later Drive re-import of a neighbouring file can never
+ * delete it, and the upsert key keeps it a single row if the same reading comes
+ * back through a file at the same timestamp. The day is rebuilt immediately.
+ */
+export function insertManualSample(uid, sample) {
+  const written = upsertSample(uid, 'manual', sample, null)
+  if (written && sample.day) rebuildDay(uid, sample.day)
+  return written
+}

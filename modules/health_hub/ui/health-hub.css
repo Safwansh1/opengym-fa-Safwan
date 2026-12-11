@@ -207,3 +207,67 @@
   .hh-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .hh-today-top { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
 }
+
+/* Today tiles (Huawei-style): a fixed two-column grid of tappable cards, each with a
+ * coloured icon badge, one clear main number, and a bar or sparkline underneath. */
+.hh-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hh-tile {
+  display: flex; flex-direction: column; gap: 6px; text-align: start; min-width: 0;
+  background: var(--surface-2, transparent);
+  border: 1px solid var(--sep, rgba(128,128,128,.14));
+  border-radius: var(--r-card, 16px); padding: 12px;
+  transition: transform .12s ease;
+}
+.hh-tile:active { transform: scale(.985); }
+.hh-tile-head { display: flex; align-items: center; gap: 8px; }
+.hh-badge {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 30px; height: 30px; border-radius: 10px; font-size: 1rem;
+}
+.hh-badge.big { width: 44px; height: 44px; border-radius: 14px; font-size: 1.35rem; }
+.hh-tile-label { flex: 1; min-width: 0; font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-2); }
+.hh-tile-go { color: var(--label-3); font-size: 1rem; line-height: 1; }
+.hh-tile-value { font-size: 1.42rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.08; font-variant-numeric: tabular-nums; }
+.hh-tile-sub { color: var(--label-3); font-size: var(--fs-caption, .72rem); font-variant-numeric: tabular-nums; }
+.hh-tile .hh-bar { margin-top: 2px; }
+.hh-tile .hh-spark { height: 36px; margin-top: 2px; flex: none; }
+
+.hh-phasebar { display: flex; gap: 2px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--sep, rgba(128,128,128,.2)); margin-top: 2px; }
+.hh-phasebar > span { display: block; height: 100%; }
+.hh-phase-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; color: var(--label-3); font-size: var(--fs-caption, .68rem); font-variant-numeric: tabular-nums; }
+
+/* Metric detail inside the Today card. */
+.hh-detail-big { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; }
+.hh-detail-big strong { font-size: 1.85rem; font-weight: 750; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.hh-detail .hh-phasebar { margin-top: 10px; }
+.hh-detail .hh-phase-legend { margin-top: 6px; }
+.hh-detail .hh-bar { margin-top: 10px; }
+.hh-detail .hh-btn.primary.hh-sheet-save { margin-top: 14px; }
+
+/* Manual entry sheet ("+ Wert eintragen"): fixed bottom sheet over a dimmed page. */
+.hh-sheet-back {
+  position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(0,0,0,.45);
+}
+.hh-sheet {
+  width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+  background: var(--surface); border-radius: 20px 20px 0 0;
+  padding: 18px 16px calc(16px + var(--sab, 0px));
+}
+.hh-sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.hh-sheet-head h2 { font-size: 1.05rem; font-weight: 700; }
+.hh-sheet-save { width: 100%; padding: 12px; margin-top: 4px; }
+.hh-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hh-field select {
+  width: 100%; padding: 10px 12px; border-radius: var(--r, 12px);
+  background: var(--surface-2, var(--surface)); border: 1px solid var(--sep, rgba(128,128,128,.2));
+  color: var(--label); font-size: var(--fs-body, 1rem);
+}
+
+/* Trend rows are buttons now (tap through to the metric detail). */
+.hh-trendbtn { display: block; width: 100%; text-align: start; }
+.hh-trendbtn .hh-trend-head { width: 100%; }
+.hh-trendbtn .hh-trend-foot { display: block; }
+
+/* Account actions: anchors styled as buttons (the app-settings link). */
+.hh-linkbtn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }

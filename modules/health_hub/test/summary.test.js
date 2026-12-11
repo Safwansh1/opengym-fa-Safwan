@@ -66,6 +66,14 @@ test('sex stored in the core as body wins over the module profile', () => {
   assert.ok(out.energy.bmr < 1780)
 })
 
+test('a target weight is stored with the goals and range-checked', async () => {
+  const { saveGoals, goalsOf } = await import('../src/health/summary.js')
+  saveGoals('u1', { targetWeightKg: 110 })
+  assert.equal(goalsOf('u1').targetWeightKg, 110)
+  saveGoals('u1', { targetWeightKg: 9999 })
+  assert.equal(goalsOf('u1').targetWeightKg, null)
+})
+
 test('an implausible birth year or height is refused, not stored', async () => {
   const { saveGoals, goalsOf } = await import('../src/health/summary.js')
   saveGoals('u1', { focus: 'maintain', birthYear: 1800, heightCm: 50, sex: 'robot' })

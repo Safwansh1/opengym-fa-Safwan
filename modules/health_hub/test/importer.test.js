@@ -9,7 +9,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'health-hub-test-'))
 process.env.DATA_DIR = dir
 process.env.HEALTH_HUB_UID = 'u1'
 
-const { importParsed, rebuildDay, registerRemoteFile, findRemoteFile, remoteUnchanged, finishFile } = await import('../src/sync/importer.js')
+const { importParsed, rebuildDay, registerRemoteFile, findRemoteFile, remoteUnchanged, finishFile, insertManualSample } = await import('../src/sync/importer.js')
 const { db, all, get } = await import('../src/db.js')
 const { parseHealthCsv } = await import('../src/parsers/health-csv.js')
 
@@ -162,6 +162,34 @@ test('same bytes under a new remote id adopt the unknown row instead of skipping
   assert.equal(row.id, first.id)
   assert.equal(row.status, 'pending')
   assert.equal(findRemoteFile(99, 'remote-old'), null)
+})
+
+test('a manually entered reading lands in the day and survives a Drive re-import', () => {
+  const reg = registerRemoteFile({
+    sourceId: 99, name: 'Gewicht 2026.12.22 Health Connect.csv', remoteId: 'remote-manual',
+    ext: 'csv', size: 100, hash: 'sha-m', md5Checksum: 'md5-m',
+    modifiedAt: '2026-12-22T08:00:00.000Z'
+  })
+  const t1 = Date.parse('2026-12-22T07:00:00Z')
+  const t2 = Date.parse('2026-12-22T09:00:00Z')
+  importParsed({
+    uid: 'u1', source: 'drive', fileId: reg.id,
+    parsed: { samples: [{ metric: 'weight', startAt: t1, endAt: t1, day: '2026-12-22', value: 115, unit: 'kg' }], workouts: [] }
+  })
+  insertManualSample('u1', { metric: 'weight', startAt: t2, endAt: t2, day: '2026-12-22', value: 116.2, unit: 'kg' })
+  let dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-22')
+  assert.equal(dm.weight_kg, 116.2)
+
+  // The changed Drive export re-imports later: it replaces its own samples only.
+  importParsed({
+    uid: 'u1', source: 'drive', fileId: reg.id,
+    parsed: { samples: [{ metric: 'weight', startAt: t1, endAt: t1, day: '2026-12-22', value: 114.8, unit: 'kg' }], workouts: [] }
+  })
+  const manual = all("SELECT value FROM samples WHERE uid = ? AND source = 'manual' AND day = ?", 'u1', '2026-12-22')
+  assert.equal(manual.length, 1)
+  assert.equal(manual[0].value, 116.2)
+  dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-22')
+  assert.equal(dm.weight_kg, 116.2)
 })
 
 test('the database is keyed by uid, so a second account sees its own rows', () => {
