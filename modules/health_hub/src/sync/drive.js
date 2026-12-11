@@ -2,15 +2,18 @@
  * node:crypto, traded for an access token, then plain Drive v3 calls over fetch. Share the folder
  * with the service account's address (Viewer is enough) and set GDRIVE_FOLDER_ID.
  *
- * Files already seen with the same remote id and modified time are not downloaded again. New or
- * changed files go through the same parser and sha256/content dedupe as the local folder, so the
- * two sources can run side by side without producing duplicates. */
+ * A Drive file is tracked by its remote id. When its modifiedTime or its md5Checksum changes,
+ * the file is downloaded and parsed again and its samples are replaced (see importer.js), so a
+ * corrected or extended export updates the day instead of being ignored as "already seen".
+ * Unchanged files are skipped without a download. New or changed files go through the same
+ * parser and sha256/content dedupe as the local folder, so the two sources can run side by side
+ * without producing duplicates. */
 import fs from 'node:fs'
 import { createSign } from 'node:crypto'
 import { CONFIG, driveConfigured } from '../config.js'
 import { HEALTH_EXTENSIONS, extensionOf, parseFile } from '../parsers/index.js'
 import { sha256 } from '../util/hash.js'
-import { registerFile, sourceId, importParsed, finishFile, knownRemote } from './importer.js'
+import { sourceId, importParsed, finishFile, findRemoteFile, remoteUnchanged, registerRemoteFile, touchRemoteFile } from './importer.js'
 
 const MAX_FILE = 64 * 1024 * 1024
 const MAX_FILES = 3000
@@ -63,7 +66,7 @@ async function listFolder(token, folderId) {
   do {
     const params = new URLSearchParams({
       q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`,
-      fields: 'nextPageToken, files(id, name, mimeType, size, modifiedTime)',
+      fields: 'nextPageToken, files(id, name, mimeType, size, modifiedTime, md5Checksum)',
       pageSize: '1000',
       supportsAllDrives: 'true',
       includeItemsFromAllDrives: 'true'
@@ -111,28 +114,43 @@ export async function syncDrive(uid) {
   let files = 0, newFiles = 0, rows = 0
   for (const item of items) {
     files++
-    if (knownRemote(sid, item.id, item.modifiedTime || null)) continue
+    const modified = item.modifiedTime || null
+    const md5 = item.md5Checksum || null
+    const known = findRemoteFile(sid, item.id)
+    // Same version already imported (modifiedTime and md5 both unchanged): no download.
+    // A changed stamp on either field falls through and the file is read again.
+    if (remoteUnchanged(known, modified, md5)) continue
     let buffer
     try { buffer = await download(token, item.id) } catch (err) {
-      const reg = registerFile({
+      const reg = registerRemoteFile({
         sourceId: sid, name: item.name, remoteId: item.id, ext: extensionOf(item.name),
-        size: Number(item.size) || null, hash: `remote:${item.id}:${item.modifiedTime || ''}`,
-        modifiedAt: item.modifiedTime || null
+        size: Number(item.size) || null, hash: `remote:${item.id}:${modified || ''}`,
+        md5Checksum: md5, modifiedAt: modified
       })
-      if (!reg.duplicate) finishFile(reg.id, 'error', { error: String(err.message || err).slice(0, 500) })
+      if (reg.id) finishFile(reg.id, 'error', { error: String(err.message || err).slice(0, 500) })
       continue
     }
     if (buffer.length <= 0 || buffer.length > MAX_FILE) continue
     const hash = sha256(buffer)
-    const reg = registerFile({
+    // The stamps moved but the bytes did not (a re-upload of the same export, or the
+    // first sync after md5 tracking was added): keep the imported samples, refresh
+    // the tracked stamps so the next sync can skip the download.
+    if (known && known.status === 'imported' && known.sha256 === hash) {
+      touchRemoteFile(known.id, {
+        name: item.name, ext: extensionOf(item.name), size: buffer.length,
+        md5Checksum: md5, modifiedAt: modified
+      })
+      continue
+    }
+    const reg = registerRemoteFile({
       sourceId: sid, name: item.name, remoteId: item.id, ext: extensionOf(item.name),
-      size: buffer.length, hash, modifiedAt: item.modifiedTime || null
+      size: buffer.length, hash, md5Checksum: md5, modifiedAt: modified
     })
     if (reg.duplicate) continue
     newFiles++
     const parsed = await parseFile({
       name: item.name, buffer, tz: CONFIG.tz,
-      modifiedAt: item.modifiedTime ? Date.parse(item.modifiedTime) : null
+      modifiedAt: modified ? Date.parse(modified) : null
     })
     if (parsed.kind === 'unknown' || (!parsed.samples?.length && !parsed.workouts?.length)) {
       finishFile(reg.id, 'unknown', { preview: parsed.preview || null })

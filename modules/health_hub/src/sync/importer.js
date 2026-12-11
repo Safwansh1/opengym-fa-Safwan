@@ -1,7 +1,10 @@
 /* Turning a parsed file into rows, once. Three levels of dedupe work together:
  *
- *   file      source_files.sha256 (and, for Drive, the remote id + modified time) - a file that
- *             has been read is never parsed again;
+ *   file      source_files.sha256 (and, for Drive, the remote id + modified time + md5) - a file
+ *             whose content has not changed is not downloaded or parsed again; when the remote
+ *             file changes, its existing source_files row is reused and its samples are
+ *             replaced (samples.file_id), so the new readings update the day instead of
+ *             sitting next to the old ones;
  *   workout   workouts.external_id, derived from the exercise type and start minute, so the same
  *             run exported as CSV, FIT and GPX is one workout, not three;
  *   sample    samples(uid, metric, start_at, end_at) - a repeated reading updates a row instead
@@ -29,20 +32,100 @@ export function ensureSources() {
 export const sourceId = kind => get('SELECT id FROM sources WHERE kind = ?', kind)?.id ?? null
 
 /** Register a file, or report that its bytes were already imported. */
-export function registerFile({ sourceId, name, remoteId = null, path = null, ext = null, size = null, hash, modifiedAt = null }) {
+export function registerFile({ sourceId, name, remoteId = null, path = null, ext = null, size = null, hash, modifiedAt = null, md5Checksum = null }) {
   const dup = get('SELECT id FROM source_files WHERE source_id = ? AND sha256 = ?', sourceId, hash)
   if (dup) return { id: dup.id, duplicate: true }
   const res = run(`INSERT INTO source_files
-      (source_id, remote_id, name, path, ext, size, sha256, modified_at, status, first_seen_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
-  sourceId, remoteId, name, path, ext, size, hash, modifiedAt, nowIso())
+      (source_id, remote_id, name, path, ext, size, sha256, md5_checksum, modified_at, status, first_seen_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+  sourceId, remoteId, name, path, ext, size, hash, md5Checksum, modifiedAt, nowIso())
   return { id: Number(res.lastInsertRowid), duplicate: false }
 }
 
+/** The tracked row for one Drive file id, if this remote file has been seen before. */
+export function findRemoteFile(sourceId, remoteId) {
+  if (!remoteId) return null
+  return get('SELECT * FROM source_files WHERE source_id = ? AND remote_id = ? ORDER BY id DESC LIMIT 1',
+    sourceId, remoteId) || null
+}
+
+/**
+ * Has this Drive file already been imported in exactly this version? Both stamps must
+ * match: a changed modifiedTime or a changed md5Checksum means the content changed and
+ * the file is downloaded and parsed again. Only a successfully imported row settles a
+ * version; unknown/error rows are retried so a parser fix or a transient download
+ * failure heals itself on the next sync.
+ */
+export function remoteUnchanged(row, modifiedAt, md5Checksum) {
+  if (!row || row.status !== 'imported') return false
+  if ((row.modified_at || null) !== (modifiedAt || null)) return false
+  if (md5Checksum && row.md5_checksum !== md5Checksum) return false
+  return true
+}
+
 /** Already seen a Drive item with the same bytes (same modified time)? Saves a download. */
-export const knownRemote = (sourceId, remoteId, modifiedAt) =>
-  !!get('SELECT id FROM source_files WHERE source_id = ? AND remote_id = ? AND modified_at = ?',
-    sourceId, remoteId, modifiedAt)
+export const knownRemote = (sourceId, remoteId, modifiedAt, md5Checksum = null) =>
+  remoteUnchanged(findRemoteFile(sourceId, remoteId), modifiedAt, md5Checksum)
+
+/** Refresh a tracked Drive file's metadata without touching its content hash or status. */
+export function touchRemoteFile(id, { name, ext = null, size = null, md5Checksum = null, modifiedAt = null } = {}) {
+  if (!id) return
+  run('UPDATE source_files SET name = ?, ext = ?, size = ?, md5_checksum = ?, modified_at = ? WHERE id = ?',
+    name, ext, size, md5Checksum, modifiedAt, id)
+}
+
+/**
+ * Track one Drive file by its remote id. A changed file reuses its existing row (new
+ * hash, status back to pending) so importParsed can replace its samples by file id.
+ * Bytes that another tracked file already imported are reported duplicate; the row
+ * still records this remote id (with a synthetic dup: hash, since sha256 is unique)
+ * so the next sync can skip the download by modifiedTime + md5.
+ */
+export function registerRemoteFile({ sourceId, name, remoteId, ext = null, size = null, hash, md5Checksum = null, modifiedAt = null }) {
+  const existing = findRemoteFile(sourceId, remoteId)
+  const shaDup = get('SELECT id, status, sha256 FROM source_files WHERE source_id = ? AND sha256 = ? AND id != ?',
+    sourceId, hash, existing?.id ?? -1)
+  // Same bytes under another remote id only count as "already imported" when that
+  // row really imported them. Health Sync replaces uploads under a new remote id,
+  // so the surviving row for these bytes may still be unknown/error from before a
+  // parser fix; skipping the parse then would keep the day empty forever.
+  const dupImported = !!shaDup && shaDup.status === 'imported' && !String(shaDup.sha256).startsWith('dup:')
+  const adopt = () => {
+    run(`UPDATE source_files SET remote_id = ?, name = ?, ext = ?, size = ?, md5_checksum = ?,
+        modified_at = ?, status = 'pending', error = NULL, preview = NULL, imported_at = NULL WHERE id = ?`,
+    remoteId, name, ext, size, md5Checksum, modifiedAt, shaDup.id)
+    return { id: shaDup.id, duplicate: false, changed: true }
+  }
+  if (existing) {
+    if (dupImported) {
+      touchRemoteFile(existing.id, { name, ext, size, md5Checksum, modifiedAt })
+      return { id: existing.id, duplicate: true }
+    }
+    if (shaDup) {
+      // The remote identity moves to the row that owns these bytes; the superseded
+      // row for the old content goes away (its samples keep keys and upsert over).
+      run('DELETE FROM source_files WHERE id = ?', existing.id)
+      return adopt()
+    }
+    run(`UPDATE source_files SET name = ?, ext = ?, size = ?, sha256 = ?, md5_checksum = ?,
+        modified_at = ?, status = 'pending', error = NULL, preview = NULL, imported_at = NULL WHERE id = ?`,
+    name, ext, size, hash, md5Checksum, modifiedAt, existing.id)
+    return { id: existing.id, duplicate: false, changed: true }
+  }
+  if (dupImported) {
+    const res = run(`INSERT INTO source_files
+        (source_id, remote_id, name, ext, size, sha256, md5_checksum, modified_at, status, first_seen_at, imported_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'imported', ?, ?)`,
+    sourceId, remoteId, name, ext, size, `dup:${remoteId}:${hash}`, md5Checksum, modifiedAt, nowIso(), nowIso())
+    return { id: Number(res.lastInsertRowid), duplicate: true }
+  }
+  if (shaDup) return adopt()
+  const res = run(`INSERT INTO source_files
+      (source_id, remote_id, name, ext, size, sha256, md5_checksum, modified_at, status, first_seen_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+  sourceId, remoteId, name, ext, size, hash, md5Checksum, modifiedAt, nowIso())
+  return { id: Number(res.lastInsertRowid), duplicate: false }
+}
 
 export function finishFile(id, status, { error = null, preview = null, importedAt = null } = {}) {
   if (!id) return
@@ -67,18 +150,19 @@ const COLUMNS = ['steps', 'distance_m', 'active_kcal', 'sleep_min', 'sleep_deep'
   'weight_kg', 'bp_sys', 'bp_dia', 'glucose', 'stress_avg', 'water_ml', 'kcal_in', 'protein_g',
   'carbs_g', 'fat_g']
 
-function upsertSample(uid, source, s) {
+function upsertSample(uid, source, s, fileId = null) {
   if (s.value == null || !Number.isFinite(s.startAt) || !Number.isFinite(s.endAt)) return 0
   run(`INSERT INTO samples
-      (uid, metric, start_at, end_at, day, value, value2, value3, unit, source, external_id, raw_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (uid, metric, start_at, end_at, day, value, value2, value3, unit, source, external_id, file_id, raw_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (uid, metric, start_at, end_at) DO UPDATE SET
+        day = excluded.day,
         value = excluded.value, value2 = excluded.value2, value3 = excluded.value3,
-        unit = excluded.unit, source = excluded.source, raw_json = excluded.raw_json,
-        updated_at = excluded.updated_at`,
+        unit = excluded.unit, source = excluded.source, file_id = excluded.file_id,
+        raw_json = excluded.raw_json, updated_at = excluded.updated_at`,
   uid, s.metric, new Date(s.startAt).toISOString(), new Date(s.endAt).toISOString(), s.day,
   s.value, s.value2 ?? null, s.value3 ?? null, s.unit || null, source,
-  s.externalId ?? null, s.raw ? JSON.stringify(s.raw).slice(0, 20000) : null,
+  s.externalId ?? null, fileId, s.raw ? JSON.stringify(s.raw).slice(0, 20000) : null,
   nowIso(), nowIso())
   return 1
 }
@@ -153,13 +237,26 @@ export function rebuildDays(uid, days) {
   for (const day of days) if (day) rebuildDay(uid, day)
 }
 
-/** Insert a parsed file. Returns { samples, workouts, points, days }. */
+/**
+ * Insert a parsed file. Returns { samples, workouts, points, days }.
+ *
+ * With a fileId the file's previous samples are deleted first: a changed Drive file
+ * keeps its source_files row, so re-importing it replaces its readings (samples that
+ * were corrected or removed upstream disappear from the day) instead of merging with
+ * them. The days the old version touched are rebuilt too, even if the new version no
+ * longer writes to them.
+ */
 export function importParsed({ uid, parsed, source, fileId = null, fileName = '' }) {
   const days = new Set()
+  if (fileId != null) {
+    for (const r of all('SELECT DISTINCT day FROM samples WHERE uid = ? AND source = ? AND file_id = ?',
+      uid, source, fileId)) days.add(r.day)
+    run('DELETE FROM samples WHERE uid = ? AND source = ? AND file_id = ?', uid, source, fileId)
+  }
   let samples = 0, workouts = 0, points = 0
   tx(() => {
     for (const s of parsed.samples || []) {
-      if (upsertSample(uid, source, s)) { samples++; days.add(s.day) }
+      if (upsertSample(uid, source, s, fileId)) { samples++; days.add(s.day) }
     }
     for (const w of parsed.workouts || []) {
       const out = upsertWorkout(uid, source, w)

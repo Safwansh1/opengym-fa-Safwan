@@ -11,36 +11,37 @@ import { parseDate, parseDurationSec, parseSleepMinutes, dayIn } from '../util/t
 import { sha1 } from '../util/hash.js'
 
 const A = {
-  datetime: ['starttime', 'startdatetime', 'datetime', 'date_time', 'timestamp', 'zeitpunkt', 'beginn', 'startzeit', 'start'],
+  datetime: ['starttime', 'startdatetime', 'datetime', 'date_time', 'timestamp', 'zeitpunkt', 'beginn', 'startzeit', 'startdatum', 'start'],
   date: ['date', 'datum', 'day', 'tag'],
   time: ['time', 'zeit', 'uhrzeit'],
-  end: ['endtime', 'enddatetime', 'end', 'ende', 'stoptime', 'stopzeit'],
-  activity: ['activitytype', 'activity', 'sport', 'sportart', 'workouttype', 'trainingstyp', 'exercise', 'type'],
-  duration: ['durationseconds', 'durationsec', 'duration', 'elapsedtime', 'totaltime', 'dauer', 'workoutduration', 'durationminutes', 'durationhours', 'totalduration'],
-  distance: ['distancekm', 'distancemi', 'distancem', 'distance', 'distanz', 'totaldistance', 'strecke'],
+  end: ['endtime', 'enddatetime', 'endzeit', 'ende', 'endezeit', 'enddatum', 'end', 'stoptime', 'stopzeit'],
+  activity: ['activitytype', 'activity', 'sport', 'sportart', 'workouttype', 'trainingstyp', 'training', 'aktivitat', 'aktivitaet', 'exercise', 'type'],
+  duration: ['durationseconds', 'durationsec', 'dureeensecondes', 'duree', 'duration', 'elapsedtime', 'totaltime', 'dauerensekunden', 'dauer', 'workoutduration', 'durationminutes', 'durationhours', 'totalduration'],
+  distance: ['distancekm', 'distancemi', 'distancem', 'distanzkm', 'distance', 'distanz', 'totaldistance', 'strecke', 'kilometer'],
   steps: ['steps', 'stepcount', 'schritte', 'schrittzahl', 'totalsteps'],
-  active_kcal: ['activecalories', 'activeenergy', 'activekcal', 'activitycalories', 'caloriesburned', 'caloriesburnt', 'energyburned', 'energyexpenditure', 'aktivkalorien', 'kalorienverbrauch', 'verbrauchtecalories'],
-  kcal_in: ['caloriesintake', 'caloriesin', 'calorieseaten', 'caloriesconsumed', 'consumedcalories', 'energyintake', 'energyconsumed', 'nutritioncalories', 'foodcalories', 'kalorienzufuhr', 'aufgenommeneKalorien'],
-  kcal: ['calories', 'kalorien', 'energy', 'energie', 'kcal'],
-  sleep: ['sleeptime', 'sleeptotal', 'sleep', 'schlaf', 'schlafdauer', 'sleepduration', 'totalsleep'],
-  sleep_deep: ['deepsleep', 'sleepdeep', 'tiefschlaf'],
-  sleep_rem: ['remsleep', 'sleeprem', 'remphase', 'rem'],
-  sleep_light: ['lightsleep', 'sleeplight', 'leichtschlaf'],
-  sleep_awake: ['sleepawake', 'awake', 'wachzeit', 'wach'],
-  resting_hr: ['restingheartrate', 'restinghr', 'ruhepuls', 'ruheherzfrequenz', 'restingpulse'],
-  heart_rate: ['averageheartrate', 'heartrateavg', 'avgheartrate', 'heartrate', 'avgpulse', 'pulse', 'puls', 'hr'],
-  avg_hr: ['averageheartrate', 'heartrateavg', 'avgheartrate', 'avgpulse', 'durchschnittspuls'],
-  max_hr: ['maximumheartrate', 'maxheartrate', 'maxpulse', 'maxpuls'],
-  weight: ['weightkg', 'weightlb', 'weight', 'bodyweight', 'korpergewicht', 'gewicht'],
+  active_kcal: ['activecalories', 'activeenergy', 'activekcal', 'aktivitatskalorien', 'aktivitatsenergie', 'aktivekalorien', 'aktiveenergie', 'verbrannteenergie', 'verbranntecalorien', 'verbrauchtekalorien', 'energieverbrauch', 'activitycalories', 'caloriesburned', 'caloriesburnt', 'energyburned', 'energyexpenditure', 'aktivkalorien', 'kalorienverbrauch', 'verbrauchtecalories'],
+  kcal_in: ['caloriesintake', 'caloriesin', 'calorieseaten', 'caloriesconsumed', 'consumedcalories', 'energyintake', 'energyconsumed', 'nutritioncalories', 'foodcalories', 'kalorienzufuhr', 'kalorienaufnahme', 'aufgenommeneenergie', 'aufgenommeneKalorien'],
+  kcal: ['calories', 'kalorien', 'gesamtkalorien', 'totalcalories', 'energy', 'energie', 'kcal'],
+  sleep: ['sleeptime', 'sleeptotal', 'schlafdauer', 'sleepduration', 'totalsleep', 'sleep', 'schlaf'],
+  sleep_deep: ['deepsleep', 'sleepdeep', 'tiefschlafphase', 'tiefschlaf'],
+  sleep_rem: ['remsleep', 'sleeprem', 'remphase', 'remschlaf', 'remdauer', 'remzeit', 'rem'],
+  sleep_light: ['lightsleep', 'sleeplight', 'leichtschlafphase', 'leichtschlaf'],
+  sleep_awake: ['sleepawake', 'awake', 'wachzeit', 'wachphase', 'wach'],
+  sleep_stage: ['schlafstadium', 'sleepstage', 'schlafphase', 'sleepphase', 'stadium'],
+  resting_hr: ['restingheartrate', 'restinghr', 'ruheherzfrequenz', 'ruhepuls', 'restingpulse', 'ruhepulsbpm'],
+  heart_rate: ['averageheartrate', 'heartrateavg', 'avgheartrate', 'herzfrequenz', 'heartrate', 'avgpulse', 'durchschnittspuls', 'pulse', 'puls', 'bpm', 'hr'],
+  avg_hr: ['averageheartrate', 'heartrateavg', 'avgheartrate', 'durchschnittsherzfrequenz', 'durchschnittlicherpuls', 'avgpulse', 'durchschnittspuls'],
+  max_hr: ['maximumheartrate', 'maxheartrate', 'maxherzfrequenz', 'maxpuls', 'maxpulse'],
+  weight: ['weightkg', 'weightlb', 'gewichtkg', 'gewichtinkg', 'bodyweight', 'korpergewicht', 'weight', 'gewicht'],
   bp: ['bloodpressure', 'blutdruck', 'bp'],
   bp_sys: ['systolicbp', 'systolic', 'systolisch', 'sys'],
   bp_dia: ['diastolicbp', 'diastolic', 'diastolisch', 'dia'],
   glucose: ['bloodglucose', 'blutzucker', 'bloodsugar', 'glucose', 'blutzuckerwert'],
   spo2: ['oxygensaturation', 'sauerstoffsattigung', 'sauerstoffsaturation', 'spo2', 'oxygen', 'o2', 'sauerstoff', 'saturation', 'blutsauerstoff', 'spo2wert'],
   respiration: ['respirationrate', 'breathingrate', 'atemfrequenz', 'respiration', 'atmung'],
-  skin_temp: ['skintemperature', 'hauttemperatur', 'sleeptemperature', 'skintemp', 'temperaturedeviation', 'hauttemperaturwert'],
-  water: ['waterintake', 'water', 'wasseraufnahme', 'wasser', 'hydration', 'trinken'],
-  stress: ['stresslevel', 'stressscore', 'stress'],
+  skin_temp: ['skintemperature', 'hauttemperatur', 'sleeptemperature', 'skintemp', 'hauttemp', 'korpertemperatur', 'bodytemperature', 'temperaturedeviation', 'hauttemperaturwert', 'temperatur', 'temperature'],
+  water: ['waterintake', 'wasseraufnahme', 'water', 'wasser', 'hydration', 'trinken'],
+  stress: ['stresslevel', 'stressscore', 'stresswert', 'stresspegel', 'stress'],
   hrv: ['heartratevariability', 'hrvrmssd', 'hrv'],
   protein: ['proteing', 'protein', 'eiweiss'],
   carbs: ['carbohydrates', 'carbsg', 'carbs', 'kohlenhydrate'],
@@ -80,6 +81,11 @@ function dateOfRow(parsed, row, tz, direct, dateCol, timeCol) {
   if (d && t) {
     const ms = parseDate(`${d} ${t}`, tz)
     if (ms != null) return ms
+    // Health Sync's Datum column already carries the full timestamp and Zeit repeats
+    // the time, so the combined string is unparsable; the date column alone is not.
+    const dOnly = parseDate(d, tz)
+    if (dOnly != null) return dOnly
+    return parseDate(t, tz)
   }
   if (d) return parseDate(d, tz)
   return null
@@ -130,7 +136,7 @@ export function activityOf(text) {
   const s = String(text || '').toLowerCase()
   if (/run|lauf|jog|marathon|treadmill/.test(s)) return 'run'
   if (/walk|wander|hike|geh/.test(s)) return 'walk'
-  if (/ride|bike|cycle|\brad\b|cycling|ebike/.test(s)) return 'ride'
+  if (/ride|bike|cycle|rad|cycling|ebike|fahren/.test(s)) return 'ride'
   if (/swim|schwimm/.test(s)) return 'swim'
   if (/strength|kraft|weight|hantel|gym/.test(s)) return 'strength'
   return 'other'
@@ -148,7 +154,7 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
   const date = pick(parsed, A.date)
   const time = pick(parsed, A.time)
   const end = pick(parsed, A.end)
-  const activity = pick(parsed, A.activity)
+  let activity = pick(parsed, A.activity)
   const duration = pick(parsed, A.duration)
   const distance = pick(parsed, A.distance)
   const steps = pick(parsed, A.steps)
@@ -170,11 +176,39 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
     kcal: pick(parsed, A.kcal), elevation: pick(parsed, A.elevation), cadence: pick(parsed, A.cadence)
   }
 
-  const known = !!(steps || sleep || cols.resting_hr || cols.weight || cols.spo2 || cols.bp ||
+  // Two columns masquerade as intake: Gesamtkörperwasser is body composition, not
+  // drinking water, and Ruhekalorien is resting energy, not active energy. Skip a
+  // generic pick that landed on either and take the next candidate instead.
+  for (let guard = 0; cols.water && /korperwasser|wasseranteil|wasserprozent/.test(cols.water.key) && guard < 3; guard++) {
+    cols.water = pick(parsed, A.water, cols.water.i)
+  }
+  for (let guard = 0; cols.kcal && /ruhe|resting/.test(cols.kcal.key) && guard < 3; guard++) {
+    cols.kcal = pick(parsed, A.kcal, cols.kcal.i)
+  }
+  // Health Sync names its resting-pulse export "RHF ..." but labels the column just
+  // "Puls"; without this the daily resting value would be averaged into hr_avg.
+  if (/rhf|ruheherz/i.test(fileName) && !cols.resting_hr && cols.heart_rate) {
+    cols.resting_hr = cols.heart_rate
+    cols.heart_rate = null
+  }
+
+  // "Aktivitätskalorien" contains the activity alias "aktivitat" but is an energy
+  // column, not an activity type; a daily energy export must stay samples, not
+  // become a workout per row.
+  for (let guard = 0; activity && /kalorien|energie|calor|energy/.test(activity.key) && guard < 3; guard++) {
+    activity = pick(parsed, A.activity, activity.i)
+  }
+
+  // A sleep-stage file: one row per stage segment (Datum, Zeit, Durée, Schlafstadium).
+  // It is aggregated into per-night totals below, never treated as a workout.
+  const sleepStage = pick(parsed, A.sleep_stage)
+  const stageFile = !!(sleepStage && duration)
+
+  const known = !!(stageFile || steps || sleep || cols.resting_hr || cols.weight || cols.spo2 || cols.bp || cols.heart_rate ||
     cols.bp_sys || cols.glucose || cols.skin_temp || cols.water || cols.stress || cols.respiration ||
     cols.hrv || cols.protein || cols.active_kcal || cols.kcal_in || datetime || date)
 
-  const workoutish = !!(activity || (duration && distance && !steps && !sleep))
+  const workoutish = !stageFile && !!(activity || (duration && distance && !steps && !sleep))
   if (!known && !workoutish) {
     const head = parsed.header.join(' | ')
     const first = parsed.rows.slice(0, 3).map(r => Object.values(r.raw).join(' | ')).join('\n')
@@ -185,6 +219,67 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
   const workouts = []
   const warnings = []
   let skipped = 0
+
+  if (stageFile) {
+    // Health Sync sleep exports list every stage segment: start, duration in seconds
+    // ("Durée en secondes") and the stage name (light/deep/rem/awake, occasionally
+    // German). Segments of one night are contiguous; a gap over six hours starts a
+    // new night (or nap). Each night becomes one sample per stage plus the total
+    // asleep time, attributed to the wake-up day, so re-importing a corrected file
+    // overwrites the same sample instead of adding to it.
+    const durHint = duration.header
+    const durUnit = /sec|sek|second/i.test(durHint) ? 'sec'
+      : /min/i.test(durHint) ? 'min'
+      : /hour|std/i.test(durHint) ? 'hour' : 'auto'
+    const segs = []
+    for (const row of parsed.rows) {
+      let startAt = dateOfRow(parsed, row, tz, datetime, date, time)
+      if (startAt == null && modifiedAt != null) startAt = Number(modifiedAt)
+      if (startAt == null) { skipped++; continue }
+      const durS = parseDurationSec(valueOf(row, duration), durUnit)
+      if (durS == null || durS <= 0) { skipped++; continue }
+      segs.push({ startAt, endAt: startAt + durS * 1000, durS, stage: normKey(valueOf(row, sleepStage) || ''), raw: row.raw })
+    }
+    segs.sort((a, b) => a.startAt - b.startAt)
+    const GAP_MS = 6 * 3600 * 1000
+    let group = null
+    const flush = () => {
+      if (!group || !group.segs.length) return
+      const tot = { deep: 0, light: 0, rem: 0, awake: 0, asleep: 0 }
+      for (const s of group.segs) {
+        const st = s.stage
+        if (/deep|tief/.test(st)) tot.deep += s.durS
+        else if (/rem/.test(st)) tot.rem += s.durS
+        else if (/awake|wach/.test(st)) tot.awake += s.durS
+        else if (/light|leicht|core/.test(st)) tot.light += s.durS
+        else tot.asleep += s.durS
+      }
+      const day = dayIn(group.lastEnd, tz)
+      const startAt = group.firstStart
+      const raw = group.segs[0].raw
+      const emitAgg = (metric, sec) => {
+        if (sec <= 0) return
+        samples.push({ metric, startAt, endAt: startAt, day, value: Math.round(sec / 60), unit: 'min', raw })
+      }
+      emitAgg('sleep', tot.deep + tot.light + tot.rem + tot.asleep)
+      emitAgg('sleep_deep', tot.deep)
+      emitAgg('sleep_light', tot.light)
+      emitAgg('sleep_rem', tot.rem)
+      emitAgg('sleep_awake', tot.awake)
+    }
+    for (const s of segs) {
+      if (group && s.startAt - group.lastEnd > GAP_MS) { flush(); group = null }
+      if (!group) group = { firstStart: s.startAt, lastEnd: s.endAt, segs: [] }
+      group.segs.push(s)
+      group.lastEnd = Math.max(group.lastEnd, s.endAt)
+    }
+    flush()
+    if (skipped) warnings.push(`${skipped} row(s) skipped: no parsable timestamp or duration`)
+    return {
+      kind: samples.length ? 'samples' : 'empty', samples, workouts: [], warnings,
+      preview: samples.length ? undefined : `headers: ${parsed.header.join(' | ')}`.slice(0, 4000)
+    }
+  }
 
   for (const row of parsed.rows) {
     let startAt = dateOfRow(parsed, row, tz, datetime, date, time)
@@ -223,13 +318,18 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
       samples.push({ metric, startAt, endAt: startAt, day, value: num(value), unit, ...extra, raw })
     }
 
+    // A sleep session belongs to its wake-up day: with an Endzeit column the night
+    // that starts on the 10th at 23:00 and ends on the 11th at 06:25 counts for
+    // the 11th, which is how the Today view expects to find it.
+    const sleepDay = endAt != null && endAt > startAt && endAt - startAt <= 36 * 3600 * 1000
+      ? dayIn(endAt, tz) : day
     const sleepHint = sleep ? sleep.header : ''
     const sleepVal = sleep ? parseSleepMinutes(valueOf(row, sleep), sleepHint) : null
-    emit('sleep', sleepVal, 'min')
-    emit('sleep_deep', cols.sleep_deep ? parseSleepMinutes(valueOf(row, cols.sleep_deep), cols.sleep_deep.header) : null, 'min')
-    emit('sleep_rem', cols.sleep_rem ? parseSleepMinutes(valueOf(row, cols.sleep_rem), cols.sleep_rem.header) : null, 'min')
-    emit('sleep_light', cols.sleep_light ? parseSleepMinutes(valueOf(row, cols.sleep_light), cols.sleep_light.header) : null, 'min')
-    emit('sleep_awake', cols.sleep_awake ? parseSleepMinutes(valueOf(row, cols.sleep_awake), cols.sleep_awake.header) : null, 'min')
+    emit('sleep', sleepVal, 'min', { day: sleepDay })
+    emit('sleep_deep', cols.sleep_deep ? parseSleepMinutes(valueOf(row, cols.sleep_deep), cols.sleep_deep.header) : null, 'min', { day: sleepDay })
+    emit('sleep_rem', cols.sleep_rem ? parseSleepMinutes(valueOf(row, cols.sleep_rem), cols.sleep_rem.header) : null, 'min', { day: sleepDay })
+    emit('sleep_light', cols.sleep_light ? parseSleepMinutes(valueOf(row, cols.sleep_light), cols.sleep_light.header) : null, 'min', { day: sleepDay })
+    emit('sleep_awake', cols.sleep_awake ? parseSleepMinutes(valueOf(row, cols.sleep_awake), cols.sleep_awake.header) : null, 'min', { day: sleepDay })
 
     emit('steps', steps ? toNumber(valueOf(row, steps)) : null, 'count')
     emit('distance', distance ? distanceMeters(valueOf(row, distance), distance.header) : null, 'm')

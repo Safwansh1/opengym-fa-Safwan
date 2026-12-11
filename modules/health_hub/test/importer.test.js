@@ -9,7 +9,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'health-hub-test-'))
 process.env.DATA_DIR = dir
 process.env.HEALTH_HUB_UID = 'u1'
 
-const { importParsed, rebuildDay } = await import('../src/sync/importer.js')
+const { importParsed, rebuildDay, registerRemoteFile, findRemoteFile, remoteUnchanged, finishFile } = await import('../src/sync/importer.js')
 const { db, all, get } = await import('../src/db.js')
 const { parseHealthCsv } = await import('../src/parsers/health-csv.js')
 
@@ -79,6 +79,89 @@ test('the same day from two sources is not counted twice', () => {
   assert.equal(n, 9)
   const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-01')
   assert.equal(dm.steps, 8000)
+})
+
+test('a Drive file is tracked by remote id and re-read when modifiedTime or md5 changes', () => {
+  const base = {
+    sourceId: 99, name: 'Gewicht 2026.12.11 Health Connect.csv', remoteId: 'remote-1',
+    ext: 'csv', size: 100, md5Checksum: 'md5-a', modifiedAt: '2026-12-11T10:00:00.000Z'
+  }
+  const first = registerRemoteFile({ ...base, hash: 'sha-a' })
+  assert.equal(first.duplicate, false)
+  finishFile(first.id, 'imported', { importedAt: '2026-12-11T10:05:00.000Z' })
+  const row = findRemoteFile(99, 'remote-1')
+  assert.equal(row.id, first.id)
+  assert.equal(remoteUnchanged(row, base.modifiedAt, 'md5-a'), true)
+  // Either stamp moving means new content: the file must be downloaded again.
+  assert.equal(remoteUnchanged(row, '2026-12-11T11:00:00.000Z', 'md5-a'), false)
+  assert.equal(remoteUnchanged(row, base.modifiedAt, 'md5-b'), false)
+
+  const changed = registerRemoteFile({
+    ...base, hash: 'sha-b', md5Checksum: 'md5-b', modifiedAt: '2026-12-11T11:00:00.000Z'
+  })
+  assert.equal(changed.id, first.id)
+  assert.equal(changed.duplicate, false)
+  assert.equal(changed.changed, true)
+  finishFile(changed.id, 'imported', { importedAt: '2026-12-11T11:05:00.000Z' })
+  const updated = findRemoteFile(99, 'remote-1')
+  assert.equal(updated.sha256, 'sha-b')
+  assert.equal(remoteUnchanged(updated, '2026-12-11T11:00:00.000Z', 'md5-b'), true)
+})
+
+test('re-importing a changed file by file id replaces its samples without duplicates', () => {
+  const reg = registerRemoteFile({
+    sourceId: 99, name: 'Gewicht 2026.12.20 Health Connect.csv', remoteId: 'remote-2',
+    ext: 'csv', size: 100, hash: 'sha-c', md5Checksum: 'md5-c',
+    modifiedAt: '2026-12-20T10:00:00.000Z'
+  })
+  const at = Date.parse('2026-12-20T07:00:00Z')
+  importParsed({
+    uid: 'u1', source: 'drive', fileId: reg.id,
+    parsed: {
+      samples: [
+        { metric: 'weight', startAt: at, endAt: at, day: '2026-12-20', value: 114, unit: 'kg' },
+        { metric: 'steps', startAt: at, endAt: at, day: '2026-12-20', value: 100, unit: 'count' }
+      ], workouts: []
+    }
+  })
+  // The corrected export: weight changed, the steps row was withdrawn upstream.
+  importParsed({
+    uid: 'u1', source: 'drive', fileId: reg.id,
+    parsed: {
+      samples: [
+        { metric: 'weight', startAt: at, endAt: at, day: '2026-12-20', value: 116.2, unit: 'kg' }
+      ], workouts: []
+    }
+  })
+  const rows = all('SELECT metric, value FROM samples WHERE uid = ? AND file_id = ?', 'u1', reg.id)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].metric, 'weight')
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-20')
+  assert.equal(dm.weight_kg, 116.2)
+  assert.equal(dm.steps, null)
+})
+
+test('same bytes under a new remote id adopt the unknown row instead of skipping the parse', () => {
+  // Health Sync replaces an upload under a fresh remote id. If the old row for these
+  // bytes is still unknown (parsed before a fix), the new file must be parsed, not
+  // filed away as a duplicate of a row that never imported anything.
+  const first = registerRemoteFile({
+    sourceId: 99, name: 'Schlaf 2026.12.21 00.00 Health Connect.csv', remoteId: 'remote-old',
+    ext: 'csv', size: 100, hash: 'sha-sleep', md5Checksum: 'md5-s',
+    modifiedAt: '2026-12-21T06:00:00.000Z'
+  })
+  finishFile(first.id, 'unknown', { preview: 'headers: Datum | Zeit' })
+  const replaced = registerRemoteFile({
+    sourceId: 99, name: 'Schlaf 2026.12.21 00.00 Health Connect.csv', remoteId: 'remote-new',
+    ext: 'csv', size: 100, hash: 'sha-sleep', md5Checksum: 'md5-s',
+    modifiedAt: '2026-12-21T11:00:00.000Z'
+  })
+  assert.equal(replaced.id, first.id)
+  assert.equal(replaced.duplicate, false)
+  const row = findRemoteFile(99, 'remote-new')
+  assert.equal(row.id, first.id)
+  assert.equal(row.status, 'pending')
+  assert.equal(findRemoteFile(99, 'remote-old'), null)
 })
 
 test('the database is keyed by uid, so a second account sees its own rows', () => {

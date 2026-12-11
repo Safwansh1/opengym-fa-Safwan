@@ -78,6 +78,117 @@ test('nutrition intake is not mistaken for burned active energy', () => {
   assert.equal(by.protein, 150)
 })
 
+test('a German sleep-stage export is aggregated per night, awake excluded from sleep', () => {
+  // The exact shape Health Sync uploads for the Schlaf folder: one row per segment.
+  const csv = [
+    'Datum,Zeit,Durée en secondes,Schlafstadium',
+    '2026.12.11 01:05:00,01:05:00,720,light',
+    '2026.12.11 01:17:00,01:17:00,360,deep',
+    '2026.12.11 01:45:00,01:45:00,360,awake',
+    '2026.12.11 01:57:00,01:57:00,180,rem',
+    '2026.12.11 02:00:00,02:00:00,660,light'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'Schlaf 2026.12.11 00.00 Health Connect.csv' })
+  assert.equal(out.kind, 'samples')
+  const by = Object.fromEntries(out.samples.map(s => [s.metric, s.value]))
+  assert.equal(by.sleep, 32)
+  assert.equal(by.sleep_deep, 6)
+  assert.equal(by.sleep_light, 23)
+  assert.equal(by.sleep_rem, 3)
+  assert.equal(by.sleep_awake, 6)
+  assert.equal(out.samples[0].day, '2026-12-11')
+})
+
+test('a German summary row: wake-day sleep, Herzfrequenz, Ruhepuls and "116,2 kg"', () => {
+  const csv = [
+    'Startzeit,Endzeit,Schlafdauer,Tiefschlaf,Leichtschlaf,REM,Herzfrequenz,Ruhepuls,Gewicht (kg)',
+    '2026.12.10 23:00:00,2026.12.11 06:25:00,7:25,1:30,4:55,59,72,54,"116,2 kg"'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'Schlaf Health Connect.csv' })
+  const by = Object.fromEntries(out.samples.map(s => [s.metric, s.value]))
+  assert.equal(by.sleep, 445)
+  assert.equal(by.sleep_deep, 90)
+  assert.equal(by.sleep_light, 295)
+  assert.equal(by.sleep_rem, 59)
+  assert.equal(by.heart_rate, 72)
+  assert.equal(by.resting_hr, 54)
+  assert.equal(by.weight, 116.2)
+  const sleep = out.samples.find(s => s.metric === 'sleep')
+  assert.equal(sleep.day, '2026-12-11')
+})
+
+test('German skin temperature, stress level and blood pressure', () => {
+  const csv = [
+    'Datum,Zeit,Hauttemperatur (°C),Stresslevel,Blutdruck',
+    '2026.12.11 07:00:00,07:00:00,"28,9",42,120/80'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin' })
+  const by = Object.fromEntries(out.samples.map(s => [s.metric, s.value]))
+  assert.equal(by.skin_temp, 28.9)
+  assert.equal(by.stress, 42)
+  assert.equal(by.bp_sys, 120)
+  assert.equal(by.bp_dia, 80)
+
+  const separate = parseHealthCsv(
+    'Datum,Zeit,Systolisch,Diastolisch\n2026.12.11 07:00:00,07:00:00,121,79',
+    { tz: 'Europe/Berlin' })
+  const bySeparate = Object.fromEntries(separate.samples.map(s => [s.metric, s.value]))
+  assert.equal(bySeparate.bp_sys, 121)
+  assert.equal(bySeparate.bp_dia, 79)
+
+  const plainTemp = parseHealthCsv(
+    'Datum,Zeit,Temperatur (°C)\n2026.12.11 08:00:00,08:00:00,"36,4"',
+    { tz: 'Europe/Berlin' })
+  assert.equal(plainTemp.samples.find(s => s.metric === 'skin_temp')?.value, 36.4)
+})
+
+test('the burned-energy day export stays active energy, resting stays out', () => {
+  const csv = [
+    'Datum,Zeit,Aktivitätskalorien,Ruhekalorien,Gesamtkalorien',
+    '2026.12.11 00:00:00,00:00:00,"45.5","12.0","0.0"'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'Verbrannte Energie 2026.12.11 Health Connect.csv' })
+  assert.equal(out.kind, 'samples')
+  assert.equal(out.workouts.length, 0)
+  const active = out.samples.filter(s => s.metric === 'active_kcal')
+  assert.equal(active.length, 1)
+  assert.equal(active[0].value, 45.5)
+})
+
+test('a body-composition weigh-in is weight only, not drinking water', () => {
+  const csv = [
+    'Datum,Zeit,Gewicht,Körperfettanteil,Gesamtkörperwasser,Grundumsatz',
+    '2026.12.09 21:34:13,21:34:13,"114.0","0.0","0.0","0"'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'Gewicht 2026.12.09 Health Connect.csv' })
+  assert.deepEqual(out.samples.map(s => s.metric), ['weight'])
+  assert.equal(out.samples[0].value, 114)
+})
+
+test('an RHF export column called Puls is the resting pulse', () => {
+  const csv = 'Datum,Zeit,Puls\n2026.12.10 00:00:00,00:00:00,58'
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'RHF 2026.12.10 Health Connect.csv' })
+  assert.equal(out.samples.length, 1)
+  assert.equal(out.samples[0].metric, 'resting_hr')
+  assert.equal(out.samples[0].value, 58)
+})
+
+test('a German workout export uses Aktivität, Dauer, Distanz and Aktive Kalorien', () => {
+  const csv = [
+    'Datum,Zeit,Aktivität,Dauer,Distanz (km),Aktive Kalorien,Herzfrequenz',
+    '2026.12.11 07:30:00,07:30:00,Laufen,1800,5.0,350,150'
+  ].join('\n')
+  const out = parseHealthCsv(csv, { tz: 'Europe/Berlin', fileName: 'Laufen Health Connect.csv' })
+  assert.equal(out.kind, 'workout')
+  assert.equal(out.workouts.length, 1)
+  const w = out.workouts[0]
+  assert.equal(w.activity, 'run')
+  assert.equal(w.durationS, 1800)
+  assert.equal(w.distanceM, 5000)
+  assert.equal(w.calories, 350)
+  assert.equal(w.avgHr, 150)
+})
+
 test('an unknown file is kept as a diagnostic preview, never half-imported', () => {
   const out = parseHealthCsv('Foo,Bar\n1,2', { tz: 'UTC' })
   assert.equal(out.kind, 'unknown')

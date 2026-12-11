@@ -122,6 +122,16 @@ export function parseSleepMinutes(value, headerHint = '') {
   }
   const hm = /^(\d+)\s*h(?:\s*(\d+)\s*m)?$/i.exec(s)
   if (hm) return +hm[1] * 60 + +(hm[2] || 0)
+  // German spellings: "7 Std. 25 Min.", "1 Stunde 30 Minuten".
+  if (/\d\s*(?:std|stunde|min\b|minute)/i.test(s)) {
+    const hPart = /(\d+(?:[.,]\d+)?)\s*(?:std\.?|stunden?|h)\b/i.exec(s)
+    const mPart = /(\d+(?:[.,]\d+)?)\s*(?:min\.?|minuten?|m)\b/i.exec(s)
+    if (hPart || mPart) {
+      const hours = hPart ? Number(hPart[1].replace(',', '.')) : 0
+      const mins = mPart ? Number(mPart[1].replace(',', '.')) : 0
+      return Math.round(hours * 60 + mins)
+    }
+  }
   const n = Number(s.replace(',', '.'))
   if (!Number.isFinite(n)) return null
   if (/hour|stunde|\bh\b/i.test(headerHint) || n <= 24) return Math.round(n * 60)
