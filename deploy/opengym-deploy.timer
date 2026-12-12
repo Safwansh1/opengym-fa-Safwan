@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the openGym fork for a new commit every two minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Unit=opengym-deploy.service
+
+[Install]
+WantedBy=timers.target

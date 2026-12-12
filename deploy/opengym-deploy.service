@@ -1,0 +1,12 @@
+[Unit]
+Description=openGym deploy: pull fork main and rebuild web + health-hub
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projekt/openGym
+# The SSH key lives in the desktop keyring agent; the path is stable per user.
+Environment=SSH_AUTH_SOCK=/run/user/1000/gcr/ssh
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/projekt/openGym/deploy.sh
+TimeoutStartSec=30min
