@@ -819,3 +819,58 @@
 .hh-sf-coach-day small { display: block; color: var(--label-3); font-size: var(--fs-caption, .7rem); margin: 2px 0 4px; }
 .hh-sf-coach-day ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-caption, .72rem); color: var(--label-2); }
 .hh-sf-coach-day li { display: flex; justify-content: space-between; gap: 8px; }
+
+/* ==================== KI-Onboarding & Prognose ==================== */
+.hh-ob-dots { display: flex; gap: 6px; align-items: center; }
+.hh-ob-dots span { width: 9px; height: 9px; border-radius: 50%; background: var(--surface-2, rgba(128,128,128,.25)); }
+.hh-ob-dots span.done { background: color-mix(in srgb, var(--acc) 55%, transparent); }
+.hh-ob-dots span.on { background: var(--acc); width: 22px; border-radius: 999px; }
+
+.hh-ob-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 8px; }
+.hh-ob-figurebtn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px;
+  border-radius: var(--r, 12px); background: var(--surface-2, transparent);
+  border: 1.5px solid transparent; color: var(--label-2); position: relative;
+}
+.hh-ob-figurebtn.on { border-color: var(--acc); color: var(--acc-ink); background: color-mix(in srgb, var(--acc) 12%, var(--surface)); }
+.hh-ob-figurebtn > span { font-size: var(--fs-caption, .7rem); font-weight: 700; color: var(--label); }
+.hh-ob-figurebtn small { font-size: .62rem; line-height: 1.15; text-align: center; }
+.hh-ob-figurebtn em {
+  position: absolute; top: -7px; inset-inline-end: -3px; font-style: normal; font-size: .55rem;
+  padding: 1px 6px; border-radius: 999px; background: var(--acc); color: var(--on-acc, #000); font-weight: 700;
+}
+.hh-ob-figure { display: block; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+.hh-ob-figure.on path { fill: color-mix(in srgb, var(--acc) 18%, transparent); }
+
+.hh-ob-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.hh-ob-card {
+  display: flex; flex-direction: column; gap: 3px; text-align: start; padding: 10px;
+  border-radius: var(--r, 12px); background: var(--surface-2, transparent);
+  border: 1.5px solid transparent; color: var(--label);
+}
+.hh-ob-card.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, var(--surface)); }
+.hh-ob-card b { font-size: var(--fs-footnote, .82rem); }
+.hh-ob-card small { color: var(--label-3); font-size: var(--fs-caption, .7rem); line-height: 1.3; }
+.hh-ob-card span { color: var(--label-2); font-size: .62rem; }
+.hh-ob-hint { color: var(--label-3); font-size: var(--fs-caption, .7rem); }
+
+.hh-ob-nav { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 10px; }
+
+.hh-ob-hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hh-ob-hero > div { background: var(--surface-2, transparent); border-radius: var(--r, 12px); padding: 10px; }
+.hh-ob-hero span { display: block; color: var(--label-2); font-size: var(--fs-caption, .7rem); }
+.hh-ob-hero b { display: block; font-size: 1.05rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hh-ob-hero small { display: block; color: var(--label-3); font-size: var(--fs-caption, .68rem); margin-top: 2px; }
+.hh-ob-tablewrap { overflow-x: auto; border-radius: var(--r, 12px); border: 1px solid var(--sep); }
+.hh-ob-table { border-collapse: collapse; width: 100%; font-size: var(--fs-caption, .72rem); font-variant-numeric: tabular-nums; }
+.hh-ob-table th, .hh-ob-table td { padding: 6px 9px; text-align: end; white-space: nowrap; }
+.hh-ob-table th:first-child, .hh-ob-table td:first-child { text-align: start; }
+.hh-ob-table thead th { color: var(--label-3); font-weight: 600; border-bottom: 1px solid var(--sep); }
+.hh-ob-table tbody tr:nth-child(even) { background: var(--surface-2, transparent); }
+.hh-ob-table td.good { color: var(--green, #34D399); }
+.hh-ob-table td.warn { color: var(--orange); }
+
+/* The ingredient line: name and one-tap amounts on top, the amount editor underneath. */
+.hh-sf-line-main { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hh-sf-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.hh-sf-presets .hh-chip { padding: 2px 8px; font-size: .64rem; }

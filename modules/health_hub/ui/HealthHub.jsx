@@ -17,6 +17,7 @@ import { streakInfo } from '../../../frontend/src/lib/streak.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../../../frontend/src/lib/calendar-export.js'
 import { startFlow } from '../../../frontend/src/sheets.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
+import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
 
 function apiBase() {
@@ -75,7 +76,7 @@ const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok
  * profile, breathing studio, connections, backup — is bundled in the account
  * view behind the bottom Konto tab (/health-hub/account). */
 const TABS = [
-  ['today', 'Today'], ['stayfit', 'Stay Fit'], ['trends', 'Statistik'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
+  ['today', 'Today'], ['stayfit', 'Stay Fit'], ['kiplan', 'KI-Plan'], ['trends', 'Statistik'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -3120,7 +3121,7 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
 
 /* ---- Statistik (reine Auswertung) ------------------------------------------ */
 
-function StatistikView({ today, onOpenMetric }) {
+function StatistikView({ today, onOpenMetric, onOpenOnboarding }) {
   const curYear = Number(today.slice(0, 4))
   const [year, setYear] = useState(curYear)
   const [period, setPeriod] = useState('jahr')
@@ -3234,6 +3235,8 @@ function StatistikView({ today, onOpenMetric }) {
           color="var(--green)" formatValue={v => `${fmt(v / 1000, 1)} t`} onSelect={setPicked}
           emptyText="Keine Trainingssessions in diesem Zeitraum" />
       </Card>
+
+      <PrognosisCard onOpen={onOpenOnboarding} />
 
       <Card title="Kombi-Analyse · Health × Training" sub="Wie Schlaf und Ruhepuls mit deiner Kraftleistung zusammenhängen">
         <ul className="hh-notes">
@@ -3860,7 +3863,9 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
 
     {overview && tab === 'stayfit' && <StayFitView day={effDay} onDay={d => setSelDay(d)} />}
 
-    {overview && tab === 'trends' && <StatistikView today={today} onOpenMetric={m => { setSelMetric(m); setTab('today') }} />}
+    {overview && tab === 'kiplan' && <OnboardingWizard onDone={load} />}
+
+    {overview && tab === 'trends' && <StatistikView today={today} onOpenMetric={m => { setSelMetric(m); setTab('today') }} onOpenOnboarding={() => setTab('kiplan')} />}
 
     {overview && tab === 'breathing' && <BreathingHome refreshKey={breathKey} breathDesign={breathDesign} onBreathDesign={changeBreathDesign} onManual={openManual}
       onStart={(exercise, minutes) => setPlayer({ exercise, minutes })} />}

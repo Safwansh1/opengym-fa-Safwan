@@ -159,7 +159,7 @@ export default function Home() {
     {/* Stay Fit's live food buffer (Health Hub): the target plus today's training minus what
         was eaten, with a one-tap buffer meal. It draws nothing when Health Hub is unreachable
         or the module is off, so Start never breaks over it. */}
-    {on('health') && <StayFitBuffer />}
+    {on('health') && <StayFitBuffer onOnboarding={() => nav('/health-hub/onboarding')} />}
 
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}

@@ -36,6 +36,7 @@ import {
 } from './nutrition/store.js'
 import { nutritionSummary, nutritionBuffer } from './nutrition/summary.js'
 import { analyzeMealPhoto, generateCoachPlan } from './nutrition/ai.js'
+import { getOnboarding, saveOnboarding, prognosis, completeOnboarding } from './nutrition/onboarding.js'
 import { weekStartOf } from './nutrition/calc.js'
 
 const PREFIX = '/health-hub/api'
@@ -529,6 +530,18 @@ export async function handle(req, res, url) {
       }
       if (method === 'PUT' && route === '/nutrition/settings') {
         return json(res, 200, { settings: saveNutritionSettings(uid, await readJson(req)) })
+      }
+      if (method === 'GET' && route === '/nutrition/onboarding') {
+        return json(res, 200, getOnboarding(uid))
+      }
+      if (method === 'PUT' && route === '/nutrition/onboarding') {
+        return json(res, 200, saveOnboarding(uid, await readJson(req)))
+      }
+      if (method === 'POST' && route === '/nutrition/onboarding/preview') {
+        return json(res, 200, { report: prognosis(await readJson(req), { startDay: today }) })
+      }
+      if (method === 'POST' && route === '/nutrition/onboarding/complete') {
+        return json(res, 200, completeOnboarding(uid, await readJson(req), { st: await state(req), today }))
       }
       if (method === 'GET' && route === '/nutrition/foods') {
         return json(res, 200, { foods: searchFoods(uid, params.get('q'), params.get('limit')) })

@@ -113,7 +113,7 @@ function MealSheet({ close, day = todayISO(), defaultKcal = 0, defaultSlot = 'sn
 
 export const stayFitMealSheet = (opts = {}) => useUI.getState().openSheet(close => <MealSheet close={close} {...opts} />)
 
-export function StayFitBuffer({ day = todayISO(), compact = false }) {
+export function StayFitBuffer({ day = todayISO(), compact = false, onOnboarding }) {
   const user = useStore(s => s.user)
   const { buffer, reload } = useStayFitBuffer(day)
   if (!buffer || !user) return null
@@ -142,6 +142,7 @@ export function StayFitBuffer({ day = todayISO(), compact = false }) {
     {compact ? null : <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
       <Button size="sm" variant="primary" icon="plus" onClick={open}>Puffer-Mahlzeit eintragen</Button>
       <Button size="sm" variant="tinted" icon="calculator" onClick={() => stayFitRecipeSheet({ day, onSaved: reload })}>Rezepte</Button>
+      {onOnboarding && <Button size="sm" variant="ghost" icon="sparkles" onClick={onOnboarding}>KI-Plan</Button>}
       {buffer.proofMissing && <span className="tag" style={{ color: 'var(--orange)' }}>Foto-Nachweis fehlt</span>}
     </div>}
     {free < 0 && <div className="small" style={{ color: 'var(--orange)', marginTop: 8 }}>

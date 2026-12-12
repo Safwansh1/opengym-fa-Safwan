@@ -56,6 +56,18 @@ const unitOptions = food => {
   if (Number(food?.gramsPerPiece) > 0) out.push(food.pieceLabel || 'Stück')
   return [...new Set(out)]
 }
+/** The one-tap amounts the builder offers: half a piece, a whole one, 100/250 g, 100 ml, 1 litre. */
+const amountPresets = food => {
+  const base = food?.basis === 'ml' ? 'ml' : 'g'
+  const out = []
+  if (Number(food?.gramsPerPiece) > 0) {
+    const label = food.pieceLabel || 'Stück'
+    out.push([0.5, label, `½ ${label}`], [1, label, `1 ${label}`])
+  }
+  if (base === 'ml') out.push([100, 'ml', '100 ml'], [1, 'Liter', '1 Liter'])
+  else out.push([100, 'g', '100 g'], [250, 'g', '250 g'])
+  return out
+}
 const gramsOf = (qty, unit, food) => {
   const n = Math.max(0, Number(qty) || 0)
   const u = String(unit || 'g').toLowerCase()
@@ -284,7 +296,12 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
         </div>
         {lines.length > 0 && <div className="hh-sf-lines">
           {computed.map((l, i) => <div key={i} className="hh-sf-line">
-            <div className="hh-sf-line-name">{l.food.name}</div>
+            <div className="hh-sf-line-main">
+              <div className="hh-sf-line-name">{l.food.name}</div>
+              <div className="hh-sf-presets">{amountPresets(l.food).map(([qty, unit, label]) =>
+                <button key={label} type="button" className="hh-chip" onClick={() => setLine(i, { qty, unit })}>{label}</button>)}
+              </div>
+            </div>
             <input className="hh-sf-qty" inputMode="decimal" value={l.qty} aria-label={`Menge ${l.food.name}`}
               onChange={e => setLine(i, { qty: e.target.value })} />
             <select value={l.unit} aria-label={`Einheit ${l.food.name}`} onChange={e => setLine(i, { unit: e.target.value })}>

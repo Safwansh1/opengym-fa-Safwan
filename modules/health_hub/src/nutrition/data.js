@@ -58,7 +58,11 @@ export const FOODS = [
   { id: 'coconut_milk', name: 'Kokosmilch (leicht)', basis: 'ml', kcal100: 73, protein100: 0.7, carbs100: 3, fat100: 7 },
   { id: 'chia', name: 'Chiasamen', basis: 'g', kcal100: 486, protein100: 17, carbs100: 42, fat100: 31 },
   { id: 'linseed', name: 'Leinsamen', basis: 'g', kcal100: 534, protein100: 18, carbs100: 29, fat100: 42 },
-  { id: 'quinoa', name: 'Quinoa (roh)', basis: 'g', kcal100: 368, protein100: 14, carbs100: 64, fat100: 6 }
+  { id: 'quinoa', name: 'Quinoa (roh)', basis: 'g', kcal100: 368, protein100: 14, carbs100: 64, fat100: 6 },
+  { id: 'eggplant', name: 'Aubergine', basis: 'g', kcal100: 25, protein100: 1, carbs100: 6, fat100: 0.2 },
+  { id: 'tomato_sauce', name: 'Tomatensoße', basis: 'g', kcal100: 38, protein100: 1.7, carbs100: 7, fat100: 0.4 },
+  { id: 'beef_steak', name: 'Rinderhüftsteak', basis: 'g', kcal100: 172, protein100: 26, carbs100: 0, fat100: 7 },
+  { id: 'salmon_wild', name: 'Wildlachs', basis: 'g', kcal100: 142, protein100: 20, carbs100: 0, fat100: 6.3 }
 ]
 
 export const FOOD_BY_ID = new Map(FOODS.map(f => [f.id, f]))
