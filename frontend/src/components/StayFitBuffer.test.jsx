@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { StayFitBuffer, StayFitGauge, amountPresets } from './StayFitBuffer.jsx'
+import { StayFitBuffer, StayFitGauge, amountPresets, ampelOf } from './StayFitBuffer.jsx'
 
 const SUMMARY = {
   day: '2026-12-12',
@@ -76,6 +76,8 @@ describe('Stay Fit studio on Start', () => {
     expect(text).toContain('+ Essen')
     expect(text).toContain('KEIN SCHWEINEFLEISCH')
     expect(text).toContain('KEINE NÜSSE')
+    // 1.850 eaten against 3.455 burned and a 1.756 minimum: the green traffic light.
+    expect(text).toContain('Perfekt im Zielbereich')
   })
 
   it('a meal tile opens the ingredient calculator for that meal', async () => {
@@ -115,5 +117,42 @@ describe('Stay Fit studio on Start', () => {
     expect(sauce).not.toContain('250 g')
     // Half a 120 g tomato really is 60 g.
     expect(amountPresets({ basis: 'g', gramsPerPiece: 120, pieceLabel: 'Stück' }).find(p => p.label === '½ Stück').grams).toBe(60)
+  })
+
+  describe('the calorie traffic light', () => {
+    it('red when more was eaten than burned, needle far left', () => {
+      const a = ampelOf({ consumption: 3000, intake: 5000, rest: 2400 })
+      expect(a.tone).toBe('surplus')
+      expect(a.pct).toBe(0)
+      expect(a.bilanz).toBe(-2000)
+      expect(a.surplus).toBe(2000)
+      expect(a.text).toMatch(/^🚨 Zu viel gegessen \(\+2[.,]000 kcal über Verbrauch\) – Du bist im roten Bereich!$/)
+    })
+    it('amber while below the minimum, with the missing amount', () => {
+      const a = ampelOf({ consumption: 3000, intake: 0, rest: 2400 })
+      expect(a.tone).toBe('under')
+      expect(a.minimum).toBe(1728)
+      expect(a.missing).toBe(1728)
+      expect(a.pct).toBeGreaterThan(0.3)
+      expect(a.pct).toBeLessThan(0.5)
+      expect(a.text).toMatch(/^⚠️ Noch unter deinem Grundbereich – Iss noch ca\. 1[.,]728 kcal/)
+    })
+    it('the minimum never drops below 1200 kcal', () => {
+      expect(ampelOf({ consumption: 2000, intake: 0, rest: 1000 }).minimum).toBe(1200)
+    })
+    it('green in the healthy deficit, needle in the target segment', () => {
+      const a = ampelOf({ consumption: 3000, intake: 2000, rest: 2400 })
+      expect(a.tone).toBe('optimal')
+      expect(a.bilanz).toBe(1000)
+      expect(a.pct).toBeGreaterThanOrEqual(0.75)
+      expect(a.pct).toBeLessThanOrEqual(1)
+      expect(a.text).toMatch(/^✓ Perfekt im Zielbereich – Gesundes Kaloriendefizit \(1[.,]000 kcal\)/)
+    })
+    it('eating exactly what was burned is still optimal, at the left edge of the target', () => {
+      const a = ampelOf({ consumption: 2500, intake: 2500, rest: 2400 })
+      expect(a.tone).toBe('optimal')
+      expect(a.bilanz).toBe(0)
+      expect(a.pct).toBe(0.75)
+    })
   })
 })

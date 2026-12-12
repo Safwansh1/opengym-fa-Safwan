@@ -118,6 +118,40 @@ export function amountPresets(food) {
   return out
 }
 
+/* The calorie traffic light. It answers three questions at once: did I eat more
+ * than I burned (red), am I below the minimum the body needs (amber), or is this
+ * a healthy deficit (green)? `rest` is the resting burn, so the minimum scales with
+ * the body instead of being a flat guess. */
+export function ampelOf({ consumption = 0, intake = 0, rest = 0 } = {}) {
+  const burn = Math.max(0, Number(consumption) || 0)
+  const eaten = Math.max(0, Number(intake) || 0)
+  const resting = Math.max(0, Number(rest) || 0)
+  const minimum = Math.max(1200, Math.round(resting * 0.72))
+  const bilanz = Math.round(burn - eaten)
+  if (eaten > burn) {
+    const surplus = Math.round(eaten - burn)
+    return {
+      tone: 'surplus', minimum, bilanz, surplus, pct: 0,
+      text: `🚨 Zu viel gegessen (+${fmt(surplus)} kcal über Verbrauch) – Du bist im roten Bereich!`
+    }
+  }
+  if (eaten < minimum) {
+    const missing = Math.round(minimum - eaten)
+    // Amber to yellow: the closer the intake comes to the minimum, the further right.
+    const pct = 0.32 + 0.14 * Math.min(1, minimum > 0 ? eaten / minimum : 1)
+    return {
+      tone: 'under', minimum, bilanz, missing, pct,
+      text: `⚠️ Noch unter deinem Grundbereich – Iss noch ca. ${fmt(missing)} kcal, um deinen Mindestbedarf zu erreichen.`
+    }
+  }
+  const span = Math.max(1, burn - minimum)
+  const pct = 0.75 + 0.25 * Math.max(0, Math.min(1, bilanz / span))
+  return {
+    tone: 'optimal', minimum, bilanz, pct,
+    text: `✓ Perfekt im Zielbereich – Gesundes Kaloriendefizit (${fmt(bilanz)} kcal) für nachhaltiges Abnehmen.`
+  }
+}
+
 /* ------------------------------------------------------------------ gauge */
 
 /** Huawei's Stay Fit semicircle: red at -1200 (over eating), orange at -600, lime around 0 to
@@ -144,27 +178,29 @@ export function StayFitGauge({ gauge }) {
   const targetA = polar(96, -180 + 0.875 * 180)
   const targetB = polar(114, -180 + 0.875 * 180)
   const value = Number(g.value) || 0
-  return <div className="sf-gauge" role="img" aria-label={`Kaloriendefizit ${fmt(value)} kcal`}>
+  const tone = ['surplus', 'under', 'optimal'].includes(g.tone) ? g.tone : 'optimal'
+  const toneColor = tone === 'surplus' ? '#EF4444' : tone === 'under' ? '#FDE68A' : '#6EE7B7'
+  return <div className={'sf-gauge tone-' + tone} role="img" aria-label={`Kalorienbilanz ${fmt(value)} kcal`}>
     <svg viewBox="0 0 240 140" aria-hidden="true">
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#EF4444" />
           <stop offset="0.25" stopColor="#F59E0B" />
-          <stop offset="0.5" stopColor="#A3E635" />
+          <stop offset="0.5" stopColor="#FACC15" />
           <stop offset="0.75" stopColor="#A3E635" />
           <stop offset="1" stopColor="#10B981" />
         </linearGradient>
       </defs>
       <path d={arc(104, -180, 180)} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="16" strokeLinecap="round" />
-      <path d={arc(104, -180, 180)} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" strokeLinecap="round"
+      <path className="sf-gauge-arc" d={arc(104, -180, 180)} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" strokeLinecap="round"
         style={{ fill: 'none', stroke: `url(#${gradId})`, strokeWidth: 14, strokeLinecap: 'round' }} />
       <line x1={targetA[0]} y1={targetA[1]} x2={targetB[0]} y2={targetB[1]} stroke="#34D399" strokeWidth="4" strokeLinecap="round" />
       <line x1={needleA[0]} y1={needleA[1]} x2={needleB[0]} y2={needleB[1]} stroke="#fff" strokeWidth="4" strokeLinecap="round" />
     </svg>
     <div className="sf-gauge-center">
       <span>Kaloriendefizit</span>
-      <strong>{fmt(value)}</strong>
-      <small>kcal</small>
+      <strong style={{ color: toneColor }}>{fmt(value)}</strong>
+      <small>{value < 0 ? 'kcal Überschuss' : 'kcal'}</small>
     </div>
     <div className="sf-gauge-scale" aria-hidden="true">
       <span>−1200</span><span>−600</span><span>0</span><span>600</span><span>+1200</span>
@@ -452,7 +488,14 @@ export function StayFitBuffer({ day: dayProp, initialDay, compact = false, onOnb
       <button type="button" className="sf-strict-btn" onClick={() => openPhotoScannerModal({ day, onSaved: load })}>+ Essensfoto aufnehmen</button>
     </div>}
 
-    <StayFitGauge gauge={s.deficit} />
+    {(() => {
+      const ampel = ampelOf({ consumption: s.consumption, intake: s.intake, rest: s.rest })
+      return <>
+        <StayFitGauge gauge={{ ...s.deficit, value: ampel.bilanz, pct: ampel.pct, tone: ampel.tone }} />
+        {ampel.tone === 'under' && <div className="sf-hintpill">⚠️ Noch {fmt(ampel.missing)} kcal bis zum gesunden Grundbereich</div>}
+        <div className={'sf-ampel ' + ampel.tone} role="status">{ampel.text}</div>
+      </>
+    })()}
 
     <div className="sf-pills">
       <div className="sf-pill">
