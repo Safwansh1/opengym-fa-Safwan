@@ -218,13 +218,22 @@
 
 /* Today tiles (Huawei-style): a fixed two-column grid of tappable cards, each with a
  * coloured icon badge, one clear main number, and a bar or sparkline underneath. */
-.hh-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hh-tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 600px) {
+  .hh-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .hh-tile {
   display: flex; flex-direction: column; gap: 6px; text-align: start; min-width: 0;
-  background: var(--surface-2, transparent);
+  background-color: rgba(22, 27, 34, 0.88);
+  background-image: radial-gradient(circle at 14% 6%, color-mix(in srgb, var(--hh-glow, transparent) 14%, transparent), transparent 58%);
   border: 1px solid var(--sep, rgba(128,128,128,.14));
   border-radius: var(--r-card, 16px); padding: 12px;
-  transition: transform .12s ease;
+  transition: transform .15s ease, background-color .15s ease, border-color .15s ease, background-image .15s ease;
+}
+.hh-tile:hover {
+  transform: translateY(-2px); background-color: rgba(29, 36, 46, 0.96);
+  border-color: rgba(255, 255, 255, 0.16);
+  background-image: radial-gradient(circle at 14% 6%, color-mix(in srgb, var(--hh-glow, transparent) 24%, transparent), transparent 58%);
 }
 .hh-tile:active { transform: scale(.985); }
 .hh-tile-head { display: flex; align-items: center; gap: 8px; }
@@ -235,7 +244,7 @@
 .hh-badge.big { width: 44px; height: 44px; border-radius: 14px; font-size: 1.35rem; }
 .hh-tile-label { flex: 1; min-width: 0; font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-2); }
 .hh-tile-go { color: var(--label-3); font-size: 1rem; line-height: 1; }
-.hh-tile-value { font-size: 1.42rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.08; font-variant-numeric: tabular-nums; }
+.hh-tile-value { font-size: 1.48rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.08; font-variant-numeric: tabular-nums; }
 .hh-tile-sub { color: var(--label-3); font-size: var(--fs-caption, .72rem); font-variant-numeric: tabular-nums; }
 .hh-tile .hh-bar { margin-top: 2px; }
 .hh-tile .hh-spark { height: 36px; margin-top: 2px; flex: none; }
@@ -609,3 +618,52 @@
 .hh-sleepmetrics { margin-top: 10px; }
 .hh-ecgwrap { position: relative; }
 .hh-ecg { width: 100%; height: auto; display: block; }
+
+/* Health header (parallel to the title), centred hero and quick access. */
+.hh-health-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hh-titleline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hh-titleline h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -.02em; }
+.hh-probadge {
+  background: #a3e635; color: #0B1204; border-radius: 999px; padding: 3px 10px;
+  font-size: var(--fs-caption, .72rem); font-weight: 750; white-space: nowrap;
+}
+.hh-statusline { color: var(--label-2); font-size: var(--fs-footnote, .82rem); margin-top: 4px; display: flex; align-items: center; }
+.hh-live-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: #a3e635; flex: none;
+  box-shadow: 0 0 10px #a3e635; margin-right: 7px; animation: hh-pulse-dot 2.2s ease-in-out infinite;
+}
+@keyframes hh-pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.hh-head-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+.hh-entry-btn { background: #a3e635; color: #0B1204; border-color: transparent; font-weight: 750; border-radius: 999px; padding-left: 18px; padding-right: 18px; }
+.hh-hero { border-radius: 24px; background: linear-gradient(155deg, rgba(24,34,46,0.94), rgba(14,18,25,0.96)); border-color: rgba(163,230,53,.18); }
+.hh-hero-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.hh-hero-title { color: var(--label-2); font-size: var(--fs-footnote, .82rem); font-weight: 650; }
+.hh-hero-stepshead { color: #a3e635; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hh-hero-center { display: flex; flex-direction: column; align-items: center; margin: 12px 0 14px; }
+.hh-hero-centerbtn { background: none; border: 0; padding: 0; display: block; border-radius: 50%; }
+.hh-hero-centerbtn:active { transform: scale(.985); }
+.hh-hero-subtiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 560px) {
+  .hh-hero-subtiles { grid-template-columns: repeat(2, 1fr); }
+}
+.hh-subtile {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: start; min-width: 0;
+  min-height: 64px; padding: 10px 12px; border-radius: 14px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09); color: #f2f5fa;
+  transition: transform .12s ease, background-color .12s ease;
+}
+.hh-subtile:active { transform: scale(.985); background: rgba(255,255,255,.1); }
+.hh-subtile-label { font-size: var(--fs-caption, .7rem); font-weight: 650; color: #aeb9c9; }
+.hh-subtile strong { font-size: 1rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.hh-subtile-sub { font-size: var(--fs-caption, .68rem); color: #8b98ad; }
+.hh-quickbar { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.hh-quick {
+  display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 12px; min-width: 0;
+  border-radius: 18px; text-align: start;
+  background: rgba(22,27,34,.88); border: 1px solid rgba(255,255,255,.09); color: #f2f5fa;
+  transition: transform .12s ease, background-color .12s ease;
+}
+.hh-quick:active { transform: scale(.985); }
+.hh-quick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hh-quick-text strong { font-size: var(--fs-footnote, .88rem); }
+.hh-quick-text small { color: var(--label-2); font-size: var(--fs-caption, .7rem); }
