@@ -46,6 +46,19 @@ const payload = url => {
   if (u.includes('nutrition/onboarding')) {
     return { saved: { report: { goalLabel: 'Abnehmen', periodWeeks: 12, expected: { direction: -1, minKg: 6, maxKg: 10 }, targetKcal: 1800, proteinG: 150 } } }
   }
+  if (u.includes('ai-health-reports')) return { reports: [], latest: null }
+  if (u.includes('ai-health-analysis')) {
+    return { report: { id: 5, title: 'KI-Gesundheitsanalyse', createdAt: new Date().toISOString(), applied: [],
+      analysis: { summary: 'Alles ruhig.', findings: [{ area: 'Schlaf', observation: 'Wenig Schlaf in der Woche', possibleCauses: ['Stress'], recommendation: 'Feste Schlafenszeit' }],
+        prevention: ['Spaziergang'], disclaimer: 'Kein Arzt.',
+        plan: { sleepGoalHours: 8, breathing: [{ title: '4-7-8', minutes: 5 }], training: [], nutrition: {}, shopping: [] } } } }
+  }
+  if (u.includes('ai-health-plan')) {
+    return { applied: ['Schlafziel 8 h', 'Atemübung: 4-7-8'], report: { id: 5, title: 'KI-Gesundheitsanalyse', createdAt: new Date().toISOString(),
+      applied: ['Schlafziel 8 h', 'Atemübung: 4-7-8'],
+      analysis: { summary: 'Alles ruhig.', findings: [{ area: 'Schlaf', observation: 'Wenig Schlaf in der Woche', recommendation: 'Feste Schlafenszeit' }],
+        prevention: [], disclaimer: 'Kein Arzt.', plan: { sleepGoalHours: 8 } } } }
+  }
   return {}
 }
 
@@ -78,6 +91,32 @@ describe('Stats → Health', () => {
     expect(text).toMatch(/62 %/)
     for (const title of ['Herz & HFV', 'Schlaf', 'Blutdruck', 'SpO₂', 'Stress', 'Aufgaben & Medikamente']) expect(text).toContain(title)
     expect(host.querySelectorAll('svg').length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('the anonymised AI analysis shows its payload, the findings and applies the plan', async () => {
+    const host = await render(<HealthStatsSection />)
+    expect(host.textContent).toContain('KI-Gesundheits- & Statistik-Analyse')
+    const details = host.querySelector('details.ah-preview')
+    expect(details).toBeTruthy()
+    expect(details.querySelector('summary').textContent).toContain('Datenschutz-Vorschau')
+    const preview = details.querySelector('pre').textContent
+    expect(preview).toContain('avgSleepHours')
+    expect(preview).toContain('geschlecht')
+    // The preview is exactly the allowlisted aggregate payload.
+    expect(preview).not.toMatch(/Safwan|@|YSGfGCR/)
+
+    const analyze = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Anonymisierte Analyse starten'))
+    expect(analyze).toBeTruthy()
+    await act(async () => analyze.click())
+    await act(async () => {})
+    expect(host.textContent).toContain('Wenig Schlaf in der Woche')
+    expect(host.textContent).toContain('Feste Schlafenszeit')
+
+    const plan = [...host.querySelectorAll('button')].find(b => b.textContent.includes('vollständigen Trainings-'))
+    expect(plan).toBeTruthy()
+    await act(async () => plan.click())
+    await act(async () => {})
+    expect(host.textContent).toContain('Schlafziel 8 h')
   })
 
   it('the week/month/year filter re-asks the API for a shorter window', async () => {

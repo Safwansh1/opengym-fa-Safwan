@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Segmented } from './ui.jsx'
 import { healthHubGet } from './StayFitBuffer.jsx'
+import AiHealthAnalysis from './AiHealthAnalysis.jsx'
 import { todayISO, fmtNum } from '../lib/format.js'
 import './StatsHealth.css'
 
@@ -145,10 +146,36 @@ export function HealthStatsSection({ birthYear = null }) {
     return map
   }, [breathing])
   const rows = daysList.map(day => byDay.get(day) || { day })
+  const sleepAvg = avg(rows.map(r => r.sleep_min))
+  const deepAvg = avg(rows.map(r => r.sleep_deep))
+  const remAvg = avg(rows.map(r => r.sleep_rem))
+  const awakeAvg = avg(rows.map(r => r.sleep_awake))
+  const sleepGoal = num(data?.sleepGoalMin) || 480
+  const sleepDebt = Math.max(0, sleepGoal * rows.length - rows.reduce((a, r) => a + (num(r.sleep_min) || 0), 0))
+  const deepShare = sleepAvg ? Math.round((((deepAvg || 0) + (remAvg || 0)) / sleepAvg) * 100) : null
+  const rhrFirst = avg(rows.slice(0, Math.max(1, Math.floor(rows.length / 2))).map(r => r.resting_hr))
+  const rhrLast = avg(rows.slice(-Math.max(1, Math.floor(rows.length / 2))).map(r => r.resting_hr))
+  const hrvAvg = avg(hrv.map(p => p.value))
+  const hrvDelta = hrv.length >= 4 ? avg(hrv.slice(-Math.floor(hrv.length / 2)).map(p => p.value)) - avg(hrv.slice(0, Math.floor(hrv.length / 2)).map(p => p.value)) : null
+  const bpSys = avg(rows.map(r => r.bp_sys))
+  const bpDia = avg(rows.map(r => r.bp_dia))
+  const bpText = bpSys == null ? 'Noch keine Blutdruckwerte im Zeitraum.'
+    : bpSys < 120 && bpDia < 80 ? `Ø ${Math.round(bpSys)}/${Math.round(bpDia)} mmHg liegt im Normalbereich (< 120/80).`
+    : bpSys < 130 && bpDia < 85 ? `Ø ${Math.round(bpSys)}/${Math.round(bpDia)} mmHg ist leicht erhöht (120–129 systolisch). Beobachten, öfter messen.`
+    : `Ø ${Math.round(bpSys)}/${Math.round(bpDia)} mmHg ist erhöht (≥ 130/85). Salt, Schlaf und Stress lohnen einen Blick, und bei anhaltend hohen Werten bitte ärztlich abklären.`
+  const spo2Min = Math.min(...rows.map(r => num(r.spo2_avg)).filter(v => v != null), 99)
+  const temps = rows.map(r => num(r.skin_temp_c)).filter(v => v != null)
+  const tempBase = avg(temps)
+  const lastTemp = temps.length ? temps[temps.length - 1] : null
+  const tempDelta = lastTemp != null && tempBase != null ? Math.round((lastTemp - tempBase) * 10) / 10 : null
+  const breathMin = breathing.reduce((a, b) => a + (Number(b.minutes) || 0), 0)
+  const stressAvg = avg(rows.map(r => r.stress_avg))
+  const illness = data?.illness || []
 
   return <>
     <h2 className="stats-sect-h">Health</h2>
     <PeriodBar days={days} onChange={setDays} />
+    <AiHealthAnalysis />
     {error && <div className="card"><div className="muted small">Health Hub ist nicht erreichbar. {error}</div></div>}
     {!data && !error && <div className="card"><div className="muted small">Health-Daten laden…</div></div>}
     {data && <>
@@ -168,6 +195,14 @@ export function HealthStatsSection({ birthYear = null }) {
         <div className="sh-sub">HFV-Trend (ms)</div>
         {hrv.length >= 2 ? <Trend points={hrv.map(p => ({ day: p.day, value: p.value }))} color="var(--purple)" unit=" ms" digits={1} />
           : <div className="muted small sh-empty">Noch keine HFV-Messwerte importiert.</div>}
+        <p className="sh-report-text">
+          <b>Bericht:</b> Ruhepuls {rhrFirst == null || rhrLast == null ? '-' : `${Math.round(rhrFirst)} → ${Math.round(rhrLast)} bpm`}
+          {' '}({rhrFirst != null && rhrLast != null && rhrLast > rhrFirst + 3 ? 'steigend' : rhrFirst != null && rhrLast != null && rhrLast < rhrFirst - 3 ? 'fallend, gute Erholung' : 'stabil'}).
+          {' '}HFV Ø {hrvAvg == null ? '-' : fmt(hrvAvg, 1) + ' ms'}{hrvDelta == null ? '' : ` (${hrvDelta >= 0 ? '+' : ''}${fmt(hrvDelta, 1)} ms zur ersten Hälfte)`}.
+          {' '}{rhrLast != null && rhrFirst != null && rhrLast > rhrFirst + 3 && hrvDelta != null && hrvDelta < 0
+            ? 'Erhöhter Ruhepuls bei sinkender HFV ist ein Übertrainings-Signal: plane eine leichtere Woche und mehr Schlaf.'
+            : 'Herz-Kreislauf-Regeneration wirkt unauffällig. Nach harten Einheiten hilft lockere Bewegung.'}
+        </p>
       </Card>
 
       <Card title="🌙 Schlaf" sub={`Ø ${hourMin(avg(rows.map(r => r.sleep_min)))} · Tiefschlaf ${hourMin(avg(rows.map(r => r.sleep_deep)))} · REM ${hourMin(avg(rows.map(r => r.sleep_rem)))}`}>
@@ -181,11 +216,19 @@ export function HealthStatsSection({ birthYear = null }) {
             ]
           }))} />
         <div className="sh-legend"><span><i style={{ background: '#6366F1' }} />Tiefschlaf</span><span><i style={{ background: '#A78BFA' }} />REM</span><span><i style={{ background: '#38BDF8' }} />Leicht</span></div>
+        <p className="sh-report-text">
+          <b>Bericht:</b> {deepShare == null ? 'Noch zu wenig Schlafdaten.'
+            : `Tiefschlaf und REM machen zusammen ${deepShare} % deiner Nacht aus (gesund sind etwa 40–50 %).`}
+          {' '}Ø Aufwachen {awakeAvg == null ? '-' : Math.round(awakeAvg) + ' Min pro Nacht'}.
+          {' '}Schlafschuld gegenüber deinem Ziel von {hourMin(sleepGoal)}: <b>{hourMin(sleepDebt)}</b>.
+          {' '}Schritte: feste Schlafenszeit, 60 Min vorher keine großen Bildschirme, 4-7-8 vor dem Einschlafen, und das Schlafziel im KI-Plan anpassen, wenn du dauerhaft mehr brauchst.
+        </p>
       </Card>
 
       <Card title="🩺 Blutdruck" sub="Systolisch / Diastolisch in mmHg · grüner Bereich ist normal">
         <Trend points={rows.map(r => ({ day: r.day, value: r.bp_sys }))} color="var(--red)" unit=" mmHg" band={{ min: 90, max: 120 }} />
         <Trend points={rows.map(r => ({ day: r.day, value: r.bp_dia }))} color="var(--blue)" unit=" mmHg" band={{ min: 60, max: 80 }} />
+        <p className="sh-report-text"><b>Bericht:</b> {bpText} Der grüne Bereich markiert 90–120 systolisch und 60–80 diastolisch.</p>
       </Card>
 
       <Card title="🩸 SpO₂ & 🌡️ Hauttemperatur" sub="Sauerstoffsättigung und Abweichung der Hauttemperatur">
@@ -195,6 +238,13 @@ export function HealthStatsSection({ birthYear = null }) {
           return <Trend points={rows.map(r => ({ day: r.day, value: num(r.skin_temp_c) == null ? null : Math.round((num(r.skin_temp_c) - base) * 10) / 10 }))}
             color="var(--orange)" unit=" °C" digits={1} />
         })()}
+        <p className="sh-report-text">
+          <b>Bericht:</b> Niedrigste SpO₂ {spo2Min === 99 && !rows.some(r => num(r.spo2_avg) != null) ? '-' : fmt(spo2Min, 1) + ' %'}.
+          {' '}Hauttemperatur {tempDelta == null ? 'ohne Vergleichsbasis' : `${tempDelta >= 0 ? '+' : ''}${fmt(tempDelta, 1)} °C zum Zeitraum-Mittel`}.
+          {' '}{spo2Min < 94 || (tempDelta != null && tempDelta >= 0.5)
+            ? 'Das kann ein frühes Infektzeichen sein: heute schonen, viel trinken, Schlaf priorisieren, und bei anhaltendem Fieber ärztlich abklären.'
+            : 'Keine auffälligen Frühwarnzeichen. Werte im Blick behalten, wenn du dich krank fühlst.'}
+        </p>
       </Card>
 
       <Card title="🧘 Stress & 🫧 Atemübungen" sub={`Ø Stress ${fmt(avg(rows.map(r => r.stress_avg)))} · ${Math.round(breathing.reduce((a, b) => a + (Number(b.minutes) || 0), 0))} Atem-Minuten`}>
@@ -203,6 +253,14 @@ export function HealthStatsSection({ birthYear = null }) {
           label: weekdayOf(r.day), tip: `${dayShort(r.day)} · ${fmt(breathingByDay.get(r.day) || 0, 1)} min`,
           parts: [{ value: breathingByDay.get(r.day) || 0, color: '#2DD4BF' }]
         }))} />
+        <p className="sh-report-text">
+          <b>Bericht:</b> Ø Stress-Score {fmt(stressAvg)} · {Math.round(breathMin)} Atem-Minuten im Zeitraum.
+          {' '}{(stressAvg || 0) >= 50
+            ? 'Hoher Stress: zwei kurze Atemübungen täglich (4-7-8 oder Box), dazu ein Spaziergang nach dem Training.'
+            : breathMin / Math.max(1, rows.length) < 2
+              ? 'Stress wirkt moderat, aber du atmest selten: schon 2–3 Minuten täglich beruhigen das Nervensystem messbar.'
+              : 'Stress und Atempraxis sind im guten Bereich. Atemübungen weiter als Puffer nach harten Tagen nutzen.'}
+        </p>
       </Card>
 
       <Card title="✅ Aufgaben & Medikamente" sub={`${tasks.done || 0} von ${tasks.planned || 0} geplanten Slots · Wasser ${fmt(tasks.waterMl)} ml`}>
@@ -212,6 +270,22 @@ export function HealthStatsSection({ birthYear = null }) {
           label: weekdayOf(r.day), tip: `${dayShort(r.day)} · ${fmt(r.water_ml)} ml`,
           parts: [{ value: num(r.water_ml) || 0, color: '#38BDF8' }]
         }))} />
+      </Card>
+
+      <Card title="🤒 Krankentagebuch & Symptom-Verlauf" sub={`${illness.length} krank gemeldete ${illness.length === 1 ? 'Tag' : 'Tage'} im Zeitraum`}>
+        {illness.length === 0 && <div className="muted small sh-empty">Keine Krankentage im Zeitraum. Gut so.</div>}
+        {illness.map(d => <div key={d.id} className="sh-illness">
+          <div className="sh-illness-head"><b>{dayShort(d.day)}.{d.day.slice(0, 4)}</b>
+            <span className="muted small">{Array.isArray(d.symptoms) && d.symptoms.length ? d.symptoms.join(' · ') : 'ohne Symptome'}</span></div>
+          {(d.cause || d.meds || d.notes) && <div className="sh-illness-meta">
+            {d.cause && <span>Auslöser: {d.cause}</span>}
+            {d.meds && <span>Medikamente: {d.meds}</span>}
+            {d.notes && <span>{d.notes}</span>}
+          </div>}
+        </div>)}
+        {illness.length > 0 && <p className="sh-report-text"><b>Bericht:</b> {illness.length >= 4
+          ? 'Mehrere Krankentage im Zeitraum: zusammen mit Schlaf und Trainingslast lohnt eine ruhigere Woche und ggf. ein Arztbesuch.'
+          : 'Einzelne Krankentage sind normal. Achte auf Schlaf, Flüssigkeit und die Rückkehr ins Training erst nach der Erholung.'}</p>}
       </Card>
     </>}
   </>

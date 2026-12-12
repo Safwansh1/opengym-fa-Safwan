@@ -119,6 +119,14 @@ describe('Health Hub renders without the error boundary', () => {
       expect(host.textContent).toContain(tab)
     }
   })
+  it('Konto → Übungen & Atem-Studio renders', async () => {
+    const host = await render(<HealthHub initialTab="account" />)
+    const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'Übungen & Atem-Studio')
+    expect(tab).toBeTruthy()
+    await act(async () => tab.click())
+    await act(async () => {})
+    expect(host.textContent).toContain('Atem-Studio')
+  })
   it('a Settings link opens the named Konto section', async () => {
     window.location.hash = '#/health-hub/account?sub=ki'
     const host = await render(<HealthHub initialTab="account" />)

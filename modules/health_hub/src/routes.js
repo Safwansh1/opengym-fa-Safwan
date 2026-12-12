@@ -37,6 +37,7 @@ import {
 import { nutritionSummary, nutritionBuffer } from './nutrition/summary.js'
 import { analyzeMealPhoto, generateCoachPlan } from './nutrition/ai.js'
 import { getOnboarding, saveOnboarding, prognosis, completeOnboarding } from './nutrition/onboarding.js'
+import { generateHealthAnalysis, saveHealthReport, latestHealthReport, listHealthReports, applyHealthPlan } from './nutrition/health-ai.js'
 import { weekStartOf } from './nutrition/calc.js'
 
 const PREFIX = '/health-hub/api'
@@ -507,7 +508,9 @@ export async function handle(req, res, url) {
           breathing: breathing.map(r => ({
             at: r.started_at, minutes: Math.round((Number(r.duration_s) || 0) / 6) / 10, name: r.exercise_name
           })),
-          tasks: taskStats(uid, from, to)
+          tasks: taskStats(uid, from, to),
+          illness: listIllnessDays(uid).filter(d => d.day >= from && d.day <= to),
+          sleepGoalMin: get('SELECT sleep_goal_min FROM profiles WHERE uid = ?', uid)?.sleep_goal_min ?? null
         })
       }
       if (method === 'GET' && route === '/widget-summary') {
@@ -568,6 +571,18 @@ export async function handle(req, res, url) {
       }
       if (method === 'POST' && route === '/nutrition/onboarding/complete') {
         return json(res, 200, completeOnboarding(uid, await readJson(req), { st: await state(req), today }))
+      }
+      if (method === 'GET' && route === '/ai-health-reports') {
+        return json(res, 200, { reports: listHealthReports(uid), latest: latestHealthReport(uid) })
+      }
+      if (method === 'POST' && route === '/ai-health-analysis') {
+        const body = await readJson(req)
+        const out = await generateHealthAnalysis({ ai: getAiSettings(uid, { includeKey: true }), payload: body.payload || body.stats || {} })
+        return json(res, 200, { report: saveHealthReport(uid, out), text: out.text })
+      }
+      if (method === 'POST' && route === '/ai-health-plan') {
+        const body = await readJson(req)
+        return json(res, 200, applyHealthPlan(uid, body.reportId))
       }
       if (method === 'GET' && route === '/nutrition/foods') {
         return json(res, 200, { foods: searchFoods(uid, params.get('q'), params.get('limit')) })

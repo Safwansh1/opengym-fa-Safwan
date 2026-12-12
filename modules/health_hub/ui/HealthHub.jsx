@@ -2288,11 +2288,6 @@ function AtemStudio({ design, onDesign }) {
   }, [])
   useEffect(() => { load() }, [load])
 
-  useEffect(() => {
-    let alive = true
-    getJson(`nutrition/buffer?day=${effDay}`).then(d => { if (alive) setStayBuffer(d) }).catch(() => { if (alive) setStayBuffer(null) })
-    return () => { alive = false }
-  }, [effDay, breathKey])
   useEffect(() => () => {
     try { prevRef.current.stop?.() } catch {}
     if (prevRef.current.ctx) { try { prevRef.current.ctx.close() } catch {} }
@@ -3625,6 +3620,13 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   }, [from, effDay])
 
   useEffect(() => { load() }, [load])
+
+  // The Stay Fit tile's numbers: the same buffer Start shows, refreshed when the day changes.
+  useEffect(() => {
+    let alive = true
+    getJson(`nutrition/buffer?day=${effDay}`).then(d => { if (alive) setStayBuffer(d) }).catch(() => { if (alive) setStayBuffer(null) })
+    return () => { alive = false }
+  }, [effDay, breathKey])
 
   useEffect(() => {
     if (tab === 'activities' && !activities) {

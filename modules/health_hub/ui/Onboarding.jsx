@@ -10,6 +10,7 @@ import { useStore } from '../../../frontend/src/store/useStore.js'
 import { lastBW } from '../../../frontend/src/lib/history.js'
 import { latestMeasurement, normalizeMeasurementEntry, normalizeMeasurementsState } from '../../../frontend/src/lib/measurements.js'
 import { todayISO } from '../../../frontend/src/lib/format.js'
+import AiHealthAnalysis from '../../../frontend/src/components/AiHealthAnalysis.jsx'
 
 function apiBase() {
   const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
@@ -313,6 +314,10 @@ export function OnboardingWizard({ onDone }) {
         ? <button type="button" className="hh-btn primary" disabled={busy} onClick={() => go(step + 1)}>{busy ? 'Speichert…' : 'Weiter'}</button>
         : <button type="button" className="hh-btn secondary" onClick={() => setStep(4)}>Angaben ändern</button>}
     </div>
+
+    {/* The same anonymised analysis as in Statistik → Health, so the plan and the report are
+        one place in the KI-Plan flow too. */}
+    <AiHealthAnalysis id="ki-plan-health-analysis" />
   </div>
 }
 

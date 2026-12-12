@@ -36,3 +36,38 @@
 .sh-report { background: var(--surface-2); border-radius: var(--r, 12px); padding: 10px; display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-footnote, .8rem); color: var(--label-2); }
 .sh-report b { color: var(--label); }
 .sh-link { color: var(--acc-ink); font-weight: 650; font-size: var(--fs-footnote, .8rem); }
+
+/* ---- detailed reports ---- */
+.sh-report-text {
+  margin: 8px 0 0; font-size: var(--fs-caption, .74rem); line-height: 1.5; color: var(--label-2);
+  background: var(--surface-2, transparent); border-radius: var(--r, 12px); padding: 8px 10px;
+}
+.sh-report-text b { color: var(--label); }
+.sh-illness { border-bottom: 1px solid var(--sep); padding: 7px 0; }
+.sh-illness:last-of-type { border-bottom: none; }
+.sh-illness-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: var(--fs-footnote, .8rem); }
+.sh-illness-meta { display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--label-3); font-size: var(--fs-caption, .7rem); margin-top: 2px; }
+
+/* ---- the anonymised AI analysis ---- */
+.ah-card { display: flex; flex-direction: column; gap: 10px; }
+.ah-head h2 { font-size: var(--fs-body, 1rem); font-weight: 650; }
+.ah-preview summary { cursor: pointer; font-size: var(--fs-footnote, .8rem); color: var(--label-2); font-weight: 600; }
+.ah-preview pre {
+  margin: 8px 0 4px; padding: 10px; border-radius: var(--r, 12px); background: var(--surface-2, rgba(128,128,128,.1));
+  font-size: .68rem; line-height: 1.4; overflow-x: auto; max-height: 260px;
+}
+.ah-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ah-error { color: var(--red); font-size: var(--fs-footnote, .8rem); }
+.ah-note { color: var(--green, #34D399); font-size: var(--fs-footnote, .8rem); }
+.ah-report { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--sep); padding-top: 10px; }
+.ah-report-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.ah-summary { margin: 0; font-size: var(--fs-footnote, .82rem); line-height: 1.5; color: var(--label-2); }
+.ah-finding { background: var(--surface-2, transparent); border-radius: var(--r, 12px); padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
+.ah-area { font-weight: 700; font-size: var(--fs-footnote, .8rem); color: var(--acc-ink); }
+.ah-finding p { margin: 0; font-size: var(--fs-caption, .74rem); line-height: 1.45; color: var(--label-2); }
+.ah-line { display: grid; grid-template-columns: 108px 1fr; gap: 8px; font-size: var(--fs-caption, .72rem); color: var(--label-2); }
+.ah-line span:first-child { color: var(--label-3); font-weight: 600; }
+.ah-list { margin: 0; padding-inline-start: 18px; font-size: var(--fs-caption, .74rem); line-height: 1.45; color: var(--label-2); }
+.ah-plan-btn { white-space: normal; text-align: start; height: auto; padding: 10px 14px; }
+.ah-applied { margin: 0; padding-inline-start: 18px; font-size: var(--fs-caption, .72rem); color: var(--green, #34D399); }
+.ah-disclaimer { margin: 0; font-size: var(--fs-caption, .7rem); color: var(--label-3); }
