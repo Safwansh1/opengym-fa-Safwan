@@ -95,14 +95,26 @@ describe('Stay Fit studio on Start', () => {
     const host = await render(<><StayFitGauge gauge={{ value: 1605, clamped: 1200, pct: 1, tone: 'deficit' }} /><StayFitGauge gauge={{ value: 300, clamped: 300, pct: 0.625, tone: 'deficit' }} /></>)
     expect(host.textContent).toMatch(/1[.,]605/)
     expect(host.querySelector('line[stroke="#fff"]')).toBeTruthy()
-    // Two gauges on one page must not share a gradient id: the second arc would point at the
-    // first instance's gradient.
-    const ids = [...host.querySelectorAll('linearGradient')].map(g => g.id)
-    expect(ids).toHaveLength(2)
-    expect(new Set(ids).size).toBe(2)
-    const arcs = [...host.querySelectorAll('path')].filter(p => p.getAttribute('stroke')?.startsWith('url('))
-    expect(arcs.length).toBe(2)
-    expect(arcs[0].getAttribute('stroke')).not.toBe(arcs[1].getAttribute('stroke'))
+    // No gradient and no url(#...) reference anywhere: the arc is five direct-hex segments,
+    // which is what finally made it visible.
+    expect(host.querySelector('linearGradient')).toBeNull()
+    expect(host.innerHTML).not.toMatch(/url\(#/)
+    const segments = [...host.querySelectorAll('g.sf-gauge-arcs path')]
+    expect(segments).toHaveLength(10) // 5 per gauge, two gauges
+    const colors = new Set(segments.map(p => p.getAttribute('stroke')))
+    for (const c of ['#EF4444', '#F97316', '#FACC15', '#A3E635', '#10B981']) expect(colors.has(c)).toBe(true)
+    for (const p of segments) {
+      expect(p.getAttribute('fill')).toBe('none')
+      expect(p.getAttribute('stroke-width')).toBe('14')
+      expect(p.style.stroke).toMatch(/^#[0-9A-F]{6}$/)
+    }
+    // The dark track behind them is there too.
+    expect(host.querySelector('path[stroke="rgba(255,255,255,0.14)"]')).toBeTruthy()
+    // The scale is coloured like the arc.
+    const labels = [...host.querySelectorAll('text')].map(t => [t.textContent, t.getAttribute('fill')])
+    expect(labels).toContainEqual(['−1200', '#EF4444'])
+    expect(labels).toContainEqual(['0', '#FACC15'])
+    expect(labels).toContainEqual(['+1200', '#10B981'])
   })
 
   it('one-tap amounts follow the food: half a piece, grams, millilitres', () => {

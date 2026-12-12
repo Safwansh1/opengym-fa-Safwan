@@ -40,7 +40,7 @@
 /* ---- gauge ---- */
 .sf-gauge { position: relative; max-width: 320px; width: 100%; margin: 2px auto 0; }
 .sf-gauge svg { width: 100%; height: auto; display: block; }
-.sf-gauge-center { margin-top: -40px; text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
+.sf-gauge-center { margin-top: -46px; text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
 .sf-gauge-center span { font-size: .72rem; color: var(--sf-label-2); }
 .sf-gauge-center strong { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .sf-gauge-center small { font-size: .66rem; color: var(--sf-label-3); }
@@ -158,9 +158,9 @@
 .stayfit-field > span { color: var(--label-2); font-size: var(--fs-caption); }
 
 /* ---- the calorie traffic light ---- */
-.sf-gauge.tone-surplus .sf-gauge-arc { filter: drop-shadow(0 0 7px rgba(239, 68, 68, .85)); }
-.sf-gauge.tone-under .sf-gauge-arc { filter: drop-shadow(0 0 7px rgba(245, 158, 11, .65)); }
-.sf-gauge.tone-optimal .sf-gauge-arc { filter: drop-shadow(0 0 7px rgba(16, 185, 129, .55)); }
+.sf-gauge.tone-surplus .sf-gauge-arcs { filter: drop-shadow(0 0 6px rgba(239, 68, 68, .8)); }
+.sf-gauge.tone-under .sf-gauge-arcs { filter: drop-shadow(0 0 6px rgba(245, 158, 11, .6)); }
+.sf-gauge.tone-optimal .sf-gauge-arcs { filter: drop-shadow(0 0 6px rgba(16, 185, 129, .5)); }
 
 .sf-ampel {
   border-radius: 12px; padding: 9px 12px; font-size: .78rem; line-height: 1.4;

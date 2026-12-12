@@ -9,7 +9,7 @@
  * German labels on purpose: this is the Health Hub feature, and that module is German-only
  * (modules/health_hub/ui/HealthHub.jsx), so it reads the same in both places.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { Button } from './ui.jsx'
@@ -156,54 +156,58 @@ export function ampelOf({ consumption = 0, intake = 0, rest = 0 } = {}) {
 
 /** Huawei's Stay Fit semicircle: red at -1200 (over eating), orange at -600, lime around 0 to
  * +600, emerald at +1200 (a deep deficit), a green target mark at +900 and a white needle. */
+/* The five arc segments, drawn with direct hex colours and no gradient or url(#...) at all:
+ * a gradient reference silently failed in this CSS setup and left the arc invisible. The
+ * geometry is the one from the design (viewBox 310 x 160, centre 155/136, radius 108). */
+const GAUGE_C = { cx: 155, cy: 136, r: 108 }
+const GAUGE_SEGMENTS = [
+  { from: [47, 136], to: [67.6, 72.5], color: '#EF4444', round: true },
+  { from: [71.5, 67.5], to: [118.5, 34.4], color: '#F97316', round: false },
+  { from: [124.5, 32.2], to: [185.5, 32.2], color: '#FACC15', round: false },
+  { from: [191.5, 34.4], to: [238.5, 67.5], color: '#A3E635', round: false },
+  { from: [242.4, 72.5], to: [263, 136], color: '#10B981', round: true }
+]
+const GAUGE_SCALE = [
+  { x: 47, label: '−1200', color: '#EF4444' }, { x: 101, label: '−600', color: '#F97316' },
+  { x: 155, label: '0', color: '#FACC15' }, { x: 209, label: '600', color: '#A3E635' },
+  { x: 263, label: '+1200', color: '#10B981' }
+]
+
 export function StayFitGauge({ gauge }) {
   const g = gauge || { pct: 0.5, value: 0 }
   const pct = Math.max(0, Math.min(1, Number(g.pct) || 0))
-  const angle = -180 + pct * 180
-  // One gradient per mounted gauge: two cards on one page used to share an id, and the second
-  // arc then pointed at the first instance's gradient (and vanished when that one unmounted).
-  const rawId = useId()
-  const gradId = 'sfGaugeGrad-' + rawId.replace(/[^A-Za-z0-9_-]/g, '')
-  const rad = deg => (deg * Math.PI) / 180
-  const polar = (r, deg) => [120 + r * Math.cos(rad(deg)), 122 + r * Math.sin(rad(deg))]
-  const arc = (r, from, to) => {
-    const [x1, y1] = polar(r, from)
-    const [x2, y2] = polar(r, to)
-    return `M ${x1} ${y1} A ${r} ${r} 0 ${Math.abs(to - from) > 180 ? 1 : 0} 1 ${x2} ${y2}`
+  // Point on the arc: pct 0 is the left end, 1 the right end, over the top.
+  const point = (r, p) => {
+    const a = Math.PI * (1 - p)
+    return [GAUGE_C.cx + r * Math.cos(a), GAUGE_C.cy - r * Math.sin(a)]
   }
-  // The needle and the target mark are short ticks at the outer rim, never lines across the
-  // middle: the deficit number has to stay readable on its own.
-  const needleA = polar(84, angle)
-  const needleB = polar(101, angle)
-  const targetA = polar(96, -180 + 0.875 * 180)
-  const targetB = polar(114, -180 + 0.875 * 180)
+  // A short white tick at the outer rim keeps the centre free for the number.
+  const needleA = point(88, pct)
+  const needleB = point(105, pct)
+  const targetA = point(100, 0.875)
+  const targetB = point(117, 0.875)
   const value = Number(g.value) || 0
   const tone = ['surplus', 'under', 'optimal'].includes(g.tone) ? g.tone : 'optimal'
   const toneColor = tone === 'surplus' ? '#EF4444' : tone === 'under' ? '#FDE68A' : '#6EE7B7'
   return <div className={'sf-gauge tone-' + tone} role="img" aria-label={`Kalorienbilanz ${fmt(value)} kcal`}>
-    <svg viewBox="0 0 240 140" aria-hidden="true">
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#EF4444" />
-          <stop offset="0.25" stopColor="#F59E0B" />
-          <stop offset="0.5" stopColor="#FACC15" />
-          <stop offset="0.75" stopColor="#A3E635" />
-          <stop offset="1" stopColor="#10B981" />
-        </linearGradient>
-      </defs>
-      <path d={arc(104, -180, 180)} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="16" strokeLinecap="round" />
-      <path className="sf-gauge-arc" d={arc(104, -180, 180)} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" strokeLinecap="round"
-        style={{ fill: 'none', stroke: `url(#${gradId})`, strokeWidth: 14, strokeLinecap: 'round' }} />
+    <svg viewBox="0 0 310 160" aria-hidden="true">
+      <path d="M 47 136 A 108 108 0 0 1 263 136" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={14} strokeLinecap="round"
+        style={{ fill: 'none', stroke: 'rgba(255,255,255,0.14)', strokeWidth: 14, opacity: 1 }} />
+      <g className="sf-gauge-arcs">
+        {GAUGE_SEGMENTS.map((seg, i) => <path key={i}
+          d={`M ${seg.from[0]} ${seg.from[1]} A 108 108 0 0 1 ${seg.to[0]} ${seg.to[1]}`}
+          fill="none" stroke={seg.color} strokeWidth={14} strokeLinecap={seg.round ? 'round' : 'butt'} opacity={1}
+          style={{ fill: 'none', stroke: seg.color, strokeWidth: 14, opacity: 1 }} />)}
+      </g>
       <line x1={targetA[0]} y1={targetA[1]} x2={targetB[0]} y2={targetB[1]} stroke="#34D399" strokeWidth="4" strokeLinecap="round" />
       <line x1={needleA[0]} y1={needleA[1]} x2={needleB[0]} y2={needleB[1]} stroke="#fff" strokeWidth="4" strokeLinecap="round" />
+      {GAUGE_SCALE.map(t => <text key={t.label} x={t.x} y={156} textAnchor="middle" fontSize="9.5" fontWeight="600"
+        fill={t.color} style={{ fill: t.color }}>{t.label}</text>)}
     </svg>
     <div className="sf-gauge-center">
       <span>Kaloriendefizit</span>
       <strong style={{ color: toneColor }}>{fmt(value)}</strong>
       <small>{value < 0 ? 'kcal Überschuss' : 'kcal'}</small>
-    </div>
-    <div className="sf-gauge-scale" aria-hidden="true">
-      <span>−1200</span><span>−600</span><span>0</span><span>600</span><span>+1200</span>
     </div>
   </div>
 }
