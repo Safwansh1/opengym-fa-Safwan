@@ -134,7 +134,7 @@ describe('Plan — a combined day (combine routines)', () => {
     mount()
     const mon = day('Monday')
     expect(mon.querySelector('.tt').textContent).toBe('Push + Core')
-    expect(mon.querySelector('.ss').textContent).toBe('2 routines')
+    expect(mon.querySelector('.ss').textContent).toBe('2 routines · 17:30–19:00')
   })
 
   it('an empty day is a rest day, one tappable row', () => {

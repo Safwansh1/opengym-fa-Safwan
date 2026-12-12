@@ -99,6 +99,11 @@ export const DEF = {
   // The weekly-rate corridor on the body-weight card (#759, lib/bodyweight.js rateCorridor).
   rateGoal: null,
   bodyweight: [], routines: [], week: {}, dayPlan: {},
+  // When the plan is meant to happen (lib/training-window.js): a plan-wide { start, end }
+  // in HH:MM, which a routine may override with winStart/winEnd, and a per-day snooze
+  // ({ [iso]: minutes }) the “später trainieren” press writes. Only the Home reminder and
+  // the plan read them; the workout itself starts whenever it starts.
+  trainWindow: { start: '17:30', end: '19:00' }, trainSnooze: {},
   // A note per day off (#261): { [iso]: { tag, text, _ts } } (lib/day-notes.js). A noted day is
   // excused from the missed-day nudge; each day merges on its own stamp (lib/sync-merge.js).
   dayNotes: {},

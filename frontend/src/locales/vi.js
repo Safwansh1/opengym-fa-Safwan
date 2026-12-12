@@ -5863,4 +5863,16 @@ export default {
   "Preview on": "Xem trước trên",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "ngắn hơn",
+  "Training window": "Khung tập luyện",
+  "Train later": "Tập sau",
+  "No time today": "Hôm nay không có thời gian",
+  "Training time is now": "Đã đến giờ tập",
+  "Default for every training day": "Default for every training day",
+  "Calendar file (.ics)": "Calendar file (.ics)",
+  "Every training day and its window, for Apple Calendar, Outlook or Google.": "Every training day and its window, for Apple Calendar, Outlook or Google.",
+  "Import into Google Calendar": "Import into Google Calendar",
+  "Saves the file, then opens Google Calendar’s import page.": "Saves the file, then opens Google Calendar’s import page.",
+  "Calendar file saved.": "Calendar file saved.",
+  "Start now": "Bắt đầu ngay",
+  "Train later (+2 h)": "Train later (+2 h)",
 };

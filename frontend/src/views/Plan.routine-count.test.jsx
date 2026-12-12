@@ -55,7 +55,7 @@ describe('Plan — the day header counts its routines', () => {
   it('names the exercises of a single routine, and counts the routines of a combined day', () => {
     mocks.S.week = { 1: ['r1'], 2: ['r1', 'r2'] }
     mount()
-    expect(countOn('Monday')).toBe('0 exercises')
-    expect(countOn('Tuesday')).toBe('2 routines')
+    expect(countOn('Monday')).toBe('0 exercises · 17:30–19:00')
+    expect(countOn('Tuesday')).toBe('2 routines · 17:30–19:00')
   })
 })

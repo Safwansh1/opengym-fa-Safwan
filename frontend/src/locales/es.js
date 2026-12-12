@@ -5897,4 +5897,16 @@ export default {
   "Preview on": "Vista previa en",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "un poco más corto",
+  "Training window": "Ventana de entrenamiento",
+  "Train later": "Entrenar más tarde",
+  "No time today": "Hoy no tengo tiempo",
+  "Training time is now": "Es hora de entrenar",
+  "Default for every training day": "Predeterminado para cada día de entrenamiento",
+  "Calendar file (.ics)": "Archivo de calendario (.ics)",
+  "Every training day and its window, for Apple Calendar, Outlook or Google.": "Cada día de entrenamiento y su ventana, para Apple Calendario, Outlook o Google.",
+  "Import into Google Calendar": "Importar en Google Calendar",
+  "Saves the file, then opens Google Calendar’s import page.": "Guarda el archivo y abre la página de importación de Google Calendar.",
+  "Calendar file saved.": "Archivo de calendario guardado.",
+  "Start now": "Empezar ahora",
+  "Train later (+2 h)": "Entrenar más tarde (+2 h)",
 }

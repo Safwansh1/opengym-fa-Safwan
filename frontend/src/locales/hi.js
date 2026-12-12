@@ -5897,4 +5897,16 @@ export default {
   "Preview on": "प्रीव्यू यहां",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "थोड़ा छोटा",
+  "Training window": "प्रशिक्षण अवधि",
+  "Train later": "बाद में प्रशिक्षण",
+  "No time today": "आज समय नहीं है",
+  "Training time is now": "अब प्रशिक्षण का समय है",
+  "Default for every training day": "Default for every training day",
+  "Calendar file (.ics)": "Calendar file (.ics)",
+  "Every training day and its window, for Apple Calendar, Outlook or Google.": "Every training day and its window, for Apple Calendar, Outlook or Google.",
+  "Import into Google Calendar": "Import into Google Calendar",
+  "Saves the file, then opens Google Calendar’s import page.": "Saves the file, then opens Google Calendar’s import page.",
+  "Calendar file saved.": "Calendar file saved.",
+  "Start now": "अभी शुरू करें",
+  "Train later (+2 h)": "Train later (+2 h)",
 }

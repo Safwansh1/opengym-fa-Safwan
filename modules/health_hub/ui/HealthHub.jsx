@@ -5,10 +5,16 @@
  *
  * All data comes from the module's own API under /health-hub/api. Nothing here writes to the
  * openGym store or the core document; strength workouts are shown read only. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useStore } from '../../../frontend/src/store/useStore.js'
 import { AvatarSection } from '../../../frontend/src/components/Avatar.jsx'
 import { effectiveRoutineIds, effectiveRoutines } from '../../../frontend/src/lib/history.js'
+import { windowForDay, windowLabel, routinesWindow, planWindow } from '../../../frontend/src/lib/training-window.js'
+import Heatmap from '../../../frontend/src/components/Heatmap.jsx'
+import { RuleOptions } from '../../../frontend/src/components/StreakRule.jsx'
+import { currentRule, setStreakRule } from '../../../frontend/src/lib/streak-rule.js'
+import { streakInfo } from '../../../frontend/src/lib/streak.js'
+import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../../../frontend/src/lib/calendar-export.js'
 import { startFlow } from '../../../frontend/src/sheets.jsx'
 import './health-hub.css'
 
@@ -822,90 +828,103 @@ const pearson = (xs, ys) => {
  * an interactive chart whose bars drive the headline value, and the metric's
  * own insight sections (hypnogram, body composition, stress bands, SpO2
  * ranges, blood-pressure lines, skin-temperature deviation, heart insights). */
-/* Medical EKG trace for Herzfrequenz -> Tag: one P-QRS-T complex per measured
- * hour on a flat baseline (P bump, Q dip, sharp R spike to the hour's max bpm,
- * deep S dip, T wave), hours without a reading stay on the baseline. Hover or
- * tap an hour to move the red marker + crosshair and drive the headline. */
-function EcgChart({ points, onSelect }) {
+/* Heart rate -> Tag: a fine red pulse line on a fixed 20-220 bpm scale, one
+ * short pulse per measurement at its exact clock time. Every peak lands on its
+ * bpm and the trace never dips below the X axis, so a lone reading is a single
+ * pulse with a glowing dot instead of a row of empty zero-hours. The area under
+ * the trace fades from red to transparent; ticks sit on the right and the
+ * 00:00 / 06:00 / 12:00 / 18:00 / 23:59 labels on the bottom. */
+const clockOf = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const dayFraction = at => {
+  const d = new Date(at)
+  return (d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60) / 1440
+}
+
+function PulseChart({ samples, onSelect }) {
   const [active, setActive] = useState(null)
-  const filled = (points || []).filter(p => num(p.max) != null || num(p.value) != null)
-  if (!filled.length) return <div className="hh-empty-chart">Keine Herzfrequenz-Messwerte an diesem Tag</div>
-  const W = 640, H = 210, PADL = 34, PADR = 10, PADT = 18, PADB = 30
-  const yMaxVal = Math.max(120, Math.max(...filled.map(p => num(p.max) ?? num(p.value))) * 1.15)
-  const yBase = H - PADB
-  const Y = v => yBase - (v / yMaxVal) * (H - PADT - PADB)
-  const step = (W - PADL - PADR) / 23
-  const X = i => PADL + i * step
+  const gradientId = 'hh-pulse-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const clean = (samples || [])
+    .map(s => ({ at: s.at, value: num(s.value) }))
+    .filter(s => s.value != null && s.at)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  if (!clean.length) return <div className="hh-empty-chart">Keine Herzfrequenz-Messwerte an diesem Tag</div>
+  const W = 640, H = 220, PADL = 10, PADR = 38, PADT = 14, PADB = 30
+  const plotW = W - PADL - PADR
+  const plotH = H - PADT - PADB
+  const MINV = 20, MAXV = 220
+  const Y = v => PADT + (1 - (Math.max(MINV, Math.min(MAXV, v)) - MINV) / (MAXV - MINV)) * plotH
+  const X = at => PADL + dayFraction(at) * plotW
+  const base = Y(MINV)
+  let minGap = plotW
+  for (let i = 1; i < clean.length; i++) minGap = Math.min(minGap, X(clean[i].at) - X(clean[i - 1].at))
+  const w = clean.length === 1 ? plotW * 0.032 : Math.max(2.4, Math.min(plotW * 0.02, minGap * 0.34))
   const pts = []
-  const push = (x, y) => pts.push(`${x.toFixed(1)},${y.toFixed(1)}`)
-  push(X(0) - step / 2, yBase)
-  points.forEach((p, i) => {
-    const cx = X(i)
-    const v = num(p.max) ?? num(p.value)
-    const nextX = i < 23 ? X(i + 1) - step / 2 : X(i) + step / 2
-    if (v == null) { push(nextX, yBase); return }
-    const peak = Y(v)
-    const h = yBase - peak
-    const w = step * 0.34
-    push(cx - w * 1.25, yBase)
-    push(cx - w * 1.05, yBase - h * 0.10)
-    push(cx - w * 0.82, yBase - h * 0.15)
-    push(cx - w * 0.60, yBase - h * 0.08)
-    push(cx - w * 0.45, yBase)
-    push(cx - w * 0.28, yBase + h * 0.12)
-    push(cx - w * 0.10, yBase + h * 0.25)
-    push(cx, peak)
-    push(cx + w * 0.10, yBase + h * 0.30)
-    push(cx + w * 0.24, yBase + h * 0.18)
-    push(cx + w * 0.45, yBase)
-    push(cx + w * 0.68, yBase - h * 0.20)
-    push(cx + w * 0.92, yBase - h * 0.24)
-    push(cx + w * 1.15, yBase - h * 0.10)
-    push(cx + w * 1.35, yBase)
-    push(nextX, yBase)
+  clean.forEach(s => {
+    const x = X(s.at)
+    const py = Y(s.value)
+    const shoulder = base - (base - py) * 0.32
+    pts.push([x - w, base], [x - w * 0.55, base], [x - w * 0.22, shoulder],
+      [x, py], [x + w * 0.22, shoulder], [x + w * 0.55, base], [x + w, base])
   })
-  const has = i => num(points[i].max) != null || num(points[i].value) != null
-  const hover = i => { if (!has(i)) return; setActive(i); onSelect?.(points[i]) }
+  const line = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
+  const area = `M ${PADL},${base.toFixed(1)} L ${line} L ${(PADL + plotW).toFixed(1)},${base.toFixed(1)} Z`
+  const cur = active != null ? clean[active] : null
+  const hover = i => { setActive(i); onSelect?.({ label: clockOf(clean[i].at), value: clean[i].value, at: clean[i].at }) }
   const choose = i => {
-    if (!has(i)) return
     const next = active === i ? null : i
     setActive(next)
-    onSelect?.(next == null ? null : points[next])
+    onSelect?.(next == null ? null : { label: clockOf(clean[next].at), value: clean[next].value, at: clean[next].at })
   }
-  const cur = active != null ? points[active] : null
-  const curMax = cur ? (num(cur.max) ?? num(cur.value)) : null
+  const hit = Math.max(18, Math.min(44, minGap || 32))
+  const yTicks = [220, 170, 120, 70, 20]
+  const xTicks = [[0, '00:00'], [0.25, '06:00'], [0.5, '12:00'], [0.75, '18:00'], [1, '23:59']]
+  const showDot = clean.length === 1 || cur
+  const dot = showDot ? (cur || clean[0]) : null
   return <div className="hh-chartwrap">
-    <div className="hh-ecgwrap">
-      <svg viewBox={`0 0 ${W} ${H}`} className="hh-ecg" role="img" aria-label="EKG Herzfrequenz Tageskurve">
-        {[60, 90, 120].filter(v => v < yMaxVal + 1).map(v =>
-          <g key={v}>
-            <line x1={PADL} x2={W - PADR} y1={Y(v)} y2={Y(v)} stroke="rgba(255,255,255,.09)" strokeDasharray="3 5" />
-            <text x={4} y={Y(v) + 3} fill="#8b98ad" fontSize="10">{v}</text>
-          </g>)}
-        {points.map((p, i) => <line key={'g' + i} x1={X(i)} x2={X(i)} y1={PADT} y2={yBase} stroke="rgba(255,255,255,.05)" />)}
-        <line x1={PADL} x2={W - PADR} y1={yBase} y2={yBase} stroke="rgba(255,255,255,.25)" strokeWidth="1" />
-        <polyline points={pts.join(' ')} fill="none" stroke="#EF4444" strokeWidth="2.3" strokeLinejoin="round" strokeLinecap="round" />
-        {cur && curMax != null && <g>
-          <line x1={X(active)} x2={X(active)} y1={PADT} y2={yBase} stroke="rgba(239,68,68,.55)" strokeDasharray="4 3" />
-          <circle cx={X(active)} cy={Y(curMax)} r="5.5" fill="#EF4444" stroke="#fff" strokeWidth="1.6" />
+    <div className="hh-pulsewrap">
+      <svg viewBox={`0 0 ${W} ${H}`} className="hh-pulse" role="img"
+        aria-label="Herzfrequenz-Tageskurve, 20 bis 220 bpm">
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FB7185" stopOpacity="0.38" />
+            <stop offset="100%" stopColor="#FB7185" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {yTicks.map(v => <g key={v}>
+          <line x1={PADL} x2={PADL + plotW} y1={Y(v)} y2={Y(v)} stroke="rgba(255,255,255,.08)" strokeDasharray="3 5" />
+          <text x={W - PADR + 6} y={Y(v) + 3.5} fill="#8b98ad" fontSize="10"
+            textAnchor="start" style={{ fontVariantNumeric: 'tabular-nums' }}>{v}</text>
+        </g>)}
+        <path d={area} fill={`url(#${gradientId})`} />
+        <polyline points={line} fill="none" stroke="#FB7185" strokeWidth="2"
+          strokeLinejoin="round" strokeLinecap="round" />
+        <line x1={PADL} x2={PADL + plotW} y1={base} y2={base} stroke="rgba(251,113,133,.35)" strokeWidth="1" />
+        {cur && <>
+          <line x1={X(cur.at)} x2={X(cur.at)} y1={PADT} y2={base} stroke="rgba(251,113,133,.5)" strokeDasharray="4 3" />
+        </>}
+        {dot && <g>
+          <circle cx={X(dot.at)} cy={Y(dot.value)} r="10" fill="#FB7185" opacity="0.22" />
+          <circle cx={X(dot.at)} cy={Y(dot.value)} r="5" fill="#FB7185" stroke="#fff" strokeWidth="1.6"
+            style={{ filter: 'drop-shadow(0 0 6px rgba(251,113,133,.9))' }} />
         </g>}
-        {points.map((p, i) => (i % 3 === 0 || i === 23) &&
-          <text key={'t' + i} x={X(i)} y={H - 8} textAnchor="middle" fill="#8b98ad" fontSize="10">{p.label}</text>)}
-        {points.map((p, i) =>
-          <rect key={'h' + i} x={X(i) - step / 2} y={PADT} width={step} height={H - PADT - PADB} fill="transparent"
-            onMouseEnter={() => hover(i)} onClick={() => choose(i)} style={{ cursor: 'pointer' }}>
-            <title>{`${p.label} · ${num(p.max) ?? num(p.value) ?? '-'} bpm`}</title>
-          </rect>)}
+        {xTicks.map(([frac, label]) => <text key={label} x={PADL + frac * plotW} y={H - 8}
+          textAnchor={frac === 0 ? 'start' : frac === 1 ? 'end' : 'middle'}
+          fill="#8b98ad" fontSize="10" style={{ fontVariantNumeric: 'tabular-nums' }}>{label}</text>)}
+        {clean.map((s, i) => <rect key={'h' + i} x={X(s.at) - hit / 2} y={PADT} width={hit} height={plotH}
+          fill="transparent" onMouseEnter={() => hover(i)} onFocus={() => hover(i)}
+          onClick={() => choose(i)} style={{ cursor: 'pointer' }}>
+          <title>{`${clockOf(s.at)} · ${fmt(s.value, 0)} bpm`}</title>
+        </rect>)}
       </svg>
-      {cur && curMax != null &&
+      {showDot && dot &&
         <span className="hh-floatingtip" role="status"
-          style={{ left: `${Math.max(12, Math.min(88, (X(active) / W) * 100))}%`, bottom: `calc(${((H - Y(curMax)) / H) * 100}% + 6px)` }}>
-          {cur.label} · {fmt(curMax, 0)} bpm
+          style={{ left: `${Math.max(12, Math.min(88, (X(dot.at) / W) * 100))}%`, bottom: `calc(${((H - Y(dot.value)) / H) * 100}% + 6px)` }}>
+          {clockOf(dot.at)} · {fmt(dot.value, 0)} bpm
         </span>}
     </div>
-    <div className="hh-charttip" aria-hidden="true">{cur && curMax != null
-      ? `${cur.label} · ${fmt(curMax, 0)} bpm${num(cur.min) != null && num(cur.max) != null ? ` (Spanne ${fmt(cur.min, 0)}–${fmt(cur.max, 0)})` : ''}`
-      : 'Tippe oder fahre über eine Stunde'}</div>
+    <div className="hh-charttip" aria-hidden="true">{cur
+      ? `${clockOf(cur.at)} · ${fmt(cur.value, 0)} bpm`
+      : 'Tippe oder fahre über einen Messpunkt'}</div>
   </div>
 }
 
@@ -1141,6 +1160,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       const r = daily.find(d => d.day === picked.day)
       return `📍 Ausgewählt: ${picked.label}${r && num(r.resting_hr) != null ? ` · Ruhepuls ${fmt(r.resting_hr)} bpm` : ''}`
     }
+    if (metricKey === 'heart_rate') return `📍 Ausgewählt: ${picked.label} · ${fmt(picked.value, 0)} bpm`
     if (metricKey === 'steps') return `📍 Ausgewählt: ${picked.label} · ${Math.min(100, Math.round((num(picked.value) || 0) / stepsTargetLocal * 100))} % vom Tagesziel`
     if (metricKey === 'skin_temp' && skinBaseline != null) {
       const dev = Math.round((num(picked.value) - skinBaseline) * 10) / 10
@@ -1212,12 +1232,33 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       </div>
     </div>
 
+    {metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && Array.isArray(daySamples) && (() => {
+      const hr = daySamples.map(s => ({ at: s.at, value: num(s.value) })).filter(s => s.value != null && s.at)
+      if (!hr.length) return null
+      const lo = Math.min(...hr.map(s => s.value))
+      const hi = Math.max(...hr.map(s => s.value))
+      const sel = picked && num(picked.value) != null ? picked : null
+      const last = hr[hr.length - 1]
+      const shown = sel || { label: clockOf(last.at), value: last.value }
+      return <div className="hh-hrhead">
+        <div className="hh-hrhead-zone">
+          <span className="hh-hrhead-label">Herzfrequenz-Zone</span>
+          <strong>{fmt(lo, 0)}–{fmt(hi, 0)} bpm</strong>
+          <span className="hh-pill hh-rhrpill">Ruheherzfrequenz{num(periodRow.resting_hr) != null ? ` · ${fmt(periodRow.resting_hr)} bpm` : ''}</span>
+        </div>
+        <div className="hh-hrhead-val">
+          <strong>{fmt(shown.value, 0)} bpm</strong>
+          <span>{shown.label}</span>
+        </div>
+      </div>
+    })()}
+
     {metricKey === 'bp'
       ? <TwoLineChart points={bpPoints} />
       : metricKey === 'sleep' && mode === 'tag' && sleepSegs.length > 0
         ? <Hypnogram segments={sleepSegs} />
-        : metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && rangePoints
-          ? <EcgChart points={rangePoints} onSelect={setPicked} />
+        : metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag'
+          ? <PulseChart samples={Array.isArray(daySamples) ? daySamples : []} onSelect={setPicked} />
           : metricKey === 'heart_rate' && sub === 'hr' && rangePoints
             ? <RangeBarChart points={rangePoints} color="var(--red)" formatValue={v => `${fmt(v, 0)} bpm`} onSelect={setPicked} />
           : <BarChart points={points} color={meta.color} formatValue={v => fmtVal(v)}
@@ -1225,10 +1266,12 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
               colorFor={metricKey === 'stress' ? v => (v < 25 ? '#4dabf7' : v < 50 ? '#2DD4BF' : v < 75 ? '#f5c542' : '#FB923C') : null} />}
 
     {metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && Array.isArray(daySamples) && daySamples.length > 0 && (() => {
-      const sel = picked && num(picked.min) != null ? picked : null
-      const lo = sel ? sel.min : Math.min(...daySamples.map(s => num(s.value)))
-      const hi = sel ? sel.max : Math.max(...daySamples.map(s => num(s.value)))
-      return <p className="hh-note">Herzfrequenz-Spanne {sel ? sel.label : 'heute'}: {fmt(lo, 0)}–{fmt(hi, 0)} bpm · Ruhepuls {num(periodRow.resting_hr) != null ? `${fmt(periodRow.resting_hr)} bpm` : '-'}</p>
+      const hr = daySamples.map(s => ({ at: s.at, value: num(s.value) })).filter(s => s.value != null)
+      if (!hr.length) return null
+      const sel = picked && num(picked.value) != null ? picked : null
+      const lo = sel ? sel.value : Math.min(...hr.map(s => s.value))
+      const hi = sel ? sel.value : Math.max(...hr.map(s => s.value))
+      return <p className="hh-note">Herzfrequenz{sel ? ` um ${sel.label}` : ' heute'}: {fmt(lo, 0)}{sel ? '' : `–${fmt(hi, 0)}`} bpm · Ruhepuls {num(periodRow.resting_hr) != null ? `${fmt(periodRow.resting_hr)} bpm` : '-'}</p>
     })()}
 
     <div className="hh-breakdown">
@@ -2879,6 +2922,30 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
   const [showCatalog, setShowCatalog] = useState(false)
   const [gForm, setGForm] = useState(null)
   useEffect(() => { setGForm(healthGoals) }, [healthGoals])
+  // The openGym plan is the same plan Start and Plan show (effectiveRoutineIds +
+  // lib/training-window.js): today's routines appear above the module's own tasks, and a
+  // finished session ticks its row through the logged workouts, not a second list.
+  const coreS = useStore(s => s.S)
+  const todayReal = todayISO()
+  const planRow = useMemo(() => {
+    const ids = effectiveRoutineIds(coreS, day, day)
+    const routines = ids.map(id => (coreS.routines || []).find(r => r.id === id)).filter(Boolean)
+    if (!routines.length) return null
+    return {
+      routines,
+      win: windowForDay(coreS, day, day),
+      logged: (coreS.workouts || []).some(w => w?.d === day),
+    }
+  }, [coreS, day])
+  const weekPlan = useMemo(() => {
+    const week = coreS.week || {}
+    return [1, 2, 3, 4, 5, 6, 0].flatMap(d => {
+      const ids = [].concat(week[d] || [])
+      const routines = ids.map(id => (coreS.routines || []).find(r => r.id === id)).filter(Boolean)
+      if (!routines.length) return []
+      return [{ d, routines, win: routinesWindow(routines, planWindow(coreS)) }]
+    })
+  }, [coreS, day])
   const load = useCallback(async () => {
     try {
       const d = await getJson(`health-tasks?day=${day}`)
@@ -2945,6 +3012,20 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
         <button type="button" className="hh-btn secondary" aria-expanded={showCatalog} onClick={() => setShowCatalog(v => !v)}>Ziele & Katalog ›</button>
       </div>}>
       {err && <div className="hh-error small" role="alert">{err}</div>}
+      {planRow && <div className={'hh-task hh-task-plan' + (planRow.logged ? ' is-done' : '')}>
+        <div className="hh-task-head">
+          <span className="hh-task-kind">🏋️ Training · openGym</span>
+          {planRow.win && <span className="hh-pill">{windowLabel(planRow.win)}</span>}
+        </div>
+        <div className="hh-task-title">{planRow.routines.map(r => r.name).join(' + ')}</div>
+        <div className="hh-task-sub">{planRow.logged ? 'Heute abgeschlossen ✓' : 'Aus deinem openGym-Plan – erscheint hier automatisch'}</div>
+        <div className="hh-timepills">
+          {planRow.win && <span className="hh-timepill on">{windowLabel(planRow.win)}</span>}
+          {!planRow.logged && day === todayReal && <button type="button" className="hh-timepill add"
+            onClick={() => startFlow(planRow.routines.map(r => r.id))}>▶ Los</button>}
+          {planRow.logged && <span className="hh-timepill on">Erledigt ✓</span>}
+        </div>
+      </div>}
       {!tasks && <Empty>Laden…</Empty>}
       {tasks && tasks.length === 0 && <Empty>Noch keine Aufgaben. Lege oben deine erste Routine an oder nutze einen Katalog‑Eintrag.</Empty>}
       {(tasks || []).map(task => {
@@ -2975,6 +3056,17 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
           </div>
         </div>
       })}
+
+      {weekPlan.length > 0 && <div className="hh-weekplan">
+        <h3 className="hh-subhead">Geplante Trainings dieser Woche</h3>
+        {weekPlan.map(row => <div className="hh-row" key={'w' + row.d}>
+          <span>{['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][row.d]} · {row.routines.map(r => r.name).join(' + ')}
+            <small className="hh-blocksub">{row.win ? `Zeitfenster ${windowLabel(row.win)}` : 'Ohne Zeitfenster'}</small>
+          </span>
+          <span className="hh-pill">{row.routines.length}</span>
+        </div>)}
+        <p className="hh-note">Diese Routinen kommen aus deinem openGym-Plan. Abgeschlossene Einheiten zählen automatisch als Training, füllen die Ringe und erscheinen in der Statistik.</p>
+      </div>}
 
       {showCatalog && <div className="hh-catalog">
         <h3>Persönliche Ziele</h3>
@@ -3033,6 +3125,14 @@ function StatistikView({ today, onOpenMetric }) {
   const [period, setPeriod] = useState('jahr')
   const [data, setData] = useState(null)
   const [picked, setPicked] = useState(null)
+  const [heat, setHeat] = useState(null)
+  const [widgetData, setWidgetData] = useState(null)
+  const coreS = useStore(s => s.S)
+  const update = useStore(s => s.update)
+  const rule = currentRule(coreS)
+  const streak = useMemo(() => {
+    try { return streakInfo(coreS, today).current } catch { return 0 }
+  }, [coreS, today])
   const range = useMemo(() => {
     const yearEnd = `${year}-12-31`
     const anchor = today < yearEnd ? today : yearEnd
@@ -3054,6 +3154,24 @@ function StatistikView({ today, onOpenMetric }) {
       .catch(() => { if (alive) setData(null) })
     return () => { alive = false }
   }, [range.from, range.to])
+
+  useEffect(() => {
+    let alive = true
+    getJson(`widget-summary?day=${today}`)
+      .then(d => { if (alive) setWidgetData(d) })
+      .catch(() => { if (alive) setWidgetData(null) })
+    return () => { alive = false }
+  }, [today])
+
+  // The heatmap always ends on this week, so it spans two calendar years; both are fetched
+  // once and merged.
+  useEffect(() => {
+    let alive = true
+    Promise.all([getJson(`activity-heatmap?year=${curYear}`), getJson(`activity-heatmap?year=${curYear - 1}`)])
+      .then(([a, b]) => { if (alive) setHeat({ ...(b.counts || {}), ...(a.counts || {}) }) })
+      .catch(() => { if (alive) setHeat(null) })
+    return () => { alive = false }
+  }, [curYear])
 
   const daily = data?.daily || []
   const strength = data?.strength || []
@@ -3123,6 +3241,39 @@ function StatistikView({ today, onOpenMetric }) {
           <li><b>Regeneration heute:</b> {data.recoveryVerdict?.text || 'Noch kein klares Bild aus den letzten Tagen.'}</li>
         </ul>
         <p className="hh-note">Korrelationen beschreiben Muster in deinen Daten, keine medizinischen Diagnosen. Bei anhaltenden Auffälligkeiten sprich bitte eine Ärztin oder einen Arzt an.</p>
+      </Card>
+
+      <Card title="Aktivität · letzte 52 Wochen" sub="Jedes abgeschlossene Training und jede erledigte Aufgabe zählt einen grünen Schritt">
+        {heat
+          ? <Heatmap S={coreS} counts={heat} legend={['Weniger', 'Mehr']} countLabel={n => `${n} erledigt`} />
+          : <div className="hh-loading">Laden…</div>}
+        <p className="hh-note">Wie bei GitHub: je mehr an einem Tag erledigt wurde, desto kräftiger das Grün. Trainings aus openGym erscheinen hier automatisch.</p>
+      </Card>
+
+      <Card title="Wochen-Serie" sub="Jede Woche mit mindestens einem Training zählt">
+        <div className="hh-streakline"><b>{streak}</b> <span>{streak === 1 ? 'Woche' : 'Wochen'} in Folge</span></div>
+        <RuleOptions value={rule} onChange={r => update(s => { setStreakRule(s, r) })} name="hh-streak-rule" />
+        <p className="hh-note">Keine Freezes: jede Woche zählt. Sanft und Großzügig erlauben ein oder zwei ausgelassene Wochen. Eine Änderung gilt ab jetzt, bereits gezählte Wochen bleiben.</p>
+      </Card>
+
+      <Card title="Home-Screen-Widgets" sub="Woche · 7 Tage und Monat · 30 Tage">
+        <div className="hh-widgets">
+          {[['Woche · 7 Tage', widgetData?.week], ['Monat · 30 Tage', widgetData?.month]].map(([label, w]) => {
+            const days = w?.days || []
+            const avgSleep = w?.average?.sleepMin
+            return <div className="hh-widget" key={label}>
+              <div className="hh-widget-head">{label}</div>
+              <div className="hh-widget-big">{w ? `${w.totals.trainings} ${w.totals.trainings === 1 ? 'Training' : 'Trainings'}` : '–'}</div>
+              <div className="hh-widget-row">
+                <span><b>{w ? fmt(w.totals.steps) : '–'}</b> Schritte</span>
+                <span><b>{avgSleep == null ? '–' : fmtDur(avgSleep)}</b> Schlaf Ø</span>
+                <span><b>{w ? w.totals.tasksDone : '–'}</b> Aufgaben</span>
+              </div>
+              <div className="hh-widget-meta">{w ? `${w.activeDays} von ${days.length} Tagen aktiv` : 'Laden…'}</div>
+            </div>
+          })}
+        </div>
+        <p className="hh-note">Dieselben Zahlen liefert das Widget auf dem Homescreen (Endpoint widget-summary). Die Werte aktualisieren sich mit jedem Sync.</p>
       </Card>
     </>}
     {picked && <div className="hh-chartpick">Ausgewählt: {picked.label} · {fmt(picked.value, 1)}</div>}
@@ -3219,6 +3370,8 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
 function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onOpenEntry, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today }) {
   const [sub, setSub] = useState('profil')
   const [showGuide, setShowGuide] = useState(false)
+  const [calMsg, setCalMsg] = useState('')
+  const coreS = useStore(s => s.S)
   const subtabs = [['profil', 'Profil'], ['daten', 'Health & Daten'], ['studio', 'Übungen & Studio']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
   const target = overview?.target
@@ -3301,6 +3454,23 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
       </>}
 
       {sub === 'daten' && <>
+      <Card title="Kalender" sub="Dein Trainingsplan als .ics – für Apple Kalender, Outlook oder Google.">
+        <div className="hh-row"><span>Trainingsfenster</span><span>{windowLabel(planWindow(coreS)) || '-'}</span></div>
+        <div className="hh-actions">
+          <button type="button" className="hh-btn primary" onClick={() => {
+            exportPlanIcs(coreS)
+            setCalMsg('Kalenderdatei gespeichert.')
+          }}>Kalenderdatei (.ics) exportieren</button>
+          <button type="button" className="hh-btn secondary" onClick={() => {
+            exportPlanIcs(coreS)
+            if (typeof window !== 'undefined') window.open(GOOGLE_CALENDAR_IMPORT_URL, '_blank', 'noopener')
+            setCalMsg('Datei gespeichert. Wähle sie auf der geöffneten Google-Kalender-Seite aus.')
+          }}>In Google Kalender importieren</button>
+        </div>
+        {calMsg && <p className="hh-note" role="status">{calMsg}</p>}
+        <p className="hh-note">Jeder geplante Trainingstag wird mit seinem Zeitfenster eingetragen. Das Zeitfenster änderst du jederzeit im Plan.</p>
+      </Card>
+
       <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
         {status?.sources?.map(s => <div key={s.id} className="hh-row">
           <span>{s.name}</span>

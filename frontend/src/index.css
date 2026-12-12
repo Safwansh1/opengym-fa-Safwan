@@ -3307,6 +3307,30 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
   :root[data-theme="light"] .today-row:hover{background:var(--surface-3);background:color-mix(in srgb,var(--surface-2),var(--surface-3) 85%)}
 }
 
+/* --- home: the training window under today's row (lib/training-window.js) --- */
+.trainwin{
+  margin-top:8px;padding:10px 12px;border-radius:var(--r);
+  background:var(--surface-2);
+  background:color-mix(in srgb,var(--surface-2) 70%,transparent);
+  border:1px solid rgba(128,128,128,.2);
+  border:1px solid color-mix(in srgb,var(--label-3) 18%,transparent);
+  display:flex;flex-direction:column;gap:8px;
+}
+.trainwin.open{
+  border-color:var(--green);
+  border-color:color-mix(in srgb,var(--green) 45%,transparent);
+  background:var(--surface-2);
+  background:color-mix(in srgb,var(--green) 9%,var(--surface-2));
+}
+.trainwin.excused{opacity:.82}
+.trainwin-head{display:flex;align-items:center;gap:7px;font-size:var(--fs-footnote);color:var(--label-2)}
+.trainwin-head svg{font-size:var(--fs-callout);flex:none}
+.trainwin-label{letter-spacing:.01em}
+.trainwin-head b{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--label);font-size:var(--fs-subhead);font-weight:650}
+.trainwin.open .trainwin-head b{color:var(--green)}
+.trainwin-actions{display:flex;gap:8px;flex-wrap:wrap}
+.trainwin-actions .btn{flex:1 1 auto;justify-content:center}
+
 /* --------------------------------------------------- desktop (≥1000px) --- */
 .cols{display:block}
 @media (min-width:1000px){

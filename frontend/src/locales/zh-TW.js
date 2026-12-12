@@ -5890,4 +5890,16 @@ export default {
   "Preview on": "預覽位置",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "縮短一點",
+  "Training window": "訓練時段",
+  "Train later": "稍後訓練",
+  "No time today": "今天沒時間",
+  "Training time is now": "該訓練了",
+  "Default for every training day": "Default for every training day",
+  "Calendar file (.ics)": "Calendar file (.ics)",
+  "Every training day and its window, for Apple Calendar, Outlook or Google.": "Every training day and its window, for Apple Calendar, Outlook or Google.",
+  "Import into Google Calendar": "Import into Google Calendar",
+  "Saves the file, then opens Google Calendar’s import page.": "Saves the file, then opens Google Calendar’s import page.",
+  "Calendar file saved.": "Calendar file saved.",
+  "Start now": "現在開始",
+  "Train later (+2 h)": "Train later (+2 h)",
 }

@@ -29,6 +29,7 @@ import { POLICIES_FOR, POLICY_NAME, POLICY_DESC, profileRule } from '../lib/prog
 import BodyMap from '../components/BodyMap.jsx'
 import { loadOfRoutine, rankOf, MUSCLE_NAME } from '../lib/muscles.js'
 import { viewTarget, exUnitOf } from '../lib/ex-unit.js'
+import { routineWindow, windowLabel } from '../lib/training-window.js'
 
 export const ROUTINE_LONG_PRESS_MS = 380
 export const ROUTINE_DRAG_SLOP = 8
@@ -521,6 +522,21 @@ export default function RoutineEdit() {
       {/* How the routine runs (lib/circuit.js): set by set, or on the clock as one circuit. */}
       <SelectRow icon="stopwatch" title={t('Routine type')} sheetTitle={t('Routine type')} value={routineType} onChange={pickRoutineType}
         options={['regular', 'circuit', 'amrap', 'emom', 'intervals', 'runwalk'].map(v => ({ value: v, label: typeName(v), subtitle: t(v === 'regular' ? 'Set by set, at your own pace. Supersets welcome.' : MODE_HINT[v]) }))} />
+      {/* Its own training window (lib/training-window.js). Empty follows Plan's default; the
+          calendar export and Home's reminder read the result. */}
+      <Row icon="clock" iconTint="var(--teal)" title={t('Training window')}
+        subtitle={r.winStart && r.winEnd ? windowLabel(routineWindow(r)) : t('Default for every training day')}>
+        <input type="time" className="timef" value={r.winStart || ''} aria-label={t('Training window') + ' · ' + t('From')}
+          onChange={e => update(s => {
+            const routine = s.routines.find(x => x.id === id)
+            if (e.target.value) routine.winStart = e.target.value; else delete routine.winStart
+          })} />
+        <input type="time" className="timef" value={r.winEnd || ''} aria-label={t('Training window') + ' · ' + t('To')}
+          onChange={e => update(s => {
+            const routine = s.routines.find(x => x.id === id)
+            if (e.target.value) routine.winEnd = e.target.value; else delete routine.winEnd
+          })} />
+      </Row>
       {/* Two controls that read alike and are not (issue #294). Progression picks how this
           routine's own targets move, and "No automatic progression" keeps them where they are.
           This switch decides whether the routine's workouts count at all: a deload routine's

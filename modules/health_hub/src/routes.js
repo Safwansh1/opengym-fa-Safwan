@@ -14,6 +14,7 @@ import { sha256 } from './util/hash.js'
 import { ensureSources, sourceId, registerFile, importParsed, finishFile, insertManualSample } from './sync/importer.js'
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
+import { widgetSummary, activityHeatmap } from './health/widgets.js'
 import {
   listExercises, createExercise, updateExercise, deleteExercise, listSessions, saveSession,
   listTracks, createTrack, getTrack, deleteTrack, createPack, updatePack, listPacks, getPack,
@@ -460,6 +461,17 @@ export async function handle(req, res, url) {
       if (method === 'GET' && route === '/month-summary') {
         const st = await state(req)
         return json(res, 200, monthSummary(uid, params.get('month'), st, CONFIG.tz))
+      }
+      if (method === 'GET' && route === '/widget-summary') {
+        const day = dayParam(params.get('day'), today)
+        const st = await state(req)
+        return json(res, 200, widgetSummary({ uid, day, st, tz: CONFIG.tz }))
+      }
+      if (method === 'GET' && route === '/activity-heatmap') {
+        const y = Number(params.get('year'))
+        const year = Number.isInteger(y) && y >= 2000 && y <= 2100 ? y : Number(today.slice(0, 4))
+        const st = await state(req)
+        return json(res, 200, activityHeatmap({ uid, year, st, tz: CONFIG.tz }))
       }
       if (method === 'GET' && route === '/day-samples') {
         const day = dayParam(params.get('day'), today)

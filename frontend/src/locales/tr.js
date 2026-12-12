@@ -5897,4 +5897,16 @@ export default {
   "Preview on": "Önizleme yeri",
   // 1.4.5 UX round, P2: timed holds in the finish summary (next hold is shorter)
   "shorter": "biraz daha kısa",
+  "Training window": "Antrenman aralığı",
+  "Train later": "Daha sonra antrenman",
+  "No time today": "Bugün vaktim yok",
+  "Training time is now": "Antrenman zamanı",
+  "Default for every training day": "Default for every training day",
+  "Calendar file (.ics)": "Calendar file (.ics)",
+  "Every training day and its window, for Apple Calendar, Outlook or Google.": "Every training day and its window, for Apple Calendar, Outlook or Google.",
+  "Import into Google Calendar": "Import into Google Calendar",
+  "Saves the file, then opens Google Calendar’s import page.": "Saves the file, then opens Google Calendar’s import page.",
+  "Calendar file saved.": "Calendar file saved.",
+  "Start now": "Şimdi başla",
+  "Train later (+2 h)": "Train later (+2 h)",
 }

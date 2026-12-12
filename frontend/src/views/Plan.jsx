@@ -36,6 +36,8 @@ import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routi
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
+import { planWindow, routinesWindow, windowLabel, fmtHHMM } from '../lib/training-window.js'
+import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../lib/calendar-export.js'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
@@ -169,6 +171,8 @@ export default function Plan() {
         { icon: 'download', label: t('Import a plan file'), onClick: () => fileRef.current?.click() },
         { icon: 'qr', label: t('Scan a QR code'), sub: t('A routine from a friend’s phone, the website or the poster by the squat rack.'), onClick: () => import('../components/ScanCode.jsx').then(m => m.scanQrCode()) },
         { icon: 'clipboard', label: t('Load starter plan'), onClick: starterPlanSheet },
+        { icon: 'calendar', label: t('Calendar file (.ics)'), sub: t('Every training day and its window, for Apple Calendar, Outlook or Google.'), disabled: !has, onClick: () => { exportPlanIcs(S); useUI.getState().toast(t('Calendar file saved.')) } },
+        { icon: 'calendar', label: t('Import into Google Calendar'), sub: t('Saves the file, then opens Google Calendar’s import page.'), disabled: !has, onClick: () => { exportPlanIcs(S); if (typeof window !== 'undefined') window.open(GOOGLE_CALENDAR_IMPORT_URL, '_blank', 'noopener') } },
         { icon: 'history', label: t('Routine from a past workout'), disabled: !routineSources(S.workouts, 1).length, onClick: () => routineFromWorkoutSheet(id => nav('/plan/r/' + id)) },
         { icon: 'calendar', label: t('Programmes'), sub: t('Your routines as a block of weeks, with starter programmes to try.'), onClick: () => nav('/plan/programmes') },
       ],
@@ -298,12 +302,16 @@ function Schedule({ S, update, nav, mode }) {
   // One weekday: what is on it at a glance, and a tap to change it (dayAssignSheet picks one
   // routine, several for a combined day, or a rest day).
   const dayRow = (d, rs = dayRoutines(d)) => {
+    const win = rs.length ? routinesWindow(rs, planWindow(S)) : null
+    const meta = rs.length
+      ? [rs.length === 1 ? exCount(rs[0].ex.length) : routineCount(rs.length), win ? windowLabel(win) : null].filter(Boolean).join(' · ')
+      : t('Tap to plan something')
     return <div key={d} className="item plan-day" data-day={d} aria-label={t(DAYN[d])} {...tappable(() => dayAssignSheet(d))}>
       <span className={'plan-day-n' + (d === todayDow ? ' today' : '')} aria-hidden="true">{t(DAYS[d])}</span>
       <span className={'lrow-i' + (rs.length ? '' : ' rest')}><Icon name={rs.length ? glyphOf(rs[0].emoji) : 'moon'} /></span>
       <div className="grow">
         <div className="tt">{rs.length ? deriveSessionName(rs.map(r => r.name)) : t('Rest day')}</div>
-        <div className="ss">{rs.length === 1 ? exCount(rs[0].ex.length) : rs.length ? routineCount(rs.length) : t('Tap to plan something')}</div>
+        <div className="ss">{meta}</div>
       </div>
       {rs.length > 0 && <MiniBodyMap routines={rs} body={S.body} tour="plan-body" />}
       <Icon name="chevronRight" className="chev" />
@@ -331,6 +339,30 @@ function Schedule({ S, update, nav, mode }) {
       </Row>
       {/* a cobweb in the card's empty top corner, in season (components/Seasonal.jsx) */}
       <SeasonDeco spot="plan-card" />
+    </Section>
+
+    {/* When the plan happens (lib/training-window.js): Home shows it under today's row and
+        reminds you inside it, and the .ics export writes it onto every event. */}
+    <Section className="plan-window" tour="plan-window">
+      <Row icon="clock" iconTint="var(--teal)" title={t('Training window')}
+        subtitle={windowLabel(planWindow(S) || { start: 1050, end: 1140 })}>
+      </Row>
+      <Row icon="sunrise" iconTint="var(--orange)" title={t('From')}>
+        <input type="time" className="timef" value={fmtHHMM((planWindow(S) || { start: 1050 }).start)}
+          aria-label={t('Training window') + ' · ' + t('From')}
+          onChange={e => e.target.value && update(s => {
+            const w = planWindow(s) || { start: 1050, end: 1140 }
+            s.trainWindow = { start: e.target.value, end: fmtHHMM(w.end) }
+          })} />
+      </Row>
+      <Row icon="moon" iconTint="var(--indigo)" title={t('To')}>
+        <input type="time" className="timef" value={fmtHHMM((planWindow(S) || { end: 1140 }).end)}
+          aria-label={t('Training window') + ' · ' + t('To')}
+          onChange={e => e.target.value && update(s => {
+            const w = planWindow(s) || { start: 1050, end: 1140 }
+            s.trainWindow = { start: fmtHHMM(w.start), end: e.target.value }
+          })} />
+      </Row>
     </Section>
 
     {!S.routines.length && <EmptyState className="plan-empty" icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
@@ -420,6 +452,15 @@ function Schedule({ S, update, nav, mode }) {
         <p className="sect-f">{t('These count on top of the loop. Tap a day to change or clear it.')}</p>
       </>}
     </div>}
+
+    {/* One-click calendar sync (lib/calendar-export.js): the whole plan as an .ics, plus the
+        Google Calendar import page for the file just downloaded. Also in the header menu. */}
+    {S.routines.length > 0 && <Section className="plan-calendar" tour="plan-calendar">
+      <Row icon="calendar" iconTint="var(--blue)" title={t('Calendar file (.ics)')} subtitle={t('Every training day and its window, for Apple Calendar, Outlook or Google.')}
+        accessory="chevron" onClick={() => { exportPlanIcs(S); useUI.getState().toast(t('Calendar file saved.')) }} />
+      <Row icon="globe" iconTint="var(--blue)" title={t('Import into Google Calendar')} subtitle={t('Saves the file, then opens Google Calendar’s import page.')}
+        accessory="chevron" onClick={() => { exportPlanIcs(S); if (typeof window !== 'undefined') window.open(GOOGLE_CALENDAR_IMPORT_URL, '_blank', 'noopener') }} />
+    </Section>}
 
     {/* Weekly muscle volume is analysis: it moved to Stats, next to Muscle balance. Stats only
         shows that card once there is a routine, so the link waits for one too. */}

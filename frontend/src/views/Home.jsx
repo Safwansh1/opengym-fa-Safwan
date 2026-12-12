@@ -26,7 +26,9 @@ import { useConnectionTrouble } from '../components/SyncBanner.jsx'
 import { Button } from '../components/ui.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { glyphOf } from '../lib/glyphs.js'
-import { dayNoteOf } from '../lib/day-notes.js'
+import { dayNoteOf, withDayNote } from '../lib/day-notes.js'
+import { windowForDay, windowLabel, windowPhase, snoozeDay } from '../lib/training-window.js'
+import { useUI } from '../store/useUI.js'
 import { weighInAt } from '../lib/bodyweight.js'
 import WeightRate from '../components/WeightRate.jsx'
 import { programmeChip } from '../lib/programmes.js'
@@ -43,6 +45,7 @@ export default function Home() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const update = useStore(s => s.update)
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -133,6 +136,16 @@ export default function Home() {
   // its own Start and its own Done. Only while nothing runs; a running one is the row above.
   const apartSessions = S.active ? [] : daySessionsStatus(S, todayISO()).filter(x => x.routines.length)
   const splitDay = apartSessions.length > 1
+  // The training window (lib/training-window.js): when today's plan is meant to happen, and
+  // whether the clock is inside it. The action bar under the today row owns the three choices.
+  const todayWin = !S.active && !doneToday && routine ? windowForDay(S, todayISO()) : null
+  const winPhase = windowPhase(todayWin)
+  const noted = dayNoteOf(S, todayISO())
+  const trainLater = () => {
+    update(s => { s.trainSnooze = snoozeDay(s, todayISO()) })
+    const after = windowForDay(useStore.getState().S, todayISO())
+    useUI.getState().toast(`${t('Train later')} · ${windowLabel(after)}`)
+  }
 
   return <div className="narrow">
     <div className="hdr">
@@ -203,6 +216,27 @@ export default function Home() {
           : doneToday ? <span className="tag" style={{ color: 'var(--green)', background: 'color-mix(in srgb,var(--green) 16%,transparent)' }}>{t('Done')}</span>
           : routine ? <span className="row" style={{ gap: 8 }}><MiniBodyMap routines={todayRoutines} body={S.body} /><span className="tag acc">{t('Start')}</span></span>
           : <Icon name="plus" className="chev" />}
+      </div>}
+      {/* The window today's plan is meant to happen in, with the three answers Home can give
+          without opening anything else (lib/training-window.js). It is the in-app reminder:
+          once the clock is inside the window the line turns green and leads with Start. */}
+      {todayWin && <div className={'trainwin' + (winPhase === 'open' ? ' open' : '') + (noted ? ' excused' : '')}>
+        <div className="trainwin-head">
+          <Icon name="clock" />
+          <span className="trainwin-label">{winPhase === 'open' ? t('Training time is now') : t('Training window')}</span>
+          <b>{windowLabel(todayWin)}</b>
+          {todayWin.snooze > 0 && <span className="tag">{t('Later')}</span>}
+        </div>
+        {noted
+          ? <div className="small dim">{noted.tag === 'rest' ? t('No time today') : t('Noted. See you next session!')}</div>
+          : <div className="trainwin-actions">
+            <Button size="sm" variant="primary" icon="play" onClick={() => startOrPreview(effectiveRoutineIds(S, todayISO()))}>{t('Start now')}</Button>
+            <Button size="sm" onClick={trainLater}>{t('Train later (+2 h)')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => {
+              update(s => { s.dayNotes = withDayNote(s.dayNotes, todayISO(), { tag: 'rest', text: '' }) })
+              useUI.getState().toast(t('No time today'))
+            }}>{'✕ ' + t('No time today')}</Button>
+          </div>}
       </div>}
       {/* openNutrition's fasting window (lib/sister-nutrition.js), when this device is linked. */}
       <FastingLine />

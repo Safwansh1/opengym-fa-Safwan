@@ -550,6 +550,9 @@
 .hh-task-title { font-weight: 700; font-size: var(--fs-body, .95rem); margin-top: 2px; }
 .hh-task-title small { color: var(--label-2); font-weight: 500; }
 .hh-task-sub { color: var(--label-3); font-size: var(--fs-caption, .72rem); margin-top: 2px; }
+.hh-task-plan { border-top-color: rgba(251,113,133,.25); }
+.hh-task-plan.is-done .hh-task-title { color: var(--label-2); }
+.hh-weekplan { margin-top: 16px; padding-top: 10px; border-top: 1px dashed var(--sep, rgba(128,128,128,.18)); }
 .hh-timepills { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
 .hh-timepill {
   min-height: 40px; padding: 8px 13px; border-radius: 999px; font-variant-numeric: tabular-nums;
@@ -582,6 +585,22 @@
 .hh-subhead { font-size: var(--fs-footnote, .85rem); font-weight: 700; margin: 16px 0 2px; }
 .hh-statistik { display: flex; flex-direction: column; gap: 10px; }
 .hh-statistik .hh-range { flex-wrap: wrap; }
+.hh-statistik .hm-c.l1 { background: color-mix(in srgb, var(--green) 28%, var(--surface-2)); }
+.hh-statistik .hm-c.l2 { background: color-mix(in srgb, var(--green) 52%, var(--surface-2)); }
+.hh-statistik .hm-c.l3 { background: color-mix(in srgb, var(--green) 76%, var(--surface-2)); }
+.hh-statistik .hm-c.l4 { background: var(--green); }
+.hh-statistik .hm-c.today { box-shadow: 0 0 0 1.5px var(--green); }
+.hh-streakline { display: flex; align-items: baseline; gap: 8px; padding: 2px 0 12px; }
+.hh-streakline b { font-size: 2.2rem; font-weight: 800; color: var(--green); font-variant-numeric: tabular-nums; line-height: 1; }
+.hh-streakline span { color: var(--label-2); font-size: var(--fs-footnote, .82rem); }
+.hh-widgets { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 560px) { .hh-widgets { grid-template-columns: 1fr 1fr; } }
+.hh-widget { padding: 12px 13px; border-radius: 16px; background: color-mix(in srgb, var(--surface-2) 80%, transparent); border: 1px solid var(--sep, rgba(128,128,128,.16)); }
+.hh-widget-head { font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-2); letter-spacing: .02em; }
+.hh-widget-big { font-size: 1.35rem; font-weight: 800; margin-top: 4px; }
+.hh-widget-row { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: var(--fs-caption, .72rem); color: var(--label-3); }
+.hh-widget-row b { color: var(--label); font-weight: 650; font-variant-numeric: tabular-nums; }
+.hh-widget-meta { margin-top: 6px; font-size: var(--fs-caption, .72rem); color: var(--label-3); }
 .hh-mealrow { align-items: end; }
 .hh-btn.danger { color: var(--red); }
 
@@ -616,8 +635,20 @@
 .hh-backbtn { flex: none; border-radius: 999px; font-weight: 650; }
 .hh-pickedsub { color: var(--acc-ink); font-weight: 650; font-size: var(--fs-footnote, .82rem); margin-top: 2px; }
 .hh-sleepmetrics { margin-top: 10px; }
-.hh-ecgwrap { position: relative; }
-.hh-ecg { width: 100%; height: auto; display: block; }
+.hh-pulsewrap { position: relative; }
+.hh-pulse { width: 100%; height: auto; display: block; }
+.hh-hrhead {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  margin: 10px 0 2px; padding: 10px 12px; border-radius: 14px;
+  background: rgba(251,113,133,.07); border: 1px solid rgba(251,113,133,.16);
+}
+.hh-hrhead-zone { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hh-hrhead-label { font-size: var(--fs-caption, .7rem); font-weight: 650; color: var(--label-2); letter-spacing: .02em; }
+.hh-hrhead-zone strong { font-size: 1.05rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.hh-rhrpill { align-self: flex-start; margin-top: 3px; background: rgba(251,113,133,.16); color: #FB7185; font-size: var(--fs-caption, .68rem); font-weight: 700; }
+.hh-hrhead-val { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; text-align: end; }
+.hh-hrhead-val strong { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #FB7185; }
+.hh-hrhead-val span { font-size: var(--fs-caption, .72rem); color: var(--label-2); font-variant-numeric: tabular-nums; }
 
 /* Health header (parallel to the title), centred hero and quick access. */
 .hh-health-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
