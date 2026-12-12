@@ -818,6 +818,93 @@ const pearson = (xs, ys) => {
  * an interactive chart whose bars drive the headline value, and the metric's
  * own insight sections (hypnogram, body composition, stress bands, SpO2
  * ranges, blood-pressure lines, skin-temperature deviation, heart insights). */
+/* Medical EKG trace for Herzfrequenz -> Tag: one P-QRS-T complex per measured
+ * hour on a flat baseline (P bump, Q dip, sharp R spike to the hour's max bpm,
+ * deep S dip, T wave), hours without a reading stay on the baseline. Hover or
+ * tap an hour to move the red marker + crosshair and drive the headline. */
+function EcgChart({ points, onSelect }) {
+  const [active, setActive] = useState(null)
+  const filled = (points || []).filter(p => num(p.max) != null || num(p.value) != null)
+  if (!filled.length) return <div className="hh-empty-chart">Keine Herzfrequenz-Messwerte an diesem Tag</div>
+  const W = 640, H = 210, PADL = 34, PADR = 10, PADT = 18, PADB = 30
+  const yMaxVal = Math.max(120, Math.max(...filled.map(p => num(p.max) ?? num(p.value))) * 1.15)
+  const yBase = H - PADB
+  const Y = v => yBase - (v / yMaxVal) * (H - PADT - PADB)
+  const step = (W - PADL - PADR) / 23
+  const X = i => PADL + i * step
+  const pts = []
+  const push = (x, y) => pts.push(`${x.toFixed(1)},${y.toFixed(1)}`)
+  push(X(0) - step / 2, yBase)
+  points.forEach((p, i) => {
+    const cx = X(i)
+    const v = num(p.max) ?? num(p.value)
+    const nextX = i < 23 ? X(i + 1) - step / 2 : X(i) + step / 2
+    if (v == null) { push(nextX, yBase); return }
+    const peak = Y(v)
+    const h = yBase - peak
+    const w = step * 0.34
+    push(cx - w * 1.25, yBase)
+    push(cx - w * 1.05, yBase - h * 0.10)
+    push(cx - w * 0.82, yBase - h * 0.15)
+    push(cx - w * 0.60, yBase - h * 0.08)
+    push(cx - w * 0.45, yBase)
+    push(cx - w * 0.28, yBase + h * 0.12)
+    push(cx - w * 0.10, yBase + h * 0.25)
+    push(cx, peak)
+    push(cx + w * 0.10, yBase + h * 0.30)
+    push(cx + w * 0.24, yBase + h * 0.18)
+    push(cx + w * 0.45, yBase)
+    push(cx + w * 0.68, yBase - h * 0.20)
+    push(cx + w * 0.92, yBase - h * 0.24)
+    push(cx + w * 1.15, yBase - h * 0.10)
+    push(cx + w * 1.35, yBase)
+    push(nextX, yBase)
+  })
+  const has = i => num(points[i].max) != null || num(points[i].value) != null
+  const hover = i => { if (!has(i)) return; setActive(i); onSelect?.(points[i]) }
+  const choose = i => {
+    if (!has(i)) return
+    const next = active === i ? null : i
+    setActive(next)
+    onSelect?.(next == null ? null : points[next])
+  }
+  const cur = active != null ? points[active] : null
+  const curMax = cur ? (num(cur.max) ?? num(cur.value)) : null
+  return <div className="hh-chartwrap">
+    <div className="hh-ecgwrap">
+      <svg viewBox={`0 0 ${W} ${H}`} className="hh-ecg" role="img" aria-label="EKG Herzfrequenz Tageskurve">
+        {[60, 90, 120].filter(v => v < yMaxVal + 1).map(v =>
+          <g key={v}>
+            <line x1={PADL} x2={W - PADR} y1={Y(v)} y2={Y(v)} stroke="rgba(255,255,255,.09)" strokeDasharray="3 5" />
+            <text x={4} y={Y(v) + 3} fill="#8b98ad" fontSize="10">{v}</text>
+          </g>)}
+        {points.map((p, i) => <line key={'g' + i} x1={X(i)} x2={X(i)} y1={PADT} y2={yBase} stroke="rgba(255,255,255,.05)" />)}
+        <line x1={PADL} x2={W - PADR} y1={yBase} y2={yBase} stroke="rgba(255,255,255,.25)" strokeWidth="1" />
+        <polyline points={pts.join(' ')} fill="none" stroke="#EF4444" strokeWidth="2.3" strokeLinejoin="round" strokeLinecap="round" />
+        {cur && curMax != null && <g>
+          <line x1={X(active)} x2={X(active)} y1={PADT} y2={yBase} stroke="rgba(239,68,68,.55)" strokeDasharray="4 3" />
+          <circle cx={X(active)} cy={Y(curMax)} r="5.5" fill="#EF4444" stroke="#fff" strokeWidth="1.6" />
+        </g>}
+        {points.map((p, i) => (i % 3 === 0 || i === 23) &&
+          <text key={'t' + i} x={X(i)} y={H - 8} textAnchor="middle" fill="#8b98ad" fontSize="10">{p.label}</text>)}
+        {points.map((p, i) =>
+          <rect key={'h' + i} x={X(i) - step / 2} y={PADT} width={step} height={H - PADT - PADB} fill="transparent"
+            onMouseEnter={() => hover(i)} onClick={() => choose(i)} style={{ cursor: 'pointer' }}>
+            <title>{`${p.label} · ${num(p.max) ?? num(p.value) ?? '-'} bpm`}</title>
+          </rect>)}
+      </svg>
+      {cur && curMax != null &&
+        <span className="hh-floatingtip" role="status"
+          style={{ left: `${Math.max(12, Math.min(88, (X(active) / W) * 100))}%`, bottom: `calc(${((H - Y(curMax)) / H) * 100}% + 6px)` }}>
+          {cur.label} · {fmt(curMax, 0)} bpm
+        </span>}
+    </div>
+    <div className="hh-charttip" aria-hidden="true">{cur && curMax != null
+      ? `${cur.label} · ${fmt(curMax, 0)} bpm${num(cur.min) != null && num(cur.max) != null ? ` (Spanne ${fmt(cur.min, 0)}–${fmt(cur.max, 0)})` : ''}`
+      : 'Tippe oder fahre über eine Stunde'}</div>
+  </div>
+}
+
 function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onManual, onOpenEntry, onStartPreset, onReload, healthGoals, heightCm }) {
   const [mode, setMode] = useState('tag')
   const [offset, setOffset] = useState(0)
@@ -1058,7 +1145,8 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     return `📍 Ausgewählt: ${picked.label}`
   })() : null
   const vals = points.map(p => p.value)
-  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+  const statVals = vals.filter(v => num(v) != null && num(v) > 0)
+  const avg = statVals.length ? statVals.reduce((a, b) => a + b, 0) / statVals.length : null
   const bpPoints = mode === 'tag' && daySamples && !Array.isArray(daySamples)
     ? (daySamples.sys || []).map((s, i) => ({
         label: new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -1070,7 +1158,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     ? (num(periodRow.bp_sys) != null ? `${fmt(periodRow.bp_sys)}/${fmt(periodRow.bp_dia)} mmHg` : bpPoints.length ? `${fmt(bpPoints[bpPoints.length - 1].sys)}/${fmt(bpPoints[bpPoints.length - 1].dia)} mmHg` : '-')
     : metricKey === 'sleep'
       ? (picked ? fmtVal(picked.value) : num(periodRow.sleep_min) != null ? fmtDur(periodRow.sleep_min) : '-')
-      : picked ? fmtVal(picked.value) : vals.length ? fmtVal(vals[vals.length - 1]) : '-'
+      : picked ? fmtVal(picked.value) : statVals.length ? fmtVal(statVals[statVals.length - 1]) : '-'
   const bigSub = picked ? pickedSub
     : mode === 'tag' ? dayLabel(period.to)
     : mode === 'jahr' ? `${period.label} · Monatsdurchschnitt`
@@ -1124,21 +1212,27 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       ? <TwoLineChart points={bpPoints} />
       : metricKey === 'sleep' && mode === 'tag' && sleepSegs.length > 0
         ? <Hypnogram segments={sleepSegs} />
-        : metricKey === 'heart_rate' && sub === 'hr' && rangePoints
-          ? <RangeBarChart points={rangePoints} color="var(--red)" formatValue={v => `${fmt(v, 0)} bpm`} onSelect={setPicked} />
+        : metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && rangePoints
+          ? <EcgChart points={rangePoints} onSelect={setPicked} />
+          : metricKey === 'heart_rate' && sub === 'hr' && rangePoints
+            ? <RangeBarChart points={rangePoints} color="var(--red)" formatValue={v => `${fmt(v, 0)} bpm`} onSelect={setPicked} />
           : <BarChart points={points} color={meta.color} formatValue={v => fmtVal(v)}
               onSelect={setPicked} dense={mode === 'tag'} goalLine={goalLineForChart}
               colorFor={metricKey === 'stress' ? v => (v < 25 ? '#4dabf7' : v < 50 ? '#2DD4BF' : v < 75 ? '#f5c542' : '#FB923C') : null} />}
 
-    {metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && Array.isArray(daySamples) && daySamples.length > 0 &&
-      <p className="hh-note">Spanne heute: {fmt(Math.min(...daySamples.map(s => num(s.value))), 0)}–{fmt(Math.max(...daySamples.map(s => num(s.value))), 0)} bpm · Ruhepuls {num(periodRow.resting_hr) != null ? `${fmt(periodRow.resting_hr)} bpm` : '-'}</p>}
+    {metricKey === 'heart_rate' && sub === 'hr' && mode === 'tag' && Array.isArray(daySamples) && daySamples.length > 0 && (() => {
+      const sel = picked && num(picked.min) != null ? picked : null
+      const lo = sel ? sel.min : Math.min(...daySamples.map(s => num(s.value)))
+      const hi = sel ? sel.max : Math.max(...daySamples.map(s => num(s.value)))
+      return <p className="hh-note">Herzfrequenz-Spanne {sel ? sel.label : 'heute'}: {fmt(lo, 0)}–{fmt(hi, 0)} bpm · Ruhepuls {num(periodRow.resting_hr) != null ? `${fmt(periodRow.resting_hr)} bpm` : '-'}</p>
+    })()}
 
     <div className="hh-breakdown">
       <div><span>Durchschnitt</span><b>{avg == null ? '-' : (metricKey === 'bp' ? '-' : fmtVal(avg))}</b></div>
-      <div><span>Werte im Zeitraum</span><b>{metricKey === 'bp' ? bpPoints.length : vals.length}</b></div>
-      {vals.length > 0 && metricKey !== 'bp' && <>
-        <div><span>Niedrigster</span><b>{fmtVal(Math.min(...vals))}</b></div>
-        <div><span>Höchster</span><b>{fmtVal(Math.max(...vals))}</b></div>
+      <div><span>Werte im Zeitraum</span><b>{metricKey === 'bp' ? bpPoints.length : statVals.length}</b></div>
+      {statVals.length > 0 && metricKey !== 'bp' && <>
+        <div><span>Niedrigster</span><b>{fmtVal(Math.min(...statVals))}</b></div>
+        <div><span>Höchster</span><b>{fmtVal(Math.max(...statVals))}</b></div>
       </>}
     </div>
 

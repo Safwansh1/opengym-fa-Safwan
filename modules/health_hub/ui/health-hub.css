@@ -607,3 +607,5 @@
 .hh-backbtn { flex: none; border-radius: 999px; font-weight: 650; }
 .hh-pickedsub { color: var(--acc-ink); font-weight: 650; font-size: var(--fs-footnote, .82rem); margin-top: 2px; }
 .hh-sleepmetrics { margin-top: 10px; }
+.hh-ecgwrap { position: relative; }
+.hh-ecg { width: 100%; height: auto; display: block; }
