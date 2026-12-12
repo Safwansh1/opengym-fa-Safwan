@@ -24,7 +24,7 @@ import { dailyRows, metricRows, workoutById, workoutPoints } from './health/metr
 import {
   listTasks, createTask, updateTask, deleteTask, setTaskCheck,
   getHealthGoals, saveHealthGoals, listIllnessDays, upsertIllnessDay, deleteIllnessDay,
-  listDoctorReports, createDoctorReport, deleteDoctorReport, monthSummary
+  listDoctorReports, createDoctorReport, deleteDoctorReport, monthSummary, taskStats
 } from './health/planning.js'
 import {
   getSettings as getNutritionSettings, saveSettings as saveNutritionSettings,
@@ -486,6 +486,30 @@ export async function handle(req, res, url) {
         const st = await state(req)
         return json(res, 200, monthSummary(uid, params.get('month'), st, CONFIG.tz))
       }
+      if (method === 'GET' && route === '/task-stats') {
+        const to = dayParam(params.get('to'), today)
+        const from = dayParam(params.get('from'), addDays(to, -29))
+        return json(res, 200, taskStats(uid, from, to))
+      }
+      if (method === 'GET' && route === '/stats-health') {
+        const to = dayParam(params.get('to'), today)
+        const from = dayParam(params.get('from'), addDays(to, -29))
+        const fromIso = dayStartIso(from, CONFIG.tz)
+        const toIso = dayStartIso(addDays(to, 1), CONFIG.tz)
+        const breathing = all(`SELECT started_at, duration_s, exercise_name FROM breathing_sessions
+             WHERE uid = ? AND started_at >= ? AND started_at < ? ORDER BY started_at`, uid, fromIso, toIso)
+        const hrv = all(`SELECT day, AVG(value) AS value FROM samples
+             WHERE uid = ? AND metric = 'hrv' AND day BETWEEN ? AND ? GROUP BY day ORDER BY day`, uid, from, to)
+        return json(res, 200, {
+          from, to,
+          daily: dailyRows(uid, from, to),
+          hrv: hrv.map(r => ({ day: r.day, value: Math.round(Number(r.value) * 10) / 10 })),
+          breathing: breathing.map(r => ({
+            at: r.started_at, minutes: Math.round((Number(r.duration_s) || 0) / 6) / 10, name: r.exercise_name
+          })),
+          tasks: taskStats(uid, from, to)
+        })
+      }
       if (method === 'GET' && route === '/widget-summary') {
         const day = dayParam(params.get('day'), today)
         const st = await state(req)
@@ -517,8 +541,10 @@ export async function handle(req, res, url) {
     try {
       if (method === 'GET' && route === '/nutrition/summary') {
         const day = dayParam(params.get('day'), today)
+        // `from` widens the daily series (charts in Stats); the day itself stays the anchor.
+        const from = dayParam(params.get('from'), null)
         const st = await state(req)
-        return json(res, 200, nutritionSummary({ uid, day, st, tz: CONFIG.tz }))
+        return json(res, 200, nutritionSummary({ uid, day, st, tz: CONFIG.tz, from }))
       }
       if (method === 'GET' && route === '/nutrition/buffer') {
         const day = dayParam(params.get('day'), today)

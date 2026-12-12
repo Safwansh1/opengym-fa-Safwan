@@ -38,6 +38,8 @@ async function sendJson(path, method, body) {
 }
 
 export const fetchBuffer = (day = todayISO()) => getJson(`nutrition/buffer?day=${day}`)
+// Shared with the Stats tabs, which read the same module API.
+export const healthHubGet = getJson
 export const fetchDay = (day = todayISO()) => getJson(`nutrition/summary?day=${day}`)
 
 /* A small shared subscription so the card and the sheets stay in step: anything saved bumps

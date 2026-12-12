@@ -119,7 +119,7 @@ function dayModel({ uid, day, st, profile, goals, settings, dailyRow, imported, 
   }
 }
 
-export function nutritionSummary({ uid, day, st, tz = CONFIG.tz }) {
+export function nutritionSummary({ uid, day, st, tz = CONFIG.tz, from: seriesFrom = null }) {
   const settings = getSettings(uid)
   syncProfileFromCore(uid, st)
   const profile = profileOfStored(uid)
@@ -133,7 +133,9 @@ export function nutritionSummary({ uid, day, st, tz = CONFIG.tz }) {
     }
   })()
 
-  const from = addDays(day, -6)
+  // A caller may ask for a longer window (the Stats tab's week/month/year), capped at 400 days.
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(seriesFrom || '')) && seriesFrom <= day && seriesFrom >= addDays(day, -400)
+    ? seriesFrom : addDays(day, -6)
   const daily = dailyRows(uid, from, day)
   const dailyByDay = new Map(daily.map(r => [r.day, r]))
   const fromIso = dayStartIso(from, tz)
@@ -157,7 +159,8 @@ export function nutritionSummary({ uid, day, st, tz = CONFIG.tz }) {
   const rowFor = d => dailyByDay.get(d) || { day: d }
 
   const series = []
-  for (let i = 6; i >= 0; i--) {
+  const span = Math.round((Date.parse(day + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000) + 1
+  for (let i = span - 1; i >= 0; i--) {
     const d = addDays(day, -i)
     const m = dayModel({
       uid, day: d, st, profile, goals, settings,
@@ -166,9 +169,11 @@ export function nutritionSummary({ uid, day, st, tz = CONFIG.tz }) {
       strength: strengthByDay.get(d) || [],
       intake: intakeMap.get(d) || zeroIntake
     })
+    const eaten = intakeMap.get(d) || zeroIntake
     series.push({
       day: d, intake: m.intake, rest: m.rest, activity: m.activity, training: m.training,
-      budget: m.budget, deficit: m.deficit.value, free: m.free
+      budget: m.budget, deficit: m.deficit.value, free: m.free,
+      protein_g: eaten.protein_g, carbs_g: eaten.carbs_g, fat_g: eaten.fat_g
     })
   }
 

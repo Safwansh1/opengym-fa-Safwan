@@ -12,7 +12,7 @@ process.env.HEALTH_TZ = 'Europe/Berlin'
 const {
   createTask, updateTask, deleteTask, listTasks, setTaskCheck,
   getHealthGoals, saveHealthGoals, upsertIllnessDay, listIllnessDays, deleteIllnessDay,
-  createDoctorReport, listDoctorReports, deleteDoctorReport, monthSummary
+  createDoctorReport, listDoctorReports, deleteDoctorReport, monthSummary, taskStats
 } = await import('../src/health/planning.js')
 const { saveSession } = await import('../src/health/breathing.js')
 const { goalsOf } = await import('../src/health/summary.js')
@@ -111,6 +111,27 @@ test('the month summary flags sleep, training, nutrition and relax days', () => 
 
 test('goalsOf carries the breath design default without clash', () => {
   assert.equal(goalsOf('u1').breathDesign, 'sphere')
+})
+
+test('taskStats counts planned slots against ticked ones and the water total', () => {
+  // A fresh account: one daily task with two slots, one ticked, and 750 ml of water.
+  const daily = createTask('u1', { kind: 'water', title: 'Wasser', rhythm: 'daily', perDay: 2, startTime: '08:00', endTime: '22:00' })
+  setTaskCheck('u1', daily.id, '2026-12-01', '08:00', true)
+  run("INSERT INTO daily_metrics (uid, day, water_ml, updated_at) VALUES ('u1', '2026-12-01', 750, 'x')")
+  const week = taskStats('u1', '2026-12-01', '2026-12-07')
+  assert.equal(week.days, 7)
+  assert.equal(week.planned, 14)
+  assert.equal(week.done, 1)
+  assert.equal(week.pct, 7)
+  assert.equal(week.waterMl, 750)
+  // A weekly task on Mondays only adds one slot per Monday in range.
+  const weekly = createTask('u1', { kind: 'training', title: 'Training', rhythm: 'weekly', perDay: 1, weekdays: [1], startTime: '18:00', endTime: '19:00' })
+  assert.equal(taskStats('u1', '2026-12-01', '2026-12-07').planned, 15)
+  // No tasks at all is a null rate, not a division by zero.
+  assert.equal(taskStats('u2', '2026-12-01', '2026-12-07').pct, null)
+  assert.throws(() => taskStats('u1', '2026-12-07', '2026-12-01'), /from and to/)
+  deleteTask('u1', daily.id)
+  deleteTask('u1', weekly.id)
 })
 
 test.after(() => db.close())

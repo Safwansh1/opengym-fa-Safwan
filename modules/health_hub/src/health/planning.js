@@ -208,6 +208,42 @@ export function deleteDoctorReport(uid, id) {
   return Number(res.changes || 0) > 0
 }
 
+/** How many of the planned task slots in a range were ticked, plus the water total. Slots are
+ *  what the task's rhythm asks for: per_day * days for daily, the matching weekdays for weekly,
+ *  per_month * months for monthly. A task with no weekday list counts as once a week. */
+export function taskStats(uid, from, to) {
+  if (!DAY_RE.test(String(from || '')) || !DAY_RE.test(String(to || '')) || to < from) {
+    throw bad('from and to must be YYYY-MM-DD, from before to')
+  }
+  const tasks = all('SELECT * FROM health_tasks WHERE uid = ?', uid).map(shapeTask)
+  const days = Math.max(1, Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / 86400000) + 1)
+  let planned = 0
+  for (const task of tasks) {
+    const perDay = Math.max(1, Number(task.per_day) || 1)
+    const perMonth = Math.max(1, Number(task.per_month) || 1)
+    if (task.rhythm === 'weekly') {
+      if (!task.weekdays.length) { planned += perDay * Math.max(1, Math.round(days / 7)); continue }
+      let matching = 0
+      for (let i = 0; i < days; i++) {
+        const d = new Date(from + 'T12:00:00Z')
+        d.setUTCDate(d.getUTCDate() + i)
+        if (task.weekdays.includes(d.getUTCDay())) matching++
+      }
+      planned += perDay * matching
+    } else if (task.rhythm === 'monthly') {
+      planned += perMonth * Math.max(1, Math.ceil(days / 30))
+    } else {
+      planned += perDay * days
+    }
+  }
+  const done = Number(get('SELECT COUNT(*) AS n FROM health_task_checks WHERE uid = ? AND day BETWEEN ? AND ?', uid, from, to)?.n) || 0
+  const waterMl = Math.round(Number(get('SELECT SUM(water_ml) AS ml FROM daily_metrics WHERE uid = ? AND day BETWEEN ? AND ?', uid, from, to)?.ml) || 0)
+  return {
+    from, to, days, tasks: tasks.length, planned, done, waterMl,
+    pct: planned > 0 ? Math.min(100, Math.round((done / planned) * 100)) : null
+  }
+}
+
 /** Per-day category flags for one calendar month (the clover calendar):
  *  sleep = a sleep total that day, train = imported workout or openGym
  *  strength session, nutrition = intake recorded, relax = breathing session

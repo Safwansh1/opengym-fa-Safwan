@@ -208,6 +208,13 @@ test('the live buffer adds today s training and subtracts the food log', () => {
   const rest = summaryMod.nutritionBuffer({ uid: 'u1', day: '2026-12-10', st })
   assert.equal(rest.trainingBonus, 0)
   assert.equal(rest.budget, rest.basisTarget)
+  // The Stats tab asks for a longer window; a day exactly is the anchor.
+  const long = summaryMod.nutritionSummary({ uid: 'u1', day: '2026-12-12', st, from: '2026-11-13' })
+  assert.equal(long.series.length, 30)
+  assert.equal(long.series[0].day, '2026-11-13')
+  assert.equal(long.series.at(-1).day, '2026-12-12')
+  // A window that makes no sense falls back to the seven days.
+  assert.equal(summaryMod.nutritionSummary({ uid: 'u1', day: '2026-12-12', st, from: '2001-01-01' }).series.length, 7)
 })
 
 test.after(() => {

@@ -49,6 +49,7 @@ import {
 } from '../lib/effort.js'
 import { anchorsByWorkout, resolveSetRir } from '../lib/recovery.js'
 import { Button, Segmented, SelectRow, Row, MenuButton } from '../components/ui.jsx'
+import { HealthStatsSection, NutritionStatsSection } from '../components/StatsHealth.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { isWarmupRow } from '../lib/workout-model.js'
 import { exView, exUnitOf, shownWeight } from '../lib/ex-unit.js'
@@ -878,6 +879,8 @@ export default function Stats() {
     ...(bodyOn ? [{ value: 'body', label: t('Body') }] : []),
     { value: 'lifts', label: t('Lifts') },
     ...(hasEffortSect ? [{ value: 'effort', label: t('Effort') }] : []),
+    // Health Hub's numbers, in the same index: Health first, then what was eaten.
+    ...(on('health') ? [{ value: 'health', label: 'Health' }, { value: 'nutrition', label: 'Ernährung' }] : []),
   ]
   const recent = [...workouts].reverse().slice(0, RECENT_ROWS)
   const wrapped = motivationOn ? wrappedYears(S).slice(0, 4) : []
@@ -1070,6 +1073,14 @@ export default function Stats() {
       <h2 className="stats-sect-h" id="stats-h-effort">{t('Effort')}</h2>
     {effortCard && <EffortCard S={S} />}
     {timeCard && <ExerciseTimeCard S={S} />}
+    </section>}
+
+    {on('health') && <section className="stats-sect" id="stats-health" data-stats-sect="health" aria-label="Health">
+      <HealthStatsSection birthYear={S.birthYear} />
+    </section>}
+
+    {on('health') && <section className="stats-sect" id="stats-nutrition" data-stats-sect="nutrition" aria-label="Ernährung">
+      <NutritionStatsSection />
     </section>}
   </>
 }

@@ -1,0 +1,38 @@
+/* The Health and Nutrition sections of Stats. Scoped `sh-` classes, the app's own palette. */
+
+.sh-title { font-size: var(--fs-title2, 1.35rem); font-weight: 750; letter-spacing: -.02em; margin: 18px 0 8px; }
+.sh-period { margin-bottom: 10px; }
+.sh-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.sh-card-head h2 { font-size: var(--fs-body, 1rem); font-weight: 650; }
+.sh-sub { margin-top: 10px; font-size: var(--fs-caption, .72rem); color: var(--label-2); font-weight: 600; }
+.sh-empty { padding: 8px 0; }
+.sh-trend { margin-top: 6px; }
+.sh-trend svg { width: 100%; height: auto; display: block; }
+.sh-band { fill: var(--green, #34D399); opacity: .10; }
+.sh-scale { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-caption, .66rem); color: var(--label-3); font-variant-numeric: tabular-nums; }
+
+.sh-bars { margin-top: 6px; }
+.sh-bars-plot { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: stretch; }
+.sh-col { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; height: 100%; }
+.sh-stack { flex: 1; width: 100%; max-width: 20px; display: flex; flex-direction: column-reverse; border-radius: 999px; overflow: hidden; background: rgba(128,128,128,.08); }
+.sh-stack i { display: block; width: 100%; min-height: 1px; }
+.sh-col.on .sh-stack { outline: 1.5px solid var(--acc); outline-offset: 1px; border-radius: 999px; }
+.sh-col-label { height: 13px; line-height: 13px; font-size: .58rem; color: var(--label-3); white-space: nowrap; }
+.sh-target { position: absolute; left: 0; right: 13px; border-top: 1px dashed var(--orange); pointer-events: none; }
+.sh-target em { position: absolute; right: 0; top: -12px; font-style: normal; font-size: .54rem; color: var(--orange); }
+.sh-readout { margin-top: 6px; min-height: 16px; font-size: var(--fs-caption, .7rem); color: var(--label-2); }
+.sh-readout b { color: var(--label); }
+.sh-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-caption, .66rem); color: var(--label-2); }
+.sh-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; }
+.sh-progress { height: 8px; border-radius: 999px; background: var(--surface-3, rgba(128,128,128,.2)); overflow: hidden; margin: 4px 0 8px; }
+.sh-progress span { display: block; height: 100%; border-radius: 999px; background: var(--green, #34D399); }
+.sh-macros { display: flex; flex-direction: column; gap: 9px; margin-bottom: 12px; }
+.sh-macro-head { display: flex; justify-content: space-between; font-size: var(--fs-caption, .72rem); color: var(--label-2); margin-bottom: 3px; }
+.sh-macro-head span { display: flex; align-items: center; gap: 5px; }
+.sh-macro-head i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.sh-macro-head b { color: var(--label); font-variant-numeric: tabular-nums; }
+.sh-macro-track { height: 7px; border-radius: 999px; background: var(--surface-3, rgba(128,128,128,.2)); overflow: hidden; }
+.sh-macro-track span { display: block; height: 100%; border-radius: 999px; }
+.sh-report { background: var(--surface-2); border-radius: var(--r, 12px); padding: 10px; display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-footnote, .8rem); color: var(--label-2); }
+.sh-report b { color: var(--label); }
+.sh-link { color: var(--acc-ink); font-weight: 650; font-size: var(--fs-footnote, .8rem); }
