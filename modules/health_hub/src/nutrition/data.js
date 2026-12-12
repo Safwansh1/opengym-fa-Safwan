@@ -4,14 +4,14 @@
  * names its average weight so the ingredient builder can offer "½ Stück". */
 
 export const FOODS = [
-  { id: 'chicken_breast', name: 'Hähnchenbrust', basis: 'g', kcal100: 165, protein100: 31, carbs100: 0, fat100: 3.6 },
+  { id: 'chicken_breast', name: 'Hähnchenbrust', basis: 'g', kcal100: 118, protein100: 24, carbs100: 0, fat100: 2.6 },
   { id: 'turkey_breast', name: 'Putenbrust', basis: 'g', kcal100: 135, protein100: 29, carbs100: 0, fat100: 1.6 },
   { id: 'beef_mince', name: 'Rinderhackfleisch (5 %)', basis: 'g', kcal100: 137, protein100: 21, carbs100: 0, fat100: 5 },
   { id: 'salmon', name: 'Lachsfilet', basis: 'g', kcal100: 208, protein100: 20, carbs100: 0, fat100: 13 },
   { id: 'tuna_can', name: 'Thunfisch im eigenen Saft', basis: 'g', kcal100: 116, protein100: 26, carbs100: 0, fat100: 1 },
   { id: 'egg', name: 'Ei', basis: 'g', kcal100: 143, protein100: 13, carbs100: 1.1, fat100: 9.5, gramsPerPiece: 58, pieceLabel: 'Stück' },
   { id: 'greek_yogurt', name: 'Griechischer Joghurt (2 %)', basis: 'g', kcal100: 73, protein100: 10, carbs100: 3.6, fat100: 2 },
-  { id: 'skyr', name: 'Skyr natur', basis: 'g', kcal100: 63, protein100: 11, carbs100: 4, fat100: 0.2 },
+  { id: 'skyr', name: 'Skyr natur', basis: 'g', kcal100: 64, protein100: 11, carbs100: 4, fat100: 0.2 },
   { id: 'quark', name: 'Magerquark', basis: 'g', kcal100: 67, protein100: 12, carbs100: 4, fat100: 0.2 },
   { id: 'tofu', name: 'Tofu natur', basis: 'g', kcal100: 144, protein100: 15, carbs100: 3, fat100: 9 },
   { id: 'lentils', name: 'Linsen (gekocht)', basis: 'g', kcal100: 116, protein100: 9, carbs100: 20, fat100: 0.4 },
@@ -25,8 +25,8 @@ export const FOODS = [
   { id: 'sweet_potato', name: 'Süßkartoffel', basis: 'g', kcal100: 86, protein100: 1.6, carbs100: 20, fat100: 0.1 },
   { id: 'broccoli', name: 'Brokkoli', basis: 'g', kcal100: 34, protein100: 2.8, carbs100: 7, fat100: 0.4 },
   { id: 'spinach', name: 'Spinat', basis: 'g', kcal100: 23, protein100: 2.9, carbs100: 3.6, fat100: 0.4 },
-  { id: 'cucumber', name: 'Gurke', basis: 'g', kcal100: 15, protein100: 0.7, carbs100: 3.6, fat100: 0.1 },
-  { id: 'tomato', name: 'Tomate', basis: 'g', kcal100: 18, protein100: 0.9, carbs100: 3.9, fat100: 0.2 },
+  { id: 'cucumber', name: 'Salatgurke', basis: 'g', kcal100: 12, protein100: 0.7, carbs100: 2.2, fat100: 0.1, gramsPerPiece: 300, pieceLabel: 'Stück' },
+  { id: 'tomato', name: 'Tomate', basis: 'g', kcal100: 18, protein100: 0.9, carbs100: 3.9, fat100: 0.2, gramsPerPiece: 120, pieceLabel: 'Stück' },
   { id: 'avocado', name: 'Avocado', basis: 'g', kcal100: 160, protein100: 2, carbs100: 9, fat100: 15 },
   { id: 'olive_oil', name: 'Olivenöl', basis: 'g', kcal100: 884, protein100: 0, carbs100: 0, fat100: 100 },
   { id: 'almonds', name: 'Mandeln', basis: 'g', kcal100: 579, protein100: 21, carbs100: 22, fat100: 50 },
@@ -60,9 +60,9 @@ export const FOODS = [
   { id: 'linseed', name: 'Leinsamen', basis: 'g', kcal100: 534, protein100: 18, carbs100: 29, fat100: 42 },
   { id: 'quinoa', name: 'Quinoa (roh)', basis: 'g', kcal100: 368, protein100: 14, carbs100: 64, fat100: 6 },
   { id: 'eggplant', name: 'Aubergine', basis: 'g', kcal100: 25, protein100: 1, carbs100: 6, fat100: 0.2 },
-  { id: 'tomato_sauce', name: 'Tomatensoße', basis: 'g', kcal100: 38, protein100: 1.7, carbs100: 7, fat100: 0.4 },
-  { id: 'beef_steak', name: 'Rinderhüftsteak', basis: 'g', kcal100: 172, protein100: 26, carbs100: 0, fat100: 7 },
-  { id: 'salmon_wild', name: 'Wildlachs', basis: 'g', kcal100: 142, protein100: 20, carbs100: 0, fat100: 6.3 }
+  { id: 'tomato_sauce', name: 'Tomatensoße / Passata', basis: 'ml', kcal100: 48, protein100: 1.7, carbs100: 8, fat100: 1.2 },
+  { id: 'beef_steak', name: 'Rinderhüftsteak', basis: 'g', kcal100: 142, protein100: 23, carbs100: 0, fat100: 5 },
+  { id: 'salmon_wild', name: 'Wildlachs', basis: 'g', kcal100: 182, protein100: 20, carbs100: 0, fat100: 11 }
 ]
 
 export const FOOD_BY_ID = new Map(FOODS.map(f => [f.id, f]))

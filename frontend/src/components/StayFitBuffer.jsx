@@ -1,21 +1,24 @@
-/* The live food buffer on Start. It reads Health Hub's Stay Fit day (the same numbers the
- * Health Hub shows) and offers a one-tap "buffer meal". The labels are German on purpose:
- * this is the Health Hub feature, and that whole module is German-only (see
- * modules/health_hub/ui/HealthHub.jsx), so it reads the same in both places.
+/* Stay Fit · Kaloriendefizit & Ernährungsprotokoll: the full Huawei-style card shown on Start
+ * and in the Health Hub, plus the two modals it opens (the ingredient calculator and the AI
+ * photo scanner).
  *
- * The buffer is the day's plan: calorie target + training already done - food eaten. Training
- * comes from the core document on the server (strength sessions) plus Huawei's activity, so
- * Start never computes it a second way. */
-import { useCallback, useEffect, useState } from 'react'
+ * The numbers come from Health Hub's own day model (/nutrition/summary), the same source the
+ * Stay Fit page reads, so Start and Health Hub can never disagree: total burn (rest + activity
+ * + the training already done), intake, the macros and the deficit.
+ *
+ * German labels on purpose: this is the Health Hub feature, and that module is German-only
+ * (modules/health_hub/ui/HealthHub.jsx), so it reads the same in both places.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { Button, NumberField, Segmented, TextField } from './ui.jsx'
+import { Button } from './ui.jsx'
 import { todayISO } from '../lib/format.js'
 import { stayFitRecipeSheet } from './StayFitRecipes.jsx'
 import './StayFitBuffer.css'
 
 const apiBase = () => '/health-hub/api/'
-const fmt = v => Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })
+export const fmt = (v, digits = 0) => (v == null || !Number.isFinite(Number(v)) ? '-' : Number(v).toLocaleString(undefined, { maximumFractionDigits: digits }))
 
 async function getJson(path) {
   const res = await fetch(apiBase() + path, { credentials: 'include', headers: { accept: 'application/json' } })
@@ -35,118 +38,463 @@ async function sendJson(path, method, body) {
 }
 
 export const fetchBuffer = (day = todayISO()) => getJson(`nutrition/buffer?day=${day}`)
+export const fetchDay = (day = todayISO()) => getJson(`nutrition/summary?day=${day}`)
 
-/* A small shared subscription so the card and the sheet stay in step: saving a meal bumps
- * `version`, every mounted buffer reloads. */
+/* A small shared subscription so the card and the sheets stay in step: anything saved bumps
+ * `version`, every mounted card reloads. */
 let version = 0
 const listeners = new Set()
 const bump = () => { version += 1; for (const fn of listeners) fn(version) }
-
-export function useStayFitBuffer(day = todayISO()) {
-  const [buffer, setBuffer] = useState(null)
+export const useStayFitVersion = () => {
   const [v, setV] = useState(version)
   useEffect(() => {
     const fn = setV
     listeners.add(fn)
     return () => listeners.delete(fn)
   }, [])
-  useEffect(() => {
-    let alive = true
-    fetchBuffer(day).then(b => { if (alive) setBuffer(b) }).catch(() => { if (alive) setBuffer(null) })
-    return () => { alive = false }
-  }, [day, v])
-  const reload = useCallback(() => bump(), [])
-  return { buffer, reload }
+  return v
 }
 
-const SLOTS = [
-  { value: 'breakfast', label: 'Frühstück' }, { value: 'lunch', label: 'Mittag' },
-  { value: 'dinner', label: 'Abend' }, { value: 'snack', label: 'Snack' }
-]
+const addDays = (day, n) => {
+  const d = new Date(day + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+const dayLabelLong = d => (d ? new Date(d + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '')
 
-function MealSheet({ close, day = todayISO(), defaultKcal = 0, defaultSlot = 'snack', onSaved }) {
-  const [name, setName] = useState('')
-  const [slot, setSlot] = useState(defaultSlot)
-  const [kcal, setKcal] = useState(defaultKcal > 0 ? Math.round(defaultKcal) : null)
-  const [protein, setProtein] = useState(null)
-  const [carbs, setCarbs] = useState(null)
-  const [fat, setFat] = useState(null)
+const SLOTS = [
+  { id: 'breakfast', label: 'Frühstück', icon: '🍳' },
+  { id: 'lunch', label: 'Mittagessen', icon: '🍲' },
+  { id: 'dinner', label: 'Abendessen', icon: '🍽️' },
+  { id: 'snack', label: 'Zusatz-Mahlzeit', icon: '🍊' }
+]
+const slotLabel = id => SLOTS.find(s => s.id === id)?.label || 'Mahlzeit'
+
+const unitOptions = food => {
+  const base = food?.basis === 'ml' ? 'ml' : 'g'
+  const out = [base, base === 'ml' ? 'Liter' : 'kg']
+  if (Number(food?.gramsPerPiece) > 0) out.push(food.pieceLabel || 'Stück')
+  return [...new Set(out)]
+}
+const gramsOf = (qty, unit, food) => {
+  const n = Math.max(0, Number(qty) || 0)
+  const u = String(unit || 'g').toLowerCase()
+  if (u === 'kg' || u === 'l' || u === 'liter') return n * 1000
+  if (u === 'stück' || u === 'stk' || u === 'piece' || u === String(food?.pieceLabel || '').toLowerCase()) return n * (Number(food?.gramsPerPiece) || 100)
+  return n
+}
+const lineNutrients = (food, qty, unit) => {
+  const grams = gramsOf(qty, unit, food)
+  const f = grams / 100
+  return {
+    grams: Math.round(grams * 10) / 10,
+    kcal: Math.round((Number(food?.kcal100) || 0) * f),
+    protein_g: Math.round((Number(food?.protein100) || 0) * f * 10) / 10,
+    carbs_g: Math.round((Number(food?.carbs100) || 0) * f * 10) / 10,
+    fat_g: Math.round((Number(food?.fat100) || 0) * f * 10) / 10
+  }
+}
+const sumLines = lines => lines.reduce((s, l) => ({
+  kcal: s.kcal + (Number(l.kcal) || 0), protein_g: s.protein_g + (Number(l.protein_g) || 0),
+  carbs_g: s.carbs_g + (Number(l.carbs_g) || 0), fat_g: s.fat_g + (Number(l.fat_g) || 0)
+}), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 })
+
+/** The one-tap amounts for a food: half a piece, a whole one, 100/250 g, 100 ml, 1 litre. Each
+ * chip carries the grams it means, so "½ Tomate" reads as 60 g. */
+export function amountPresets(food) {
+  const out = []
+  if (Number(food?.gramsPerPiece) > 0) {
+    const unit = food.pieceLabel || 'Stück'
+    out.push({ qty: 0.5, unit, label: `½ ${unit}`, grams: gramsOf(0.5, unit, food) })
+    out.push({ qty: 1, unit, label: `1× ${unit}`, grams: gramsOf(1, unit, food) })
+  }
+  if (food?.basis === 'ml') {
+    out.push({ qty: 100, unit: 'ml', label: '100 ml', grams: 100 })
+    out.push({ qty: 1, unit: 'Liter', label: '1 Liter', grams: 1000 })
+  } else {
+    out.push({ qty: 100, unit: 'g', label: '100 g', grams: 100 })
+    out.push({ qty: 250, unit: 'g', label: '250 g', grams: 250 })
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ gauge */
+
+/** Huawei's Stay Fit semicircle: red at -1200 (over eating), orange at -600, lime around 0 to
+ * +600, emerald at +1200 (a deep deficit), a green target mark at +900 and a white needle. */
+export function StayFitGauge({ gauge }) {
+  const g = gauge || { pct: 0.5, value: 0 }
+  const pct = Math.max(0, Math.min(1, Number(g.pct) || 0))
+  const angle = -180 + pct * 180
+  const rad = deg => (deg * Math.PI) / 180
+  const polar = (r, deg) => [120 + r * Math.cos(rad(deg)), 122 + r * Math.sin(rad(deg))]
+  const arc = (r, from, to) => {
+    const [x1, y1] = polar(r, from)
+    const [x2, y2] = polar(r, to)
+    return `M ${x1} ${y1} A ${r} ${r} 0 ${Math.abs(to - from) > 180 ? 1 : 0} 1 ${x2} ${y2}`
+  }
+  const needle = polar(84, angle)
+  const target = polar(97, -180 + 0.875 * 180)
+  const targetInner = polar(80, -180 + 0.875 * 180)
+  const value = Number(g.value) || 0
+  return <div className="sf-gauge" role="img" aria-label={`Kaloriendefizit ${fmt(value)} kcal`}>
+    <svg viewBox="0 0 240 140" aria-hidden="true">
+      <defs>
+        <linearGradient id="sfGaugeGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#EF4444" />
+          <stop offset="0.25" stopColor="#F59E0B" />
+          <stop offset="0.5" stopColor="#A3E635" />
+          <stop offset="0.75" stopColor="#A3E635" />
+          <stop offset="1" stopColor="#10B981" />
+        </linearGradient>
+      </defs>
+      <path d={arc(104, -180, 180)} className="sf-gauge-track" />
+      <path d={arc(104, -180, 180)} stroke="url(#sfGaugeGrad)" className="sf-gauge-arc" />
+      <line x1={targetInner[0]} y1={targetInner[1]} x2={target[0]} y2={target[1]} className="sf-gauge-target" />
+      <line x1="120" y1="122" x2={needle[0]} y2={needle[1]} className="sf-gauge-needle" />
+      <circle cx="120" cy="122" r="7" className="sf-gauge-pin" />
+      <circle cx="120" cy="122" r="3" className="sf-gauge-pin-inner" />
+    </svg>
+    <div className="sf-gauge-center">
+      <span>Kaloriendefizit</span>
+      <strong>{fmt(value)}</strong>
+      <small>kcal</small>
+    </div>
+    <div className="sf-gauge-scale" aria-hidden="true">
+      <span>−1200</span><span>−600</span><span>0</span><span>600</span><span>+1200</span>
+    </div>
+  </div>
+}
+
+/* -------------------------------------------------------- ingredient modal */
+
+export function IngredientCalculator({ close, day = todayISO(), slot = 'lunch', onSaved }) {
+  const [mealSlot, setMealSlot] = useState(slot)
+  const [dish, setDish] = useState('')
+  const [query, setQuery] = useState('')
+  const [foods, setFoods] = useState([])
+  const [cart, setCart] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const timer = useRef(null)
+
+  useEffect(() => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      getJson(`nutrition/foods?q=${encodeURIComponent(query)}`)
+        .then(d => setFoods(d.foods || []))
+        .catch(e => setError(e.message))
+    }, 160)
+    return () => clearTimeout(timer.current)
+  }, [query])
+
+  const addFood = food => setCart(list => {
+    const unit = unitOptions(food)[0]
+    const hit = list.find(l => String(l.food.id) === String(food.id) && l.unit === unit)
+    if (hit) return list.map(l => (l === hit ? { ...l, qty: (Number(l.qty) || 0) + (unit === 'g' || unit === 'ml' ? 100 : 1) } : l))
+    return [...list, { food, qty: unit === 'g' || unit === 'ml' ? 100 : 1, unit }]
+  })
+  const setLine = (idx, patch) => setCart(list => list.map((l, i) => (i === idx ? { ...l, ...patch } : l)))
+  const removeLine = idx => setCart(list => list.filter((_, i) => i !== idx))
+  const computed = cart.map(l => ({ ...l, ...lineNutrients(l.food, l.qty, l.unit) }))
+  const totals = sumLines(computed)
 
   const save = async () => {
     setError('')
-    if (!(kcal > 0)) { setError('Bitte Kalorien eintragen.'); return }
+    if (!cart.length) { setError('Noch keine Zutat im Warenkorb.'); return }
     setBusy(true)
     try {
       await sendJson('nutrition/meals', 'POST', {
-        day, slot, name: name.trim() || SLOTS.find(s => s.value === slot)?.label || 'Mahlzeit',
-        kcal, protein_g: protein || 0, carbs_g: carbs || 0, fat_g: fat || 0, source: 'manual'
+        day, slot: mealSlot, source: 'builder',
+        name: dish.trim() || (cart.length === 1 ? cart[0].food.name : slotLabel(mealSlot)),
+        items: cart.map(l => ({ foodId: l.food.id, qty: Number(l.qty) || 0, unit: l.unit }))
       })
-      bump()
-      onSaved?.()
-      close()
+      bump(); onSaved?.(); close?.()
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
-  return <>
-    <h3>Mahlzeit eintragen</h3>
-    <div className="muted small">Was du jetzt isst, zählt gegen deinen Tagespuffer.</div>
-    <div style={{ margin: '12px 0 10px' }}>
-      <Segmented options={SLOTS} value={slot} onChange={setSlot} ariaLabelledby={undefined} />
-    </div>
-    <div className="stayfit-field"><span>Name (optional)</span>
-      <TextField value={name} onChange={e => setName(e.target.value)} placeholder="z. B. Shake nach dem Training" maxLength={160} />
-    </div>
-    <div className="stayfit-field"><span>Kalorien (kcal)</span>
-      <NumberField value={kcal} onChange={setKcal} nullable />
-    </div>
-    <div className="stayfit-macros">
-      <label><span>Protein (g)</span><NumberField value={protein} onChange={setProtein} nullable /></label>
-      <label><span>Kohlenhydrate (g)</span><NumberField value={carbs} onChange={setCarbs} nullable /></label>
-      <label><span>Fett (g)</span><NumberField value={fat} onChange={setFat} nullable /></label>
-    </div>
-    {error && <div className="muted small" style={{ color: 'var(--red)', marginBottom: 8 }} role="alert">{error}</div>}
-    <Button variant="primary" onClick={save} disabled={busy}>{busy ? 'Speichert…' : 'Eintragen'}</Button>
-  </>
+  return <div className="sf-sheet" role="dialog" aria-modal="true" aria-label="Zutaten-Rechner">
+      <div className="row between">
+        <h3>Zutaten-Rechner</h3>
+        <button type="button" className="iconbtn" onClick={close} aria-label="Schließen">✕</button>
+      </div>
+      <div className="sf-row">
+        <label className="sf-field"><span>Mahlzeit</span>
+          <select value={mealSlot} onChange={e => setMealSlot(e.target.value)}>
+            {SLOTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select></label>
+        <label className="sf-field"><span>Gericht-Name (optional)</span>
+          <input value={dish} onChange={e => setDish(e.target.value)} placeholder="z. B. Gemüse-Pfanne" maxLength={120} /></label>
+      </div>
+      <label className="sf-field"><span>Lebensmittel suchen</span>
+        <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Tomate, Hähnchen, Skyr…" />
+      </label>
+      <div className="sf-foodlist">
+        {foods.slice(0, 30).map(f => <button key={f.id} type="button" className="sf-food" onClick={() => addFood(f)}>
+          <span>{f.name}{f.brand ? <small> · {f.brand}</small> : ''}</span>
+          <small>{fmt(f.kcal100)} kcal · P {fmt(f.protein100, 1)} g / 100 {f.basis === 'ml' ? 'ml' : 'g'}</small>
+        </button>)}
+      </div>
+
+      <div className="sf-cart-head">
+        <span>Warenkorb</span>
+        <b>{fmt(totals.kcal)} kcal · {fmt(totals.protein_g, 1)} g P · {fmt(totals.carbs_g, 1)} g KH · {fmt(totals.fat_g, 1)} g F</b>
+      </div>
+      {computed.length === 0 && <div className="muted small" style={{ padding: '4px 0 10px' }}>Tippe oben eine Zutat an, dann ihre Menge.</div>}
+      <div className="sf-cart">
+        {computed.map((l, i) => <div key={i} className="sf-cart-line">
+          <div className="sf-cart-main">
+            <b>{l.food.name}</b>
+            <div className="sf-presets">
+              {amountPresets(l.food).map(p => <button key={p.label} type="button" className="sf-chip" onClick={() => setLine(i, { qty: p.qty, unit: p.unit })}>
+                {p.label}{p.grams ? ` · ${fmt(p.grams)} g` : ''}
+              </button>)}
+            </div>
+          </div>
+          <input className="sf-qty" inputMode="decimal" value={l.qty} aria-label={`Menge ${l.food.name}`} onChange={e => setLine(i, { qty: e.target.value })} />
+          <select value={l.unit} aria-label={`Einheit ${l.food.name}`} onChange={e => setLine(i, { unit: e.target.value })}>
+            {unitOptions(l.food).map(u => <option key={u} value={u}>{u}</option>)}
+          </select>
+          <span className="sf-cart-num">{fmt(l.kcal)} kcal<small>{fmt(l.protein_g, 1)} g P</small></span>
+          <button type="button" className="iconbtn" onClick={() => removeLine(i)} aria-label={`${l.food.name} entfernen`}>✕</button>
+        </div>)}
+      </div>
+      {error && <div className="sf-error" role="alert">{error}</div>}
+      <Button variant="primary" className="sf-save" disabled={busy} onClick={save}>
+        {busy ? 'Speichert…' : '✓ Fertig · Gericht ins Ernährungsprotokoll übernehmen'}
+      </Button>
+  </div>
 }
 
-export const stayFitMealSheet = (opts = {}) => useUI.getState().openSheet(close => <MealSheet close={close} {...opts} />)
+export const openIngredientCalculator = (opts = {}) => useUI.getState().openSheet(close => <IngredientCalculator close={close} {...opts} />)
 
-export function StayFitBuffer({ day = todayISO(), compact = false, onOnboarding }) {
-  const user = useStore(s => s.user)
-  const { buffer, reload } = useStayFitBuffer(day)
-  if (!buffer || !user) return null
-  const free = Math.round(buffer.free)
-  const used = buffer.budget > 0 ? Math.min(100, Math.round((buffer.intake / buffer.budget) * 100)) : 0
-  const open = () => stayFitMealSheet({
-    day, defaultKcal: free > 0 ? free : 0, defaultSlot: 'snack', onSaved: reload
+/* ------------------------------------------------------------ photo scanner */
+
+export function PhotoScanner({ close, day = todayISO(), onSaved }) {
+  const [slot, setSlot] = useState('lunch')
+  const [note, setNote] = useState('')
+  const [log, setLog] = useState(true)
+  const [preview, setPreview] = useState(null)
+  const [estimate, setEstimate] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const fileRef = useRef(null)
+
+  const readFile = file => new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '')
+    reader.onerror = () => reject(new Error('Foto konnte nicht gelesen werden.'))
+    reader.readAsDataURL(file)
   })
-  return <div className="card stayfit-buffer">
-    <div className="stayfit-buffer-top">
-      <div style={{ minWidth: 0 }}>
-        <div className="small muted">Stay Fit · Tagespuffer</div>
-        <div className={'stayfit-buffer-line' + (free < 0 ? ' over' : '')}>
-          {free >= 0 ? `+${fmt(free)} kcal frei` : `${fmt(-free)} kcal über dem Ziel`}
-          {buffer.trainingBonus > 0 && <span className="stayfit-buffer-bonus"> (inkl. +{fmt(buffer.trainingBonus)} kcal Trainings-Bonus)</span>}
-        </div>
-        <div className="small dim">
-          Ziel {fmt(buffer.basisTarget)}{buffer.trainingBonus > 0 ? ` + Training ${fmt(buffer.trainingBonus)}` : ''} − gegessen {fmt(buffer.intake)}
-        </div>
+
+  const scan = async file => {
+    if (!file) return
+    setError(''); setEstimate(null); setBusy(true)
+    try {
+      const dataBase64 = await readFile(file)
+      setPreview(URL.createObjectURL(file))
+      const out = await sendJson('nutrition/photo-scan', 'POST', {
+        day, slot, note, log, dataBase64, mime: file.type || 'image/jpeg'
+      })
+      setEstimate(out.estimate)
+      bump(); onSaved?.()
+    } catch (e) { setError(e.message) } finally { setBusy(false); if (fileRef.current) fileRef.current.value = '' }
+  }
+
+  return <div className="sf-sheet" role="dialog" aria-modal="true" aria-label="Essensfoto-Scanner">
+      <div className="row between">
+        <h3>📷 Essensfoto-Scanner</h3>
+        <button type="button" className="iconbtn" onClick={close} aria-label="Schließen">✕</button>
       </div>
-      <div className="stayfit-buffer-pct" aria-hidden="true">{used}%</div>
+      <div className="muted small">Fotografiere dein Essen, die KI erkennt Gericht, Kalorien und Makros.</div>
+      <div className="sf-row" style={{ marginTop: 10 }}>
+        <label className="sf-field"><span>Mahlzeit</span>
+          <select value={slot} onChange={e => setSlot(e.target.value)}>{SLOTS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+        <label className="sf-field"><span>Hinweis (optional)</span>
+          <input value={note} onChange={e => setNote(e.target.value)} placeholder="z. B. mit extra Öl" /></label>
+      </div>
+      <label className="sf-check"><input type="checkbox" checked={log} onChange={e => setLog(e.target.checked)} /> Schätzung direkt ins Tagebuch eintragen</label>
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" disabled={busy} onChange={e => scan(e.target.files?.[0])} />
+      {busy && <div className="muted small">Foto wird erkannt…</div>}
+      {preview && <img className="sf-photo" src={preview} alt="Dein Essensfoto" />}
+      {error && <div className="sf-error" role="alert">{error}</div>}
+      {estimate && <div className="sf-estimate">
+        <b>{estimate.dish}</b>
+        <div className="sf-totals"><b>{fmt(estimate.kcal)} kcal</b>
+          <span>P {fmt(estimate.protein_g)} g · KH {fmt(estimate.carbs_g)} g · F {fmt(estimate.fat_g)} g · Sicherheit {estimate.confidence}</span></div>
+        {estimate.notes && <p className="muted small">{estimate.notes}</p>}
+      </div>}
+  </div>
+}
+
+export const openPhotoScannerModal = (opts = {}) => useUI.getState().openSheet(close => <PhotoScanner close={close} {...opts} />)
+
+/* ------------------------------------------------------------- the card */
+
+const EXCLUSION_TEXT = {
+  pork: 'KEIN SCHWEINEFLEISCH', nuts: 'KEINE NÜSSE', lactose: 'KEINE LAKTOSE', gluten: 'KEIN GLUTEN',
+  fish: 'KEIN FISCH', egg: 'KEIN EI', soy: 'KEIN SOJA', added_sugar: 'KEIN ZUGESETZTER ZUCKER',
+  shellfish: 'KEINE MEERESFRÜCHTE', vegetarian: 'NICHT VEGETARISCH', vegan: 'NICHT VEGAN'
+}
+
+function MacroRing({ macros }) {
+  const consumed = macros?.consumed || {}
+  const parts = [
+    { key: 'protein', color: '#60A5FA', value: Math.max(0, Number(consumed.protein_g) || 0) },
+    { key: 'carbs', color: '#34D399', value: Math.max(0, Number(consumed.carbs_g) || 0) },
+    { key: 'fat', color: '#FBBF24', value: Math.max(0, Number(consumed.fat_g) || 0) }
+  ]
+  const total = parts.reduce((a, p) => a + p.value, 0) || 1
+  const r = 34, c = 2 * Math.PI * r
+  let offset = 0
+  return <div className="sf-ring">
+    <svg viewBox="0 0 84 84" aria-hidden="true">
+      <circle cx="42" cy="42" r={r} className="sf-ring-bg" />
+      {parts.map(p => {
+        const len = (p.value / total) * c
+        const el = <circle key={p.key} cx="42" cy="42" r={r} fill="none" stroke={p.color} strokeWidth="10"
+          strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-offset} transform="rotate(-90 42 42)" />
+        offset += len
+        return el
+      })}
+    </svg>
+    <div className="sf-ring-center"><strong>{fmt(consumed.kcal)}</strong><span>kcal</span></div>
+  </div>
+}
+
+function MacroBars({ macros }) {
+  const target = macros?.target || {}
+  const consumed = macros?.consumed || {}
+  const rows = [
+    { key: 'protein_g', label: 'Eiweiß (Protein)', color: '#60A5FA' },
+    { key: 'carbs_g', label: 'Kohlenhydrate', color: '#34D399' },
+    { key: 'fat_g', label: 'Gesunde Fette', color: '#FBBF24' }
+  ]
+  return <div className="sf-macros">
+    {rows.map(m => {
+      const goal = Number(target[m.key]) || 0
+      const have = Number(consumed[m.key]) || 0
+      const pct = goal > 0 ? Math.min(100, Math.round((have / goal) * 100)) : 0
+      return <div key={m.key} className="sf-macro">
+        <div className="sf-macro-head"><span><i style={{ background: m.color }} />{m.label}</span><b>{fmt(have)} / {fmt(goal)} g</b></div>
+        <div className="sf-bar"><span style={{ width: pct + '%', background: m.color }} /></div>
+      </div>
+    })}
+  </div>
+}
+
+export function StayFitBuffer({ day: dayProp, initialDay, compact = false, onOnboarding, onOpenFull, onDay }) {
+  const user = useStore(s => s.user)
+  const v = useStayFitVersion()
+  const [ownDay, setOwnDay] = useState(initialDay || todayISO())
+  const day = dayProp || ownDay
+  const setDay = d => { setOwnDay(d); onDay?.(d) }
+  const [summary, setSummary] = useState(null)
+  const [recipes, setRecipes] = useState([])
+  const [error, setError] = useState('')
+
+  const load = useCallback(async () => {
+    try {
+      const out = await fetchDay(day)
+      setSummary(out)
+      setError('')
+      getJson('nutrition/recipes').then(d => setRecipes((d.recipes || []).slice(0, 2))).catch(() => {})
+    } catch (e) { setError(e.message); setSummary(null) }
+  }, [day])
+  useEffect(() => { load() }, [load, v])
+  useEffect(() => { if (!user) setSummary(null) }, [user])
+
+  const eatRecipe = async recipe => {
+    try {
+      await sendJson(`nutrition/recipes/${encodeURIComponent(recipe.id)}/log`, 'POST', { day, slot: 'dinner', portions: 1 })
+      bump()
+      useUI.getState().toast?.(`${recipe.title} eingetragen`)
+    } catch (e) { setError(e.message) }
+  }
+
+  if (!summary) return error && user ? <div className="card sf-card"><div className="muted small">{error}</div></div> : null
+  const s = summary
+  const settings = s.settings || {}
+  const target = s.target || {}
+  const intakePct = target.kcal > 0 ? Math.round((s.intake / target.kcal) * 100) : 0
+  const proofText = settings.photoProof
+    ? (s.photoProof ? '📷 Foto-Pflicht: 1/1 heute ✓' : '📷 Foto-Pflicht: 0/1 heute')
+    : '📷 Foto-Pflicht: aus'
+  const exclusionText = (settings.exclusions || []).map(id => EXCLUSION_TEXT[id] || String(id).toUpperCase())
+  const bySlot = Object.fromEntries(SLOTS.map(sl => [sl.id, { kcal: 0, n: 0 }]))
+  for (const m of s.meals || []) { const row = bySlot[m.slot] || bySlot.snack; row.kcal += Number(m.kcal) || 0; row.n += 1 }
+
+  return <div className={'card sf-card' + (compact ? ' compact' : '')}>
+    <div className="sf-head">
+      <div className="sf-head-main">
+        <div className="sf-title">Stay Fit · Kaloriendefizit &amp; Ernährungsprotokoll</div>
+        <div className="sf-daynav">
+          <button type="button" className="sf-daybtn" aria-label="Voriger Tag" onClick={() => setDay(addDays(day, -1))}>‹</button>
+          <span>{dayLabelLong(day)}</span>
+          <button type="button" className="sf-daybtn" aria-label="Nächster Tag" onClick={() => setDay(addDays(day, 1))}>›</button>
+        </div>
+        <div className={'sf-proof' + (settings.photoProof && s.photoProof ? ' ok' : '')}>{proofText}</div>
+      </div>
+      <div className="sf-head-actions">
+        <Button size="sm" variant="tinted" icon="camera" onClick={() => openPhotoScannerModal({ day, onSaved: load })}>Foto-Scan (KI)</Button>
+        <Button size="sm" variant="primary" icon="plus" onClick={() => openIngredientCalculator({ day, onSaved: load })}>Zutaten-Rechner</Button>
+      </div>
     </div>
-    <div className="stayfit-buffer-track" role="img" aria-label={`${used} % des Tagespuffers genutzt`}>
-      <span className={free < 0 ? 'over' : ''} style={{ width: used + '%' }} />
-    </div>
-    {compact ? null : <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-      <Button size="sm" variant="primary" icon="plus" onClick={open}>Puffer-Mahlzeit eintragen</Button>
-      <Button size="sm" variant="tinted" icon="calculator" onClick={() => stayFitRecipeSheet({ day, onSaved: reload })}>Rezepte</Button>
-      {onOnboarding && <Button size="sm" variant="ghost" icon="sparkles" onClick={onOnboarding}>KI-Plan</Button>}
-      {buffer.proofMissing && <span className="tag" style={{ color: 'var(--orange)' }}>Foto-Nachweis fehlt</span>}
+
+    {settings.strictMode && <div className="sf-strict">
+      <span>📷 Strenger Abnehm-Modus (Tägliche Foto-Kontrolle)</span>
+      <button type="button" className="sf-strict-btn" onClick={() => openPhotoScannerModal({ day, onSaved: load })}>+ Essensfoto aufnehmen</button>
     </div>}
-    {free < 0 && <div className="small" style={{ color: 'var(--orange)', marginTop: 8 }}>
-      Leicht drüber. Ein Spaziergang oder eine leichtere Mahlzeit am Abend gleicht das wieder aus, kein Grund zu streng zu sein.
+
+    <StayFitGauge gauge={s.deficit} />
+
+    <div className="sf-pills">
+      <div className="sf-pill">
+        <span>🔥 Gesamtverbrauch</span>
+        <b>{fmt(s.consumption)} kcal</b>
+        <small>Ruhe {fmt(s.rest)} + Akt. {fmt((Number(s.activity) || 0) + (Number(s.training) || 0))}</small>
+      </div>
+      <div className="sf-pill">
+        <span>🥗 Gesamtaufnahme</span>
+        <b>{fmt(s.intake)} / {fmt(target.kcal)} kcal</b>
+        <small className="sf-green">{intakePct} %</small>
+      </div>
+    </div>
+
+    <div className="sf-macro-wrap">
+      <div>
+        <MacroRing macros={s.macros} />
+        <div className="sf-ring-label">Makros Verteilung</div>
+      </div>
+      <MacroBars macros={s.macros} />
+    </div>
+
+    <div className="sf-meals">
+      {SLOTS.map(sl => <div key={sl.id} className="sf-meal">
+        <div className="sf-meal-icon" aria-hidden="true">{sl.icon}</div>
+        <div className="sf-meal-text"><b>{sl.label}</b><small>{fmt(bySlot[sl.id]?.kcal)} kcal{bySlot[sl.id]?.n ? ` · ${bySlot[sl.id].n}` : ''}</small></div>
+        <button type="button" className="sf-meal-add" aria-label={`${sl.label} hinzufügen`}
+          onClick={() => openIngredientCalculator({ day, slot: sl.id, onSaved: load })}>+</button>
+      </div>)}
+    </div>
+
+    <div className="sf-recipes-head">
+      <span>ERNÄHRUNGS-DOCS &amp; KI-COACH{exclusionText.length ? ` (${exclusionText.join(' · ')})` : ''}</span>
+      <button type="button" className="sf-link" onClick={() => stayFitRecipeSheet({ day, onSaved: load })}>Alle Rezepte</button>
+    </div>
+    <div className="sf-recipes">
+      {recipes.length === 0 && <div className="muted small">Keine Rezepte gefunden. Passe deine Ausschlüsse in den Ernährungseinstellungen an.</div>}
+      {recipes.map(r => <div key={r.id} className="sf-recipe">
+        <b>{r.title}</b>
+        <small>{fmt(r.perServing?.kcal)} kcal · P {fmt(r.perServing?.protein_g, 1)} g{r.timeMin ? ` · ${r.timeMin} Min` : ''}</small>
+        <div className="sf-recipe-tags">{(r.tags || []).slice(0, 2).map(tag => <span key={tag}>{tag}</span>)}</div>
+        <button type="button" className="sf-recipe-eat" onClick={() => eatRecipe(r)}>+ Essen</button>
+      </div>)}
+    </div>
+
+    {(onOnboarding || onOpenFull) && <div className="sf-footer">
+      {onOpenFull && <button type="button" className="sf-link" onClick={onOpenFull}>Ganzes Stay Fit öffnen</button>}
+      {onOnboarding && <button type="button" className="sf-link" onClick={onOnboarding}>✨ KI-Plan &amp; Onboarding</button>}
     </div>}
   </div>
 }

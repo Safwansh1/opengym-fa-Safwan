@@ -874,3 +874,21 @@
 .hh-sf-line-main { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hh-sf-presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .hh-sf-presets .hh-chip { padding: 2px 8px; font-size: .64rem; }
+
+/* The three Huawei week charts: capsule bars Mo–So, a dashed target line and the average. */
+.hh-wk-wrap { display: flex; flex-direction: column; gap: 16px; }
+.hh-wk-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.hh-wk-head h3 { font-size: var(--fs-footnote, .8rem); font-weight: 650; }
+.hh-wk-head span { color: var(--label-2); font-size: var(--fs-caption, .72rem); font-variant-numeric: tabular-nums; }
+.hh-wk-plot { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; height: 160px; align-items: stretch; }
+.hh-wk-col { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.hh-wk-stack { flex: 1; width: 100%; max-width: 24px; display: flex; flex-direction: column-reverse; justify-content: flex-start; border-radius: 999px; background: rgba(128,128,128,.08); overflow: hidden; }
+.hh-wk-stack i { display: block; width: 100%; border-radius: 999px; min-height: 2px; transition: height .3s ease; }
+.hh-wk-day { height: 16px; line-height: 16px; font-size: .64rem; color: var(--label-3); }
+.hh-wk-target { position: absolute; left: 0; right: 0; border-top: 1px dashed rgba(251,146,60,.7); z-index: 1; pointer-events: none; }
+.hh-wk-target em { position: absolute; right: 0; top: -13px; font-style: normal; font-size: .58rem; color: var(--orange); background: var(--surface); padding: 0 4px; border-radius: 6px; }
+.hh-wk-tip { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--sep); border-radius: 8px; padding: 2px 7px; font-size: .62rem; white-space: nowrap; z-index: 3; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+
+/* The personal line on a recipe card: what YOU eat of it, from the two-stage calculator. */
+.hh-sf-mine { color: var(--label-2) !important; }
+.hh-sf-mine b { color: var(--acc-ink); }

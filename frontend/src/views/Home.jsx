@@ -156,11 +156,6 @@ export default function Home() {
     </div>
     <TrainerNotice />
 
-    {/* Stay Fit's live food buffer (Health Hub): the target plus today's training minus what
-        was eaten, with a one-tap buffer meal. It draws nothing when Health Hub is unreachable
-        or the module is off, so Start never breaks over it. */}
-    {on('health') && <StayFitBuffer onOnboarding={() => nav('/health-hub/onboarding')} />}
-
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
       {progChip && <button type="button" className="chip ichip prog-chip" onClick={() => nav('/plan/programmes')}><Icon name="calendar" /><span>{progChip}</span></button>}
@@ -259,6 +254,12 @@ export default function Home() {
       </div>}
       <SeasonDeco spot="home-hero" />
     </div>
+
+    {/* Stay Fit · Kaloriendefizit & Ernährungsprotokoll (Health Hub): the full studio right
+        under the plan card, with the live training buffer, the ingredient calculator, the AI
+        photo scan and recipe suggestions. It draws nothing when Health Hub is unreachable or
+        the health module is off, so Start never breaks over it. */}
+    {on('health') && <StayFitBuffer onOnboarding={() => nav('/health-hub/onboarding')} onOpenFull={() => nav('/health-hub/stayfit')} />}
 
     {/* Monday: Your week; the 1st: Your month (lib/recap.js). Off in Settings → Look & Home. */}
     <RecapHomeCard S={S} />

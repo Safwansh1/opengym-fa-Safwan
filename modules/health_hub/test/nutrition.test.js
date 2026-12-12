@@ -23,8 +23,8 @@ test('gramsFor understands g, kg, ml, litre and pieces', () => {
 test('nutrientsOf prorates per 100 g and rounds', () => {
   const chicken = FOOD_BY_ID.get('chicken_breast')
   const n = calc.nutrientsOf(chicken, 150, 'g')
-  assert.equal(n.kcal, 248) // 165 * 1.5
-  assert.equal(n.protein_g, 46.5)
+  assert.equal(n.kcal, 177) // 118 * 1.5
+  assert.equal(n.protein_g, 36)
   assert.equal(n.grams, 150)
 })
 
@@ -48,13 +48,13 @@ test('the ingredient builder sums to a meal and a half piece prorates', () => {
 })
 
 test('the deficit gauge clamps to the semicircle and picks a tone', () => {
-  assert.equal(calc.deficitGauge(1800, 2600).value, -800)
+  assert.equal(calc.deficitGauge(1800, 2600).value, 800)
   assert.equal(calc.deficitGauge(1800, 2600).tone, 'deficit')
-  assert.equal(calc.deficitGauge(4000, 2600).clamped, 1200)
+  assert.equal(calc.deficitGauge(4000, 2600).clamped, -1200)
   assert.equal(calc.deficitGauge(2800, 2600).tone, 'slight')
   assert.equal(calc.deficitGauge(3500, 2600).tone, 'surplus')
   const g = calc.deficitGauge(1800, 2600)
-  assert.ok(g.pct > 0 && g.pct < 0.5)
+  assert.ok(g.pct > 0.5 && g.pct < 1)
 })
 
 test('the budget adds the training bonus and reports overage', () => {

@@ -634,6 +634,8 @@ export async function handle(req, res, url) {
               carbs_g: out.estimate.carbs_g, fat_g: out.estimate.fat_g
             })
           }
+          // A scanned meal photo is also the day's photo proof: one file, no second upload.
+          if (!getPhotoProof(uid, day)) savePhotoProof(uid, day, photo.filename, 'Foto-Scan')
           return json(res, 200, { estimate: out.estimate, meal, photoUrl: nutritionPhotoUrl(photo.filename) })
         } catch (err) {
           try { fs.unlinkSync(nutritionDir(photo.filename)) } catch {}

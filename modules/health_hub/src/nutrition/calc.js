@@ -176,17 +176,17 @@ export function portionNutrition(recipe, portions = 1, foods = []) {
   }
 }
 
-/** The semicircle gauge: intake minus burn, clamped to the -1200…+1200 scale. Negative is a
- * deficit (green), positive is over eating (amber). */
+/** The semicircle gauge: burned minus eaten, clamped to the -1200…+1200 scale. Positive is a
+ * deficit (green, right), negative is eating over (red, left), matching Huawei's Stay Fit. */
 export const GAUGE_LIMIT = 1200
 export function deficitGauge(intake, burn) {
-  const value = Math.round((positive(intake) || 0) - (positive(burn) || 0))
+  const value = Math.round((positive(burn) || 0) - (positive(intake) || 0))
   const clamped = Math.max(-GAUGE_LIMIT, Math.min(GAUGE_LIMIT, value))
   return {
     value,
     clamped,
     pct: (clamped + GAUGE_LIMIT) / (GAUGE_LIMIT * 2),
-    tone: value <= 0 ? 'deficit' : value > 300 ? 'surplus' : 'slight'
+    tone: value >= 300 ? 'deficit' : value <= -300 ? 'surplus' : 'slight'
   }
 }
 

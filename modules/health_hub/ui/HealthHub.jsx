@@ -2277,6 +2277,12 @@ function AtemStudio({ design, onDesign }) {
     }
   }, [])
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    let alive = true
+    getJson(`nutrition/buffer?day=${effDay}`).then(d => { if (alive) setStayBuffer(d) }).catch(() => { if (alive) setStayBuffer(null) })
+    return () => { alive = false }
+  }, [effDay, breathKey])
   useEffect(() => () => {
     try { prevRef.current.stop?.() } catch {}
     if (prevRef.current.ctx) { try { prevRef.current.ctx.close() } catch {} }
@@ -3540,6 +3546,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const [calOpen, setCalOpen] = useState(false)
   const [savedMsg, setSavedMsg] = useState('')
   const [goalForm, setGoalForm] = useState(null)
+  const [stayBuffer, setStayBuffer] = useState(null)
   const [uploadMsg, setUploadMsg] = useState('')
   const fileRef = useRef(null)
 
@@ -3787,6 +3794,11 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           <span className="hh-quick-text"><strong>Atemübungen</strong><small>4-7-8 & Meditativ</small></span>
           <span className="hh-tile-go" aria-hidden="true">›</span>
         </button>
+        <button type="button" className="hh-quick" onClick={() => setTab('stayfit')}>
+          <span className="hh-badge" style={{ background: 'rgba(52,211,153,.16)', color: '#34D399' }} aria-hidden="true">🥗</span>
+          <span className="hh-quick-text"><strong>Stay Fit &amp; Kalorien</strong><small>Tacho, Foto-Scan &amp; Rezepte</small></span>
+          <span className="hh-tile-go" aria-hidden="true">›</span>
+        </button>
       </div>
 
       <TasksCard day={effDay} healthGoals={healthGoals} onGoalsSaved={setHealthGoals} onDataChanged={load} />
@@ -3805,6 +3817,11 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
             onStartPreset={startPreset} onReload={load} healthGoals={healthGoals} heightCm={goalForm?.heightCm} />
         : <>
           <div className="hh-tiles">
+            <Tile metaKey="nutrition" glow="#34D399" icon="🥗" label="Stay Fit & Kalorien" onClick={() => setTab('stayfit')}
+              value={`${fmt(stayBuffer?.intake)} kcal`}
+              sub={`Foto-Scan, Zutaten & Rezepte (${fmt(stayBuffer?.target?.kcal)} kcal Ziel)`}>
+              <Bar value={stayBuffer?.intake || 0} max={stayBuffer?.target?.kcal || 2400} color="#34D399" />
+            </Tile>
             <Tile metaKey="heart_rate" glow="#FB7185" icon="❤️" label="Herz & HFV" onClick={() => setSelMetric('heart_rate')}
               value={`${fmt(todayRow.hr_avg)} bpm`}
               sub={todayRow.resting_hr == null ? 'Ruhepuls –' : `Ruhepuls ${fmt(todayRow.resting_hr)} bpm`}>

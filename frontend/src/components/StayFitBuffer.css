@@ -1,21 +1,141 @@
-/* Start's Stay Fit buffer card and the meal sheet's fields. Colours come from the app's own
- * custom properties, so dark/light and the accent picker apply without a second palette. */
+/* Stay Fit · Calm Dark Glass. The studio card keeps its own dark glass palette on purpose:
+   it looks the same on Start (any theme) and inside the Health Hub, and the spec fixes its
+   colours (#141920 glass, a green hairline, lime actions). */
 
-.stayfit-buffer-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.stayfit-buffer-line { font-size: var(--fs-title3); font-weight: 750; letter-spacing: -.02em; color: var(--green, #34D399); line-height: 1.2; margin-top: 2px; }
-.stayfit-buffer-line.over { color: var(--orange); }
-.stayfit-buffer-bonus { font-size: var(--fs-footnote); font-weight: 550; color: var(--label-2); letter-spacing: 0; }
-.stayfit-buffer-pct { flex: none; font-size: var(--fs-footnote); font-weight: 700; color: var(--label-2); font-variant-numeric: tabular-nums; }
-.stayfit-buffer-track { margin-top: 8px; height: 6px; border-radius: 999px; background: var(--surface-3, rgba(128,128,128,.2)); overflow: hidden; }
-.stayfit-buffer-track span { display: block; height: 100%; border-radius: 999px; background: var(--green, #34D399); transition: width .3s ease; }
-.stayfit-buffer-track span.over { background: var(--orange); }
+.sf-card {
+  background: #141920;
+  color: #f2f5fa;
+  border: 1px solid rgba(52, 211, 153, 0.34);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex; flex-direction: column; gap: 12px;
+  --sf-lime: #a3e635; --sf-green: #34D399; --sf-teal: #2DD4BF; --sf-blue: #60A5FA;
+  --sf-yellow: #FBBF24; --sf-orange: #F97316; --sf-amber: #F59E0B; --sf-red: #EF4444;
+  --sf-label: #f2f5fa; --sf-label-2: #aeb9c9; --sf-label-3: #8b98ad;
+  --sf-surface: rgba(255,255,255,.06); --sf-sep: rgba(255,255,255,.12);
+}
+.sf-card * { box-sizing: border-box; }
+.sf-card .muted { color: var(--sf-label-2); }
+.sf-card .small { font-size: .78rem; }
 
-.stayfit-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
-.stayfit-field > span, .stayfit-macros span { color: var(--label-2); font-size: var(--fs-caption); }
-.stayfit-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-.stayfit-macros label { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sf-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sf-head-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sf-title { font-size: .98rem; font-weight: 700; letter-spacing: -.01em; }
+.sf-daynav { display: flex; align-items: center; gap: 6px; color: var(--sf-label-2); font-size: .8rem; }
+.sf-daybtn { width: 26px; height: 26px; border-radius: 50%; background: var(--sf-surface); color: var(--sf-label); font-size: 1rem; line-height: 1; }
+.sf-proof { font-size: .72rem; color: var(--sf-label-3); }
+.sf-proof.ok { color: var(--sf-green); }
+.sf-head-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.sf-head-actions .btn { border-radius: 999px; }
+.sf-head-actions .btn.primary { background: var(--sf-lime); color: #14200a; }
+.sf-head-actions .btn.tinted { background: rgba(163,230,53,.14); color: var(--sf-lime); }
 
-/* The recipe sheet on Start (StayFitRecipes.jsx) */
+.sf-strict {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  background: rgba(163, 230, 53, 0.08); border: 1px solid rgba(163,230,53,.24);
+  border-radius: 12px; padding: 8px 10px; font-size: .76rem; color: var(--sf-lime);
+}
+.sf-strict-btn { border-radius: 999px; padding: 5px 10px; background: var(--sf-lime); color: #14200a; font-weight: 700; font-size: .72rem; }
+
+/* ---- gauge ---- */
+.sf-gauge { position: relative; max-width: 320px; width: 100%; margin: 2px auto 0; }
+.sf-gauge svg { width: 100%; height: auto; display: block; }
+.sf-gauge-track { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 16; stroke-linecap: round; }
+.sf-gauge-arc { fill: none; stroke-width: 12; stroke-linecap: round; }
+.sf-gauge-target { stroke: #34D399; stroke-width: 4; stroke-linecap: round; }
+.sf-gauge-needle { stroke: #fff; stroke-width: 3.5; stroke-linecap: round; }
+.sf-gauge-pin { fill: #fff; }
+.sf-gauge-pin-inner { fill: #141920; }
+.sf-gauge-center { margin-top: -40px; text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
+.sf-gauge-center span { font-size: .72rem; color: var(--sf-label-2); }
+.sf-gauge-center strong { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.sf-gauge-center small { font-size: .66rem; color: var(--sf-label-3); }
+.sf-gauge-scale { display: flex; justify-content: space-between; color: var(--sf-label-3); font-size: .62rem; margin-top: 4px; padding: 0 4px; }
+
+/* ---- the two pills ---- */
+.sf-pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sf-pill { background: var(--sf-surface); border-radius: 14px; padding: 9px 11px; min-width: 0; }
+.sf-pill span { display: block; color: var(--sf-label-2); font-size: .7rem; }
+.sf-pill b { display: block; font-size: 1.05rem; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.sf-pill small { display: block; color: var(--sf-label-3); font-size: .66rem; }
+.sf-pill small.sf-green { color: var(--sf-green); font-weight: 700; }
+
+/* ---- macros ---- */
+.sf-macro-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.sf-ring { position: relative; width: 96px; height: 96px; flex: none; }
+.sf-ring svg { width: 100%; height: 100%; }
+.sf-ring-bg { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 10; }
+.sf-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.sf-ring-center strong { font-size: 1.02rem; font-weight: 800; }
+.sf-ring-center span { font-size: .6rem; color: var(--sf-label-3); }
+.sf-ring-label { text-align: center; font-size: .62rem; color: var(--sf-label-3); margin-top: 2px; }
+.sf-macros { flex: 1; min-width: 170px; display: flex; flex-direction: column; gap: 9px; }
+.sf-macro-head { display: flex; justify-content: space-between; gap: 8px; font-size: .72rem; color: var(--sf-label-2); margin-bottom: 4px; }
+.sf-macro-head span { display: flex; align-items: center; gap: 5px; }
+.sf-macro-head i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.sf-macro-head b { color: var(--sf-label); font-variant-numeric: tabular-nums; }
+.sf-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+.sf-bar span { display: block; height: 100%; border-radius: 999px; transition: width .3s ease; }
+
+/* ---- meal tiles ---- */
+.sf-meals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 720px) { .sf-meals { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.sf-meal {
+  display: flex; align-items: center; gap: 8px; background: var(--sf-surface);
+  border-radius: 14px; padding: 10px; min-width: 0;
+}
+.sf-meal-icon { font-size: 1.5rem; line-height: 1; flex: none; }
+.sf-meal-text { flex: 1; min-width: 0; }
+.sf-meal-text b { display: block; font-size: .76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-meal-text small { display: block; color: var(--sf-label-3); font-size: .64rem; }
+.sf-meal-add {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--sf-lime);
+  color: #14200a; font-size: 1.05rem; font-weight: 800; line-height: 1;
+}
+
+/* ---- recipe suggestions ---- */
+.sf-recipes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .64rem; letter-spacing: .04em; color: var(--sf-label-2); font-weight: 700; }
+.sf-link { color: var(--sf-lime); font-size: .7rem; font-weight: 600; }
+.sf-recipes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sf-recipe { background: var(--sf-surface); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sf-recipe b { font-size: .78rem; line-height: 1.25; }
+.sf-recipe small { color: var(--sf-label-3); font-size: .66rem; }
+.sf-recipe-tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.sf-recipe-tags span { font-size: .58rem; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--sf-label-2); }
+.sf-recipe-eat { align-self: flex-start; margin-top: 2px; padding: 4px 10px; border-radius: 999px; background: var(--sf-lime); color: #14200a; font-size: .7rem; font-weight: 700; }
+.sf-footer { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* ---- sheets (hosted by the app's own sheet container) ---- */
+.sf-sheet { display: flex; flex-direction: column; gap: 10px; }
+.sf-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sf-field { display: flex; flex-direction: column; gap: 5px; }
+.sf-field > span { color: var(--label-2); font-size: var(--fs-caption); }
+.sf-foodlist { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.sf-food { display: flex; justify-content: space-between; gap: 8px; text-align: start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); color: var(--label); font-size: var(--fs-footnote); }
+.sf-food small { color: var(--label-3); flex: none; }
+.sf-cart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: var(--fs-caption); color: var(--label-2); }
+.sf-cart-head b { color: var(--label); font-variant-numeric: tabular-nums; }
+.sf-cart { display: flex; flex-direction: column; gap: 8px; }
+.sf-cart-line { display: grid; grid-template-columns: minmax(0, 1fr) 56px 70px auto 24px; align-items: center; gap: 6px; font-size: var(--fs-caption); }
+.sf-cart-main { grid-column: 1 / -1; min-width: 0; }
+.sf-cart-main b { font-size: var(--fs-footnote); }
+.sf-presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.sf-chip { padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--label-2); border: 1px solid var(--sep); font-size: .64rem; }
+.sf-chip:active { background: var(--acc-soft); color: var(--acc-ink); }
+.sf-qty, .sf-cart-line select { width: 100%; min-width: 0; background: var(--surface-2); color: var(--label); border: 1px solid var(--sep); border-radius: 8px; padding: 5px 6px; font-size: var(--fs-caption); }
+.sf-cart-num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
+.sf-cart-num small { display: block; color: var(--label-3); font-size: .62rem; }
+.sf-error { color: var(--red); font-size: var(--fs-footnote); }
+.sf-save { width: 100%; }
+.sf-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-footnote); color: var(--label-2); }
+.sf-check input { width: 18px; height: 18px; accent-color: var(--acc); }
+.sf-photo { max-width: 100%; max-height: 240px; border-radius: var(--r); object-fit: cover; }
+.sf-estimate { background: var(--surface-2); border-radius: var(--r); padding: 10px; display: flex; flex-direction: column; gap: 5px; }
+.sf-totals { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sf-totals b { font-size: var(--fs-callout); }
+.sf-totals span { color: var(--label-2); font-size: var(--fs-caption); }
+
+/* ---- the recipe sheet (StayFitRecipes.jsx) ---- */
 .stayfit-goalchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
 .stayfit-goalchips .stayfit-chip, .stayfit-portions .stayfit-chip {
   padding: 5px 10px; border-radius: 999px; background: var(--surface-2); color: var(--label-2);
@@ -40,3 +160,5 @@
 .stayfit-mine { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .stayfit-mine b { color: var(--label); font-size: var(--fs-callout); }
 .stayfit-mine small { color: var(--label-3); font-size: var(--fs-caption); }
+.stayfit-field { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.stayfit-field > span { color: var(--label-2); font-size: var(--fs-caption); }

@@ -94,117 +94,52 @@ const sumLines = lines => lines.reduce((s, l) => ({
 
 /** Huawei's semicircle: a deficit on the left (green), eating over on the right (amber), a
  * needle that moves with the day. -1200 … +1200, 0 at the top. */
-export function SemiGauge({ gauge }) {
-  const g = gauge || { pct: 0.5, value: 0, tone: 'deficit' }
-  const angle = -180 + g.pct * 180
-  const rad = (deg) => (deg * Math.PI) / 180
-  const polar = (r, deg) => [100 + r * Math.cos(rad(deg)), 110 + r * Math.sin(rad(deg))]
-  const arc = (r, from, to) => {
-    const [x1, y1] = polar(r, from)
-    const [x2, y2] = polar(r, to)
-    return `M ${x1} ${y1} A ${r} ${r} 0 ${Math.abs(to - from) > 180 ? 1 : 0} 1 ${x2} ${y2}`
-  }
-  const needle = polar(74, angle)
-  const color = g.tone === 'deficit' ? '#34D399' : g.tone === 'slight' ? '#FBBF24' : '#FB923C'
-  return <div className="hh-sf-gauge" role="img" aria-label={`${g.value <= 0 ? 'Defizit' : 'Überschuss'} ${fmt(Math.abs(g.value))} kcal`}>
-    <svg viewBox="0 0 200 120" aria-hidden="true">
-      <path d={arc(78, -180, 180)} className="hh-sf-gauge-track" />
-      <path d={arc(78, 0, 180)} className="hh-sf-gauge-surplus" />
-      <path d={arc(78, -180, 0)} className="hh-sf-gauge-deficit" />
-      <line x1="100" y1="110" x2={needle[0]} y2={needle[1]} stroke={color} strokeWidth="4" strokeLinecap="round" />
-      <circle cx="100" cy="110" r="6" fill={color} />
-    </svg>
-    <div className="hh-sf-gauge-text">
-      <strong style={{ color }}>{signed(g.value)} kcal</strong>
-      <span>{g.value <= 0 ? 'Defizit heute' : 'Überschuss heute'}</span>
-    </div>
-    <div className="hh-sf-gauge-scale"><span>−1200</span><span>0</span><span>+1200</span></div>
-  </div>
-}
 
 /* ---------------------------------------------------------------- macros */
 
-const MACROS = [
-  { key: 'protein', label: 'Protein', color: '#34D399' },
-  { key: 'carbs', label: 'Kohlenhydrate', color: '#60A5FA' },
-  { key: 'fat', label: 'Gesunde Fette', color: '#FBBF24' }
-]
 
-export function MacroRing({ macros }) {
-  const consumed = macros?.consumed || {}
-  const parts = [
-    { key: 'protein', color: '#34D399', value: Math.max(0, Number(consumed.protein_g) || 0) },
-    { key: 'carbs', color: '#60A5FA', value: Math.max(0, Number(consumed.carbs_g) || 0) },
-    { key: 'fat', color: '#FBBF24', value: Math.max(0, Number(consumed.fat_g) || 0) }
-  ]
-  const total = parts.reduce((a, p) => a + p.value, 0) || 1
-  const r = 34, c = 2 * Math.PI * r
-  let offset = 0
-  return <div className="hh-sf-ring">
-    <svg viewBox="0 0 84 84" aria-hidden="true">
-      <circle cx="42" cy="42" r={r} className="hh-sf-ring-bg" />
-      {parts.map(p => {
-        const len = (p.value / total) * c
-        const el = <circle key={p.key} cx="42" cy="42" r={r} fill="none" stroke={p.color} strokeWidth="9"
-          strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-offset} transform="rotate(-90 42 42)" />
-        offset += len
-        return el
-      })}
-    </svg>
-    <div className="hh-sf-ring-center"><strong>{fmt(consumed.kcal)}</strong><span>kcal</span></div>
-  </div>
-}
 
-export function MacroBars({ macros }) {
-  const target = macros?.target || {}
-  const consumed = macros?.consumed || {}
-  return <div className="hh-sf-macros">
-    {MACROS.map(m => {
-      const key = m.key === 'protein' ? 'protein_g' : m.key === 'carbs' ? 'carbs_g' : 'fat_g'
-      const goal = num(target[key]) || 0
-      const have = num(consumed[key]) || 0
-      const pct = goal > 0 ? Math.min(100, Math.round((have / goal) * 100)) : 0
-      return <div key={m.key} className="hh-sf-macro">
-        <div className="hh-sf-macro-head"><span>{m.label}</span><b>{fmt(have)} / {fmt(goal)} g</b></div>
-        <div className="hh-bar"><span style={{ width: pct + '%', background: m.color }} /></div>
-      </div>
-    })}
-  </div>
-}
 
 /* -------------------------------------------------------------- week bars */
 
-function WeekBars({ series, unit = 'kcal' }) {
+const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+const weekdayOf = day => WEEKDAY_SHORT[(new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7]
+
+/** One Huawei week chart: capsule bars from Monday to Sunday, a target line and the average. */
+function WeekChart({ title, rows, parts, max, target = null, unit = 'kcal' }) {
+  const [hover, setHover] = useState(null)
+  const rawOf = row => parts.reduce((a, p) => a + (Number(p.of(row)) || 0), 0)
+  const values = rows.map(r => Math.max(0, rawOf(r)))
+  const avg = values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0
+  const pct = v => Math.max(0, Math.min(100, (v / max) * 100))
+  return <div className="hh-wk">
+    <div className="hh-wk-head"><h3>{title}</h3><span>Ø {fmt(avg)} {unit}</span></div>
+    <div className="hh-wk-plot" role="img" aria-label={`${title}: Durchschnitt ${avg} ${unit}`}>
+      {target > 0 && <i className="hh-wk-target" style={{ bottom: `calc(20px + (100% - 20px) * ${pct(target) / 100})` }}><em>Ziel {fmt(target)}</em></i>}
+      {rows.map((r, i) => <button key={r.day} type="button" className="hh-wk-col"
+        onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+        onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+        onClick={() => setHover(h => (h === i ? null : i))}>
+        {hover === i && <span className="hh-wk-tip">{weekdayOf(r.day)} · {fmt(rawOf(r))} {unit}</span>}
+        <span className="hh-wk-stack">
+          {parts.map((p, n) => <i key={n} style={{ height: pct(Math.max(0, Number(p.of(r)) || 0)) + '%', background: p.color }} />)}
+        </span>
+        <span className="hh-wk-day">{weekdayOf(r.day)}</span>
+      </button>)}
+    </div>
+  </div>
+}
+
+function HuaweiWeekCharts({ series, targetKcal }) {
   const rows = Array.isArray(series) ? series : []
   if (!rows.length) return <div className="hh-empty-chart">Noch keine Woche</div>
-  const max = Math.max(1, ...rows.map(r => Math.max(Number(r.intake) || 0, (Number(r.rest) || 0) + (Number(r.activity) || 0) + (Number(r.training) || 0))))
-  const avg = (key) => Math.round(rows.reduce((a, r) => a + (Number(r[key]) || 0), 0) / rows.length)
-  return <div className="hh-sf-week">
-    <div className="hh-sf-week-bars" role="img" aria-label="Woche: Verbrauch und Aufnahme">
-      {rows.map(r => {
-        const rest = Number(r.rest) || 0, act = Number(r.activity) || 0, train = Number(r.training) || 0
-        const h = v => Math.max(0, Math.min(100, (v / max) * 100))
-        const intake = Number(r.intake) || 0
-        return <div key={r.day} className="hh-sf-week-col">
-          <div className="hh-sf-week-stack">
-            <span className="base" style={{ height: h(rest) + '%' }} title={`Ruhe ${fmt(rest)}`} />
-            <span className="act" style={{ height: h(act) + '%' }} title={`Aktivität ${fmt(act)}`} />
-            <span className="train" style={{ height: h(train) + '%' }} title={`Training ${fmt(train)}`} />
-            {intake > 0 && <i className="intake" style={{ bottom: h(intake) + '%' }} title={`Gegessen ${fmt(intake)}`} />}
-          </div>
-          <span className="hh-sf-week-day">{new Date(r.day + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
-        </div>
-      })}
-    </div>
-    <div className="hh-sf-week-legend">
-      <span><i className="base" />Ruhe</span><span><i className="act" />Aktivität</span>
-      <span><i className="train" />Training</span><span><i className="intake" />Gegessen</span>
-    </div>
-    <div className="hh-sf-week-avg">
-      <div><span>Ø Defizit</span><b>{signed(avg('deficit'))} {unit}</b></div>
-      <div><span>Ø Aufnahme</span><b>{fmt(avg('intake'))} {unit}</b></div>
-      <div><span>Ø Verbraucht</span><b>{fmt(avg('rest') + avg('activity') + avg('training'))} {unit}</b></div>
-    </div>
+  return <div className="hh-wk-wrap">
+    <WeekChart title="Diese Woche · Tägliches Defizit (Ø)" rows={rows} max={3200}
+      parts={[{ color: '#34D399', of: r => r.deficit }]} />
+    <WeekChart title="Diese Woche · Tägliche Aufnahme (Ø)" rows={rows} max={2800} target={targetKcal}
+      parts={[{ color: '#2DD4BF', of: r => r.intake }]} />
+    <WeekChart title="Diese Woche · Verbrannte Kalorien (Ø)" rows={rows} max={3600}
+      parts={[{ color: '#F59E0B', of: r => r.rest }, { color: '#F97316', of: r => (Number(r.activity) || 0) + (Number(r.training) || 0) }]} />
   </div>
 }
 
@@ -331,9 +266,7 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
 
 /* ---------------------------------------------------------------- recipes */
 
-function RecipeDetail({ recipe, day, onLogged, onClose }) {
-  const [portions, setPortions] = useState(1)
-  const [people, setPeople] = useState(recipe.servings || 2)
+function RecipeDetail({ recipe, day, people, portions, onLogged, onClose }) {
   const [slot, setSlot] = useState('dinner')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
@@ -360,21 +293,13 @@ function RecipeDetail({ recipe, day, onLogged, onClose }) {
 
     <div className="hh-sf-calc">
       <div className="hh-sf-calc-block">
-        <span className="hh-sf-calc-label">Für wie viele Personen kochen?</span>
-        <div className="hh-sf-stepper">
-          <button type="button" onClick={() => setPeople(p => Math.max(1, p - 1))} aria-label="Weniger Personen">−</button>
-          <b>{people}</b>
-          <button type="button" onClick={() => setPeople(p => Math.min(20, p + 1))} aria-label="Mehr Personen">+</button>
-        </div>
+        <span className="hh-sf-calc-label">Für {people} {people === 1 ? 'Person' : 'Personen'} kochen</span>
         <button type="button" className="hh-btn secondary" disabled={busy} onClick={() => run(
           () => sendJson(`nutrition/recipes/${encodeURIComponent(recipe.id)}/shopping`, 'POST', { week: day, people }),
           'Zutaten auf der Einkaufsliste.')}>Zutaten auf die Einkaufsliste</button>
       </div>
       <div className="hh-sf-calc-block">
-        <span className="hh-sf-calc-label">Wie viel isst DU?</span>
-        <div className="hh-seg" role="group" aria-label="Portionen">
-          {[0.5, 1, 1.5, 2].map(p => <button key={p} type="button" className={'hh-seg-btn' + (portions === p ? ' on' : '')} onClick={() => setPortions(p)}>{p === 0.5 ? '½' : p} Portion{p === 1 ? '' : 'en'}</button>)}
-        </div>
+        <span className="hh-sf-calc-label">Dein Anteil: {portions === 0.5 ? '½' : portions} Portion{portions === 1 ? '' : 'en'}</span>
         <div className="hh-sf-totals"><b>{fmt(mine.kcal)} kcal</b><span>P {fmt(mine.protein_g, 1)} g · KH {fmt(mine.carbs_g, 1)} g · F {fmt(mine.fat_g, 1)} g</span></div>
         <div className="hh-form-row">
           <label className="hh-field"><span>Als</span>
@@ -382,7 +307,7 @@ function RecipeDetail({ recipe, day, onLogged, onClose }) {
           </label>
           <button type="button" className="hh-btn primary" disabled={busy} onClick={() => run(
             () => sendJson(`nutrition/recipes/${encodeURIComponent(recipe.id)}/log`, 'POST', { day, slot, portions }),
-            'Im Tagebuch gespeichert.')}>Ins Tagebuch</button>
+            'Im Tagebuch gespeichert.')}>+ Für mich eintragen</button>
         </div>
       </div>
     </div>
@@ -390,12 +315,19 @@ function RecipeDetail({ recipe, day, onLogged, onClose }) {
   </div>
 }
 
+const PEOPLE_CHOICES = [['Alleine', 1], ['Zu zweit', 2], ['3 Pers.', 3], ['4 Pers.', 4]]
+const PORTION_CHOICES = [[0.5, '½ Port.'], [1, '1 Port.'], [1.5, '1,5 Port.'], [2, '2 Port. (beide)']]
+
 function RecipeBrowser({ day, settings, onLogged }) {
   const [q, setQ] = useState('')
   const [goal, setGoal] = useState('')
   const [recipes, setRecipes] = useState(null)
   const [open, setOpen] = useState(null)
   const [error, setError] = useState('')
+  const [people, setPeople] = useState(2)
+  const [portions, setPortions] = useState(1)
+  const [busy, setBusy] = useState('')
+  const [msg, setMsg] = useState('')
   const goals = settings?.options?.recipeGoals || []
 
   useEffect(() => {
@@ -409,6 +341,18 @@ function RecipeBrowser({ day, settings, onLogged }) {
   return <div className="hh-card">
     <div className="hh-card-head"><div className="hh-card-title"><h2>Rezepte</h2>
       <div className="hh-sub">Gefiltert nach deinen Ausschlüssen. Nicht passende Gerichte werden ausgeblendet.</div></div></div>
+    <div className="hh-sf-calc" style={{ marginBottom: 10 }}>
+      <div className="hh-sf-calc-block">
+        <span className="hh-sf-calc-label">👨‍🍳 Für wie viele Personen kochst du?</span>
+        <div className="hh-chips">{PEOPLE_CHOICES.map(([label, n]) => <button key={n} type="button" className={'hh-chip' + (people === n ? ' on' : '')} onClick={() => setPeople(n)}>{label}</button>)}</div>
+        <small className="hh-note" style={{ margin: 0 }}>Skaliert die Zutatenmengen für die Einkaufsliste.</small>
+      </div>
+      <div className="hh-sf-calc-block">
+        <span className="hh-sf-calc-label">🍽️ Wie viel davon isst DU selbst?</span>
+        <div className="hh-chips">{PORTION_CHOICES.map(([n, label]) => <button key={n} type="button" className={'hh-chip' + (portions === n ? ' on' : '')} onClick={() => setPortions(n)}>{label}</button>)}</div>
+        <small className="hh-note" style={{ margin: 0 }}>Deine Kalorien und Makros stehen auf jeder Karte.</small>
+      </div>
+    </div>
     <label className="hh-field"><span>Suchen</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="Gericht oder Zutat" /></label>
     <div className="hh-chips" style={{ marginBottom: 10 }}>
       <button type="button" className={'hh-chip' + (goal === '' ? ' on' : '')} onClick={() => setGoal('')}>Alle</button>
@@ -417,18 +361,34 @@ function RecipeBrowser({ day, settings, onLogged }) {
     {error && <div className="hh-error small" role="alert">{error}</div>}
     {!recipes && <div className="hh-loading">Rezepte laden…</div>}
     {recipes && recipes.length === 0 && <div className="hh-empty">Kein Rezept passt zu Filter und Ausschlüssen.</div>}
+    {msg && <p className="hh-note" role="status">{msg}</p>}
     <div className="hh-sf-recipelist">
-      {recipes && recipes.map(r => <div key={r.id} className="hh-sf-recipe">
-        <button type="button" className="hh-sf-recipe-head" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>
-          <span>
-            <b>{r.title}</b>
-            <small>{fmt(r.perServing?.kcal)} kcal · P {fmt(r.perServing?.protein_g, 1)} g{r.timeMin ? ` · ${r.timeMin} Min` : ''}</small>
-          </span>
-          <span className="hh-tile-go" aria-hidden="true">{open === r.id ? '▾' : '›'}</span>
-        </button>
-        <div className="hh-sf-tags">{(r.tags || []).map(tag => <span key={tag} className="hh-tag">{tag}</span>)}</div>
-        {open === r.id && <RecipeDetail recipe={r} day={day} onLogged={onLogged} onClose={() => setOpen(null)} />}
-      </div>)}
+      {recipes && recipes.map(r => {
+        const mineKcal = Math.round((r.perServing?.kcal || 0) * portions)
+        return <div key={r.id} className="hh-sf-recipe">
+          <button type="button" className="hh-sf-recipe-head" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>
+            <span>
+              <b>{r.title}</b>
+              <small>{fmt(r.perServing?.kcal)} kcal / Portion · P {fmt(r.perServing?.protein_g, 1)} g{r.timeMin ? ` · ${r.timeMin} Min` : ''}</small>
+              <small className="hh-sf-mine">Für dich: <b>{fmt(mineKcal)} kcal</b> · P {fmt((r.perServing?.protein_g || 0) * portions, 1)} g</small>
+            </span>
+            <span className="hh-tile-go" aria-hidden="true">{open === r.id ? '▾' : '›'}</span>
+          </button>
+          <div className="hh-sf-tags">{(r.tags || []).map(tag => <span key={tag} className="hh-tag">{tag}</span>)}</div>
+          <div className="hh-row" style={{ gap: 6, marginTop: 6 }}>
+            <button type="button" className="hh-btn secondary" disabled={busy === r.id} onClick={async () => {
+              setBusy(r.id); setMsg('')
+              try {
+                await sendJson(`nutrition/recipes/${encodeURIComponent(r.id)}/log`, 'POST', { day, slot: 'dinner', portions })
+                setMsg(`${r.title} · ${portions === 0.5 ? '½' : portions} Portion eingetragen.`)
+                onLogged?.()
+              } catch (e) { setMsg(e.message) } finally { setBusy('') }
+            }}>+ Für mich eintragen</button>
+            <button type="button" className="hh-link" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Details schließen' : 'Details & Zutaten'}</button>
+          </div>
+          {open === r.id && <RecipeDetail recipe={r} day={day} people={people} portions={portions} onLogged={onLogged} onClose={() => setOpen(null)} />}
+        </div>
+      })}
     </div>
   </div>
 }
@@ -842,30 +802,7 @@ export function StayFitView({ day, onDay }) {
     {!summary && !error && <div className="hh-loading">Stay Fit laden…</div>}
 
     {summary && <>
-      <div className={'hh-sf-buffer' + (free < 0 ? ' over' : '')}>
-        <div>
-          <strong>{free >= 0 ? `+${fmt(free)} kcal frei` : `${fmt(-free)} kcal über dem Ziel`}</strong>
-          {summary.trainingBonus > 0 && <span> (inkl. +{fmt(summary.trainingBonus)} kcal Trainings-Bonus)</span>}
-          <small>Ziel {fmt(summary.basisTarget)} + Training {fmt(summary.trainingBonus)} − gegessen {fmt(summary.intake)}</small>
-        </div>
-        <button type="button" className="hh-btn primary" onClick={() => setEntry({ slot: 'snack', defaultKcal: free > 0 ? free : 0 })}>+ Puffer-Mahlzeit</button>
-      </div>
-      {free < 0 && <div className="hh-note" style={{ color: 'var(--orange)' }}>
-        {fmt(-free)} kcal über dem Ziel. Ein Spaziergang oder eine leichtere Mahlzeit am Abend gleicht das aus, kein Grund, heute streng zu sein.
-      </div>}
-
-      <div className="hh-card hh-sf-hero">
-        <SemiGauge gauge={summary.deficit} />
-        <div className="hh-sf-hero-row">
-          <div><span>Verbrauch</span><b>{fmt(summary.consumption)}</b><small>Ruhe {fmt(summary.rest)} + Aktivität {fmt(summary.activity)}</small></div>
-          <div><span>Aufgenommen</span><b>{fmt(summary.intake)}</b><small>Ziel {fmt(summary.target?.kcal)} kcal</small></div>
-          <div><span>Training</span><b>{fmt(summary.training)}</b><small>Bonus heute</small></div>
-        </div>
-        <div className="hh-sf-hero-macros">
-          <MacroRing macros={summary.macros} />
-          <MacroBars macros={summary.macros} />
-        </div>
-      </div>
+      <StayFitBuffer day={day} onDay={onDay} />
 
       <div className="hh-card">
         <div className="hh-card-head"><div className="hh-card-title"><h2>Mahlzeiten</h2>
@@ -895,8 +832,8 @@ export function StayFitView({ day, onDay }) {
       </div>}
 
       <div className="hh-card">
-        <div className="hh-card-head"><div className="hh-card-title"><h2>Woche</h2><div className="hh-sub">Verbrauch (gestapelt) und was du gegessen hast</div></div></div>
-        <WeekBars series={summary.series} />
+        <div className="hh-card-head"><div className="hh-card-title"><h2>Diese Woche</h2><div className="hh-sub">Defizit, Aufnahme und Verbrauch von Mo bis So · Ziel-Linie inklusive</div></div></div>
+        <HuaweiWeekCharts series={summary.series} targetKcal={summary.target?.kcal} />
       </div>
 
       <div className="hh-seg" role="tablist" aria-label="Bereich" style={{ marginTop: 4 }}>
