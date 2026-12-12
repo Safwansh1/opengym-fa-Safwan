@@ -90,9 +90,17 @@ describe('Stay Fit studio on Start', () => {
   })
 
   it('the gauge clamps a deep deficit and still names the value', async () => {
-    const host = await render(<StayFitGauge gauge={{ value: 1605, clamped: 1200, pct: 1, tone: 'deficit' }} />)
+    const host = await render(<><StayFitGauge gauge={{ value: 1605, clamped: 1200, pct: 1, tone: 'deficit' }} /><StayFitGauge gauge={{ value: 300, clamped: 300, pct: 0.625, tone: 'deficit' }} /></>)
     expect(host.textContent).toMatch(/1[.,]605/)
-    expect(host.querySelector('.sf-gauge-needle')).toBeTruthy()
+    expect(host.querySelector('line[stroke="#fff"]')).toBeTruthy()
+    // Two gauges on one page must not share a gradient id: the second arc would point at the
+    // first instance's gradient.
+    const ids = [...host.querySelectorAll('linearGradient')].map(g => g.id)
+    expect(ids).toHaveLength(2)
+    expect(new Set(ids).size).toBe(2)
+    const arcs = [...host.querySelectorAll('path')].filter(p => p.getAttribute('stroke')?.startsWith('url('))
+    expect(arcs.length).toBe(2)
+    expect(arcs[0].getAttribute('stroke')).not.toBe(arcs[1].getAttribute('stroke'))
   })
 
   it('one-tap amounts follow the food: half a piece, grams, millilitres', () => {

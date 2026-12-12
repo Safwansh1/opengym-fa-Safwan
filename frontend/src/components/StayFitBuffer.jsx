@@ -9,7 +9,7 @@
  * German labels on purpose: this is the Health Hub feature, and that module is German-only
  * (modules/health_hub/ui/HealthHub.jsx), so it reads the same in both places.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { Button } from './ui.jsx'
@@ -126,6 +126,10 @@ export function StayFitGauge({ gauge }) {
   const g = gauge || { pct: 0.5, value: 0 }
   const pct = Math.max(0, Math.min(1, Number(g.pct) || 0))
   const angle = -180 + pct * 180
+  // One gradient per mounted gauge: two cards on one page used to share an id, and the second
+  // arc then pointed at the first instance's gradient (and vanished when that one unmounted).
+  const rawId = useId()
+  const gradId = 'sfGaugeGrad-' + rawId.replace(/[^A-Za-z0-9_-]/g, '')
   const rad = deg => (deg * Math.PI) / 180
   const polar = (r, deg) => [120 + r * Math.cos(rad(deg)), 122 + r * Math.sin(rad(deg))]
   const arc = (r, from, to) => {
@@ -133,14 +137,17 @@ export function StayFitGauge({ gauge }) {
     const [x2, y2] = polar(r, to)
     return `M ${x1} ${y1} A ${r} ${r} 0 ${Math.abs(to - from) > 180 ? 1 : 0} 1 ${x2} ${y2}`
   }
-  const needle = polar(84, angle)
-  const target = polar(97, -180 + 0.875 * 180)
-  const targetInner = polar(80, -180 + 0.875 * 180)
+  // The needle and the target mark are short ticks at the outer rim, never lines across the
+  // middle: the deficit number has to stay readable on its own.
+  const needleA = polar(84, angle)
+  const needleB = polar(101, angle)
+  const targetA = polar(96, -180 + 0.875 * 180)
+  const targetB = polar(114, -180 + 0.875 * 180)
   const value = Number(g.value) || 0
   return <div className="sf-gauge" role="img" aria-label={`Kaloriendefizit ${fmt(value)} kcal`}>
     <svg viewBox="0 0 240 140" aria-hidden="true">
       <defs>
-        <linearGradient id="sfGaugeGrad" x1="0" y1="0" x2="1" y2="0">
+        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#EF4444" />
           <stop offset="0.25" stopColor="#F59E0B" />
           <stop offset="0.5" stopColor="#A3E635" />
@@ -148,12 +155,11 @@ export function StayFitGauge({ gauge }) {
           <stop offset="1" stopColor="#10B981" />
         </linearGradient>
       </defs>
-      <path d={arc(104, -180, 180)} className="sf-gauge-track" />
-      <path d={arc(104, -180, 180)} stroke="url(#sfGaugeGrad)" className="sf-gauge-arc" />
-      <line x1={targetInner[0]} y1={targetInner[1]} x2={target[0]} y2={target[1]} className="sf-gauge-target" />
-      <line x1="120" y1="122" x2={needle[0]} y2={needle[1]} className="sf-gauge-needle" />
-      <circle cx="120" cy="122" r="7" className="sf-gauge-pin" />
-      <circle cx="120" cy="122" r="3" className="sf-gauge-pin-inner" />
+      <path d={arc(104, -180, 180)} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="16" strokeLinecap="round" />
+      <path d={arc(104, -180, 180)} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" strokeLinecap="round"
+        style={{ fill: 'none', stroke: `url(#${gradId})`, strokeWidth: 14, strokeLinecap: 'round' }} />
+      <line x1={targetA[0]} y1={targetA[1]} x2={targetB[0]} y2={targetB[1]} stroke="#34D399" strokeWidth="4" strokeLinecap="round" />
+      <line x1={needleA[0]} y1={needleA[1]} x2={needleB[0]} y2={needleB[1]} stroke="#fff" strokeWidth="4" strokeLinecap="round" />
     </svg>
     <div className="sf-gauge-center">
       <span>Kaloriendefizit</span>
@@ -472,7 +478,8 @@ export function StayFitBuffer({ day: dayProp, initialDay, compact = false, onOnb
     <div className="sf-meals">
       {SLOTS.map(sl => <div key={sl.id} className="sf-meal">
         <div className="sf-meal-icon" aria-hidden="true">{sl.icon}</div>
-        <div className="sf-meal-text"><b>{sl.label}</b><small>{fmt(bySlot[sl.id]?.kcal)} kcal{bySlot[sl.id]?.n ? ` · ${bySlot[sl.id].n}` : ''}</small></div>
+        <b className="sf-meal-title">{sl.label}</b>
+        <small className="sf-meal-kcal">{fmt(bySlot[sl.id]?.kcal)} kcal{bySlot[sl.id]?.n ? ` · ${bySlot[sl.id].n}` : ''}</small>
         <button type="button" className="sf-meal-add" aria-label={`${sl.label} hinzufügen`}
           onClick={() => openIngredientCalculator({ day, slot: sl.id, onSaved: load })}>+</button>
       </div>)}

@@ -40,12 +40,6 @@
 /* ---- gauge ---- */
 .sf-gauge { position: relative; max-width: 320px; width: 100%; margin: 2px auto 0; }
 .sf-gauge svg { width: 100%; height: auto; display: block; }
-.sf-gauge-track { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 16; stroke-linecap: round; }
-.sf-gauge-arc { fill: none; stroke-width: 12; stroke-linecap: round; }
-.sf-gauge-target { stroke: #34D399; stroke-width: 4; stroke-linecap: round; }
-.sf-gauge-needle { stroke: #fff; stroke-width: 3.5; stroke-linecap: round; }
-.sf-gauge-pin { fill: #fff; }
-.sf-gauge-pin-inner { fill: #141920; }
 .sf-gauge-center { margin-top: -40px; text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
 .sf-gauge-center span { font-size: .72rem; color: var(--sf-label-2); }
 .sf-gauge-center strong { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
@@ -81,15 +75,15 @@
 .sf-meals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 720px) { .sf-meals { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .sf-meal {
-  display: flex; align-items: center; gap: 8px; background: var(--sf-surface);
-  border-radius: 14px; padding: 10px; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 3px; background: var(--sf-surface);
+  border-radius: 14px; padding: 12px 8px; min-width: 0;
 }
-.sf-meal-icon { font-size: 1.5rem; line-height: 1; flex: none; }
-.sf-meal-text { flex: 1; min-width: 0; }
-.sf-meal-text b { display: block; font-size: .76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sf-meal-text small { display: block; color: var(--sf-label-3); font-size: .64rem; }
+.sf-meal-icon { font-size: 1.7rem; line-height: 1; }
+.sf-meal-title { font-size: .74rem; line-height: 1.15; font-weight: 650; overflow-wrap: anywhere; }
+.sf-meal-kcal { color: var(--sf-label-3); font-size: .64rem; }
 .sf-meal-add {
-  flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--sf-lime);
+  margin-top: 3px; width: 28px; height: 28px; border-radius: 50%; background: var(--sf-lime);
   color: #14200a; font-size: 1.05rem; font-weight: 800; line-height: 1;
 }
 
