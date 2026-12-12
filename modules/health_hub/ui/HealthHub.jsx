@@ -3382,7 +3382,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
   const [showGuide, setShowGuide] = useState(false)
   const [calMsg, setCalMsg] = useState('')
   const coreS = useStore(s => s.S)
-  const subtabs = [['profil', 'Profil'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährung'], ['einkauf', 'Einkaufsliste'], ['daten', 'Health & Daten'], ['studio', 'Übungen & Studio']]
+  const subtabs = [['profil', 'Profil & Körperdaten'], ['daten', 'Health & Kalender'], ['studio', 'Übungen & Atem-Studio'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
   const target = overview?.target
   return <div className="hh-konto">
@@ -3391,6 +3391,13 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
         <h1>Konto</h1>
         <div className="sub">Profil, Health-Daten & Atem-Studio</div>
       </div>
+    </div>
+
+    {/* The one way between the six Konto sections. It scrolls sideways on a phone: every tab
+        stays reachable, nothing is hidden behind the first two. */}
+    <div className="hh-tabs hh-konto-tabs" role="tablist" aria-label="Konto & Einstellungen">
+      {subtabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={sub === id}
+        className={'hh-tab' + (sub === id ? ' on' : '')} onClick={() => setSub(id)}>{label}</button>)}
     </div>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
@@ -3485,6 +3492,13 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
         </div>
         {calMsg && <p className="hh-note" role="status">{calMsg}</p>}
         <p className="hh-note">Jeder geplante Trainingstag wird mit seinem Zeitfenster eingetragen. Das Zeitfenster änderst du jederzeit im Plan.</p>
+      </Card>
+
+      <Card title="Benachrichtigungen & Push" sub="Pausen-Timer, Erinnerungen und Push">
+        <div className="hh-row"><span>Push-Benachrichtigungen</span>
+          <a className="hh-link" href="#/settings">App-Einstellungen öffnen</a></div>
+        <div className="hh-row"><span>Pausen- und Trainings-Erinnerungen</span><span>über die openGym-App</span></div>
+        <p className="hh-note">Push-Abos, Erinnerungszeiten und Ton/Vibration verwaltet die openGym-App selbst – dort gelten sie für Health Hub und Training gemeinsam.</p>
       </Card>
 
       <Card title="Verbindungen, Daten & Backup" sub="Google Drive, lokale Dateien, Sync-Stand und Export">
