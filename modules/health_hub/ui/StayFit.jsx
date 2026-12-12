@@ -6,6 +6,7 @@
  * Every number comes from the module's own API: /nutrition/summary is the day model (target,
  * training bonus, intake, buffer), so this screen and Start's card can never disagree. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { StayFitBuffer } from '../../../frontend/src/components/StayFitBuffer.jsx'
 
 function apiBase() {
   const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
@@ -472,7 +473,7 @@ export function ShoppingList({ day = todayISO() }) {
     try {
       const q = scope === 'day' ? `&day=${day}` : ''
       const out = await getJson(`nutrition/shopping?week=${week}${q}`)
-      setItems(out.items || [])
+      setItems(Array.isArray(out.items) ? out.items : [])
     } catch (e) { setError(e.message) }
   }, [week, scope, day])
   useEffect(() => { load() }, [load])
@@ -576,8 +577,9 @@ export function AiSettingsPanel() {
 
   useEffect(() => {
     getJson('nutrition/ai-settings').then(d => {
-      setAi(d.ai)
-      setForm(f => ({ ...f, provider: d.ai.provider, model: d.ai.model, baseUrl: d.ai.baseUrl, goalMode: d.ai.goalMode }))
+      const ai = d.ai || {}
+      setAi(ai)
+      setForm(f => ({ ...f, provider: ai.provider || 'gemini', model: ai.model || '', baseUrl: ai.baseUrl || '', goalMode: ai.goalMode || 'recomposition' }))
     }).catch(e => setError(e.message))
   }, [])
 
@@ -636,11 +638,12 @@ export function NutritionSettingsPanel({ day = todayISO(), onSaved }) {
 
   useEffect(() => {
     getJson('nutrition/settings').then(d => {
-      setSettings(d.settings)
+      const settings = d.settings || {}
+      setSettings(settings)
       setForm({
-        kcalTarget: d.settings.kcalTarget ?? '', proteinTargetG: d.settings.proteinTargetG ?? '',
-        strictMode: d.settings.strictMode, photoProof: d.settings.photoProof,
-        exclusions: d.settings.exclusions || [], preferredProteins: d.settings.preferredProteins || []
+        kcalTarget: settings.kcalTarget ?? '', proteinTargetG: settings.proteinTargetG ?? '',
+        strictMode: !!settings.strictMode, photoProof: !!settings.photoProof,
+        exclusions: settings.exclusions || [], preferredProteins: settings.preferredProteins || []
       })
     }).catch(e => setError(e.message))
   }, [])

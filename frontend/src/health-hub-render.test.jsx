@@ -1,0 +1,128 @@
+// @vitest-environment happy-dom
+// The Health Hub tabs must render with real API shapes, empty and full, without tripping the
+// app's ErrorBoundary. This drives the actual module UI (breathing, Stay Fit) through a render.
+import React, { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRoot } from 'react-dom/client'
+import { DEF, useStore } from './store/useStore.js'
+import { useUI } from './store/useUI.js'
+import HealthHub from '../../modules/health_hub/ui/HealthHub.jsx'
+
+const TODAY = new Date().toISOString().slice(0, 10)
+const OVERVIEW = {
+  from: TODAY, to: TODAY, today: TODAY,
+  goals: { focus: 'maintain', breathDesign: 'sphere', sex: 'male', birthYear: 1996, heightCm: 180, tz: 'Europe/Berlin' },
+  profile: { sex: 'male', birthYear: 1996, heightCm: 180, tz: 'Europe/Berlin' },
+  weight: { kg: 80, day: TODAY, source: 'opengym' },
+  daily: [], recovery: [], strength: [], importedWorkouts: [],
+  energy: { bmr: 1780, base: 2047, activeKcal: 0, strengthKcal: 0, tdee: 2047, model: 'missing', notes: [] },
+  target: { kcal: 2047, protein_g: 136, carbs_g: 214, fat_g: 72, deficit: 0, rateKgWeek: 0, floor: 1500, notes: [] },
+  recoveryToday: null, recoveryVerdict: { text: '' }, adaptive: null,
+  models: { used: 'missing', adaptive: null, notes: [] }, generatedAt: new Date().toISOString()
+}
+const SUMMARY = {
+  day: TODAY,
+  settings: { strictMode: false, photoProof: false, exclusions: [], preferredProteins: [], kcalTarget: null, proteinTargetG: null, options: { exclusions: [], proteinSources: [], recipeGoals: [] } },
+  profile: {}, meals: [], totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+  photoProof: null, proofMissing: false,
+  rest: 2047, activity: 0, training: 0, consumption: 2047, basisTarget: 2047, trainingBonus: 0,
+  budget: 2047, intake: 0, free: 2047, over: 0,
+  target: { kcal: 2047, protein_g: 136, carbs_g: 214, fat_g: 72 },
+  macros: { target: { kcal: 2047, protein_g: 136, carbs_g: 214, fat_g: 72 }, consumed: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, pct: { kcal: 0, protein: 0, carbs: 0, fat: 0 } },
+  deficit: { value: 2047, clamped: 1200, pct: 1, tone: 'deficit' },
+  series: [], energy: { weightKg: 80 }, bmr: 1780, generatedAt: new Date().toISOString()
+}
+
+const payload = url => {
+  const u = String(url)
+  if (u.includes('/overview')) return OVERVIEW
+  if (u.includes('/status')) return { account: 'u1', tz: 'Europe/Berlin', sources: [], counts: {}, scheduler: { minutes: 0 }, canSync: false, lastRun: null }
+  if (u.includes('/health-goals')) return { goals: {} }
+  if (u.includes('/breathing-exercises')) return { exercises: [{ id: 7, name: 'Testatem', in_s: 4, hold_s: 0, out_s: 6, pause_s: 0, default_minutes: 3, description: 'ruhig' }] }
+  if (u.includes('/breathing-sessions')) return { sessions: [{ id: 3, exercise_name: 'Testatem', started_at: new Date().toISOString(), duration_s: 180, breaths: 18, rate_per_min: 6, completed: 1 }] }
+  if (u.includes('/breathing-voice-packs')) return { packs: [] }
+  if (u.includes('/breathing-tracks')) return { tracks: [] }
+  if (u.includes('/activities')) return { activities: [] }
+  if (u.includes('/nutrition/summary')) return SUMMARY
+  if (u.includes('/nutrition/recipes')) return { recipes: [] }
+  if (u.includes('/nutrition/settings')) return { settings: SUMMARY.settings }
+  if (u.includes('/nutrition/ai-settings')) return { ai: { provider: 'gemini', model: '', baseUrl: '', goalMode: 'recomposition', hasKey: false, keyHint: '' } }
+  if (u.includes('/nutrition/onboarding')) return { saved: null, options: { professions: [], mobility: [], goals: [], periods: [], rates: [], exclusions: [], figures: { male: [], female: [] } } }
+  if (u.includes('/nutrition/foods')) return { foods: [] }
+  if (u.includes('/nutrition/shopping')) return { weekStart: TODAY, items: [] }
+  if (u.includes('/widget-summary')) return { to: TODAY, week: null, month: null }
+  if (u.includes('/activity-heatmap')) return { year: Number(TODAY.slice(0, 4)), counts: {} }
+  if (u.includes('/sync-runs')) return { runs: [] }
+  if (u.includes('/files')) return { files: [] }
+  if (u.includes('/avatar')) return { ok: true }
+  return {}
+}
+
+const mounted = []
+const render = async el => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  mounted.push(root)
+  await act(async () => { root.render(el) })
+  await act(async () => {})
+  return host
+}
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  useUI.setState({ sheets: [] })
+  useStore.setState({ S: structuredClone(DEF), user: { id: 'u1', name: 'Safwan' } })
+  vi.stubGlobal('fetch', vi.fn(async url => ({ ok: true, json: async () => payload(url) })))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  act(() => { mounted.splice(0).forEach(r => r.unmount()) })
+})
+
+describe('Health Hub renders without the error boundary', () => {
+  it('the breathing tab, an exercise detail and the player', async () => {
+    const host = await render(<HealthHub initialTab="breathing" />)
+    expect(host.textContent).toContain('Atemübungen')
+    expect(host.textContent).toContain('4-7-8')
+    expect(host.textContent).toContain('Testatem')
+    const card = host.querySelector('[aria-label="Testatem Details"]')
+    expect(card).toBeTruthy()
+    act(() => card.click())
+    expect(host.textContent).toContain('Übung starten')
+    const start = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Übung starten'))
+    act(() => start.click())
+    expect(document.querySelector('.hh-player')).toBeTruthy()
+  })
+  it('the Stay Fit tab and its ingredient calculator', async () => {
+    const host = await render(<HealthHub initialTab="stayfit" />)
+    expect(host.textContent).toContain('Stay Fit')
+    expect(host.textContent).toContain('Gesamtverbrauch')
+    const open = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Zutaten-Rechner'))
+    act(() => open.click())
+    const sheet = useUI.getState().sheets.at(-1)
+    expect(sheet).toBeTruthy()
+    const sheetHost = await render(sheet.render(() => {}))
+    expect(sheetHost.textContent).toContain('Warenkorb')
+    expect(sheetHost.textContent).toContain('Fertig · Gericht ins Ernährungsprotokoll übernehmen')
+  })
+  it('the main tab bar switches from Atemübungen to Stay Fit', async () => {
+    const host = await render(<HealthHub initialTab="breathing" />)
+    const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'Stay Fit')
+    expect(tab).toBeTruthy()
+    await act(async () => tab.click())
+    expect(host.textContent).toContain('Gesamtverbrauch')
+  })
+  it('the Konto tab and its sections', async () => {
+    const host = await render(<HealthHub initialTab="account" />)
+    for (const tab of ['Profil & Körperdaten', 'App-Einstellungen', 'KI-Einstellungen', 'Ernährungseinstellung', 'Einkaufsliste', 'Health & Kalender', 'Übungen & Atem-Studio']) {
+      expect(host.textContent).toContain(tab)
+    }
+  })
+  it('a Settings link opens the named Konto section', async () => {
+    window.location.hash = '#/health-hub/account?sub=ki'
+    const host = await render(<HealthHub initialTab="account" />)
+    expect(host.textContent).toContain('Persönlicher API-Schlüssel')
+    window.location.hash = ''
+  })
+})

@@ -1503,6 +1503,17 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
           <Icon name="chevronRight" className="lrow-c" />
         </button>
       </Section>
+      {/* One door between the two settings surfaces: the Health Hub owns nutrition, AI and
+          shopping (its UI is German-only), so these rows open its Konto sections directly.
+          Everything else on this page is unchanged. */}
+      {!DEMO && !ctx.offline && <Section title="KI, Ernährung & Einkauf">
+        <Row icon="sparkles" iconTint="var(--green)" title="🤖 KI-Einstellungen" accessory="chevron"
+          onClick={() => nav('/health-hub/account?sub=ki')} className="sp-root-row" />
+        <Row icon="flame" iconTint="var(--orange)" title="🥗 Ernährungseinstellung" accessory="chevron"
+          onClick={() => nav('/health-hub/account?sub=ernaehrung')} className="sp-root-row" />
+        <Row icon="clipboard" iconTint="var(--teal)" title="🛒 Einkaufsliste" accessory="chevron"
+          onClick={() => nav('/health-hub/account?sub=einkauf')} className="sp-root-row" />
+      </Section>}
       {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(id => onRoot(id, ctx)) })).filter(g => g.ids.length).map(g => (
         <Section key={g.ids[0]} title={g.title && t(g.title)}>
           {g.ids.map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={t(PAGES[id].title)}

@@ -16,6 +16,7 @@ import { currentRule, setStreakRule } from '../../../frontend/src/lib/streak-rul
 import { streakInfo } from '../../../frontend/src/lib/streak.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../../../frontend/src/lib/calendar-export.js'
 import { startFlow } from '../../../frontend/src/sheets.jsx'
+import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -1497,12 +1498,18 @@ function rhythmOf(ex) {
 }
 
 function buildPhases(ex) {
-  return [
-    { key: 'in', label: 'Einatmen', dur: num(ex.inS) || 0, instr: 'Atmen Sie durch die Nase ein – lassen Sie den Bauch sich dehnen' },
-    { key: 'hold', label: 'Halten', dur: num(ex.holdS) || 0, instr: 'Atem halten' },
-    { key: 'out', label: 'Ausatmen', dur: num(ex.outS) || 0, instr: 'Langsam durch die Nase ausatmen' },
-    { key: 'pause', label: 'Pause', dur: num(ex.pauseS) || 0, instr: 'Kurz innehalten' }
+  const phases = [
+    { key: 'in', label: 'Einatmen', dur: num(ex?.inS) || 0, instr: 'Atmen Sie durch die Nase ein – lassen Sie den Bauch sich dehnen' },
+    { key: 'hold', label: 'Halten', dur: num(ex?.holdS) || 0, instr: 'Atem halten' },
+    { key: 'out', label: 'Ausatmen', dur: num(ex?.outS) || 0, instr: 'Langsam durch die Nase ausatmen' },
+    { key: 'pause', label: 'Pause', dur: num(ex?.pauseS) || 0, instr: 'Kurz innehalten' }
   ].filter(p => p.dur > 0)
+  // A saved exercise with no usable durations used to give an empty cycle and an undefined
+  // phase; the player divides by the cycle. Fall back to a calm 4-6 breath.
+  return phases.length ? phases : [
+    { key: 'in', label: 'Einatmen', dur: 4, instr: 'Ruhig durch die Nase einatmen' },
+    { key: 'out', label: 'Ausatmen', dur: 6, instr: 'Langsam ausatmen' }
+  ]
 }
 
 const PHASE_TONES = { in: 392, hold: 329.63, out: 293.66, pause: 261.63 }
@@ -1972,11 +1979,13 @@ function BreathingPlayer({ exercise, minutes, initialDesign, onDesignChange, onC
         try { musicStopRef.current = startBreathingMusic(musicSel.slice('builtin:'.length), ctx, musicGainRef.current) } catch {}
       }
     } else if (musicSel.startsWith('track:')) {
-      const audio = new Audio(mediaUrlOf('tracks', musicSel.slice('track:'.length)))
-      audio.loop = true
-      audio.volume = Math.min(1, musicVolRef.current * (pausedRef.current ? 0.25 : 1))
-      trackRef.current = audio
-      audio.play().catch(() => {})
+      try {
+        const audio = new Audio(mediaUrlOf('tracks', musicSel.slice('track:'.length)))
+        audio.loop = true
+        audio.volume = Math.min(1, musicVolRef.current * (pausedRef.current ? 0.25 : 1))
+        trackRef.current = audio
+        audio.play().catch(() => {})
+      } catch { trackRef.current = null }
     }
     applyMusicVol()
   }, [listsReady, musicSel, ensureCtx, stopMusic, applyMusicVol])
@@ -2163,18 +2172,19 @@ function BreathingPlayer({ exercise, minutes, initialDesign, onDesignChange, onC
 /* Calm Dark Glass tile: the whole card is the tap target (detail page), with the
  * exercise's accent as a soft glow instead of button clutter. */
 function ExerciseCard({ ex, onOpen }) {
-  return <button type="button" className="hh-bcard" onClick={onOpen} aria-label={`${ex.name} Details`}
+  const glow = ex?.glow || '#9d8fff'
+  return <button type="button" className="hh-bcard" onClick={onOpen} aria-label={`${ex?.name || 'Übung'} Details`}
     style={{
       background: 'rgba(22, 27, 34, 0.88)',
-      borderColor: `${ex.glow}38`,
-      boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${ex.glow}80`
+      borderColor: `${glow}38`,
+      boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${glow}80`
     }}>
-    <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: ex.glow }} aria-hidden="true">
-      <BreathingIcon name={ex.icon} />
+    <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: glow }} aria-hidden="true">
+      <BreathingIcon name={ex?.icon} />
     </span>
-    <span className="hh-bcard-name">{ex.name}</span>
-    {ex.short && <span className="hh-bcard-short">{ex.short}</span>}
-    <span className="hh-bcard-rhythm">{ex.rhythm}</span>
+    <span className="hh-bcard-name">{ex?.name || 'Übung'}</span>
+    {ex?.short && <span className="hh-bcard-short">{ex.short}</span>}
+    <span className="hh-bcard-rhythm">{ex?.rhythm || ''}</span>
   </button>
 }
 
@@ -2452,8 +2462,8 @@ function BreathingHome({ refreshKey, breathDesign, onBreathDesign, onStart, onMa
         <h2>{sel.name}</h2>
         <button type="button" className="hh-btn secondary hh-backbtn" onClick={() => setSelId(null)}>← Zurück zur Übersicht</button>
       </div>
-      <div className="hh-bhero" style={{ background: 'rgba(22, 27, 34, 0.88)', boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${sel.glow}80` }}>
-        <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: sel.glow }} aria-hidden="true"><BreathingIcon name={sel.icon} /></span>
+      <div className="hh-bhero" style={{ background: 'rgba(22, 27, 34, 0.88)', boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${sel.glow || '#9d8fff'}80` }}>
+        <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: sel.glow || '#9d8fff' }} aria-hidden="true"><BreathingIcon name={sel.icon} /></span>
         <div>
           <strong>{sel.rhythm}</strong>
           <span>{fmtSec(sel.inS)}s ein · {fmtSec(sel.holdS)}s halten · {fmtSec(sel.outS)}s aus{num(sel.pauseS) > 0 ? ` · ${fmtSec(sel.pauseS)}s Pause` : ''}</span>
@@ -2499,7 +2509,7 @@ function BreathingHome({ refreshKey, breathDesign, onBreathDesign, onStart, onMa
       {sessions && sessions.length === 0 && <Empty>Noch keine Atemübung gemacht. Starte deine erste oben.</Empty>}
       {sessions && sessions.map(s => <div key={s.id} className="hh-row">
         <span>{s.exercise_name}
-          <small className="hh-blocksub">{dayLabel(String(s.started_at).slice(0, 10))} · {fmtClock(s.duration_s)} · {s.breaths} Atemzüge</small>
+          <small className="hh-blocksub">{[s.started_at ? dayLabel(String(s.started_at).slice(0, 10)) : '', fmtClock(s.duration_s), `${s.breaths ?? 0} Atemzüge`].filter(Boolean).join(' · ')}</small>
         </span>
         <span>{s.rate_per_min == null ? '-' : `${fmt(s.rate_per_min, 1)}/min`} · {s.completed ? 'abgeschlossen' : 'beendet'}</span>
       </div>)}
@@ -3357,7 +3367,7 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
       {sessions && sessions.length === 0 && <div className="hh-note">Noch keine Atemübung absolviert.</div>}
       {sessions && sessions.map(s => <div key={'s' + s.id} className="hh-row">
         <span>{s.exercise_name}
-          <small className="hh-blocksub">{dayLabel(String(s.started_at).slice(0, 10))} · {fmtClock(s.duration_s)} · {s.breaths} Atemzüge</small>
+          <small className="hh-blocksub">{[s.started_at ? dayLabel(String(s.started_at).slice(0, 10)) : '', fmtClock(s.duration_s), `${s.breaths ?? 0} Atemzüge`].filter(Boolean).join(' · ')}</small>
         </span>
         <span>{s.rate_per_min == null ? '-' : `${fmt(s.rate_per_min, 1)}/min`} · {s.completed ? 'abgeschlossen' : 'beendet'}</span>
       </div>)}
@@ -3378,11 +3388,16 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
 }
 
 function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onOpenEntry, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today }) {
-  const [sub, setSub] = useState('profil')
+  // A link from Settings can name the section: #/health-hub/account?sub=ki
+  const [sub, setSub] = useState(() => {
+    const m = /[?&]sub=([a-z]+)/.exec(typeof location !== 'undefined' ? location.hash : '')
+    const id = m ? m[1] : ''
+    return ['profil', 'app', 'ki', 'ernaehrung', 'einkauf', 'daten', 'studio'].includes(id) ? id : 'profil'
+  })
   const [showGuide, setShowGuide] = useState(false)
   const [calMsg, setCalMsg] = useState('')
   const coreS = useStore(s => s.S)
-  const subtabs = [['profil', 'Profil & Körperdaten'], ['daten', 'Health & Kalender'], ['studio', 'Übungen & Atem-Studio'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste']]
+  const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste'], ['daten', 'Health & Kalender'], ['studio', 'Übungen & Atem-Studio']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
   const target = overview?.target
   return <div className="hh-konto">
@@ -3469,6 +3484,25 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
           </div>
         </Card>
       </>}
+
+      {sub === 'app' && <Card title="App-Einstellungen" sub="Alles aus ⚙️ Einstellungen. Der Pfeil oben rechts führt zurück zu Konto.">
+        {[
+          ['workout', 'Training', 'dumbbell'],
+          ['units', 'Einheiten & Sprache', 'ruler'],
+          ['watches', 'Geräte', 'watch'],
+          ['zepp', 'Zepp-OS-Uhr', 'watch'],
+          ['integrations', 'Integrationen', 'plug'],
+          ['data', 'Daten & Backup', 'folder']
+        ].map(([page, label, icon]) => <div key={page} className="hh-row">
+          <span>{label}</span>
+          <a className="hh-link" href={`#/settings/${page}`}>Öffnen</a>
+        </div>)}
+        <div className="hh-row"><span>Health Hub &amp; Synchronisierung</span><a className="hh-link" href="#/health-hub">Öffnen</a></div>
+        <div className="hh-row"><span>Timer-Hinweise, Erinnerungen, Plan &amp; Zeitplan, Aussehen &amp; Module</span>
+          <a className="hh-link" href="#/settings">Alle</a></div>
+        <div className="hh-actions"><a className="hh-btn secondary hh-linkbtn" href="#/settings">Alle Einstellungen öffnen</a></div>
+        <p className="hh-note">Die Einstellungen gelten für die ganze App. Mit dem Zurück-Pfeil oben landest du wieder hier.</p>
+      </Card>}
 
       {sub === 'ki' && <AiSettingsPanel />}
 
@@ -3768,6 +3802,11 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         <button type="button" className="hh-btn primary hh-entry-btn" onClick={() => openEntry('vital')}>+ Eintragen</button>
       </div>
     </div>
+    <Tabs value={tab} onChange={setTab} />
+
+    {/* A section-level boundary: a bad render in one tab shows the fallback instead of
+        blanking the whole Health Hub, and switching tabs mounts a fresh one (key). */}
+    <ErrorBoundary key={tab}>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
     {!overview && !error && <div className="hh-loading">Loading health data…</div>}
@@ -4043,6 +4082,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     </>}
 
     {tab === 'connections' && <ConnectionsPage status={status} busy={busy} onSync={syncNow} />}
+    </ErrorBoundary>
     </>}
     {player && <BreathingPlayer exercise={player.exercise} minutes={player.minutes} initialDesign={breathDesign} onDesignChange={changeBreathDesign}
       onClose={() => setPlayer(null)}
