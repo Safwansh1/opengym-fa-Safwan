@@ -16,6 +16,7 @@ import { currentRule, setStreakRule } from '../../../frontend/src/lib/streak-rul
 import { streakInfo } from '../../../frontend/src/lib/streak.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../../../frontend/src/lib/calendar-export.js'
 import { startFlow } from '../../../frontend/src/sheets.jsx'
+import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
 import './health-hub.css'
 
 function apiBase() {
@@ -74,7 +75,7 @@ const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok
  * profile, breathing studio, connections, backup — is bundled in the account
  * view behind the bottom Konto tab (/health-hub/account). */
 const TABS = [
-  ['today', 'Today'], ['trends', 'Statistik'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
+  ['today', 'Today'], ['stayfit', 'Stay Fit'], ['trends', 'Statistik'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -3372,7 +3373,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
   const [showGuide, setShowGuide] = useState(false)
   const [calMsg, setCalMsg] = useState('')
   const coreS = useStore(s => s.S)
-  const subtabs = [['profil', 'Profil'], ['daten', 'Health & Daten'], ['studio', 'Übungen & Studio']]
+  const subtabs = [['profil', 'Profil'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährung'], ['einkauf', 'Einkaufsliste'], ['daten', 'Health & Daten'], ['studio', 'Übungen & Studio']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
   const target = overview?.target
   return <div className="hh-konto">
@@ -3452,6 +3453,12 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
           </div>
         </Card>
       </>}
+
+      {sub === 'ki' && <AiSettingsPanel />}
+
+      {sub === 'ernaehrung' && <NutritionSettingsPanel day={today} />}
+
+      {sub === 'einkauf' && <ShoppingList day={today} />}
 
       {sub === 'daten' && <>
       <Card title="Kalender" sub="Dein Trainingsplan als .ics – für Apple Kalender, Outlook oder Google.">
@@ -3850,6 +3857,8 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
             <div key={s.id} className="hh-row"><span>{s.name}</span><span>{fmtDur(s.durationMin)} · {s.sets} sets · {fmt(s.volumeKg)} kg volume</span></div>)}
         </Card>}
     </>}
+
+    {overview && tab === 'stayfit' && <StayFitView day={effDay} onDay={d => setSelDay(d)} />}
 
     {overview && tab === 'trends' && <StatistikView today={today} onOpenMetric={m => { setSelMetric(m); setTab('today') }} />}
 

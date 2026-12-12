@@ -93,7 +93,7 @@ function currentWeight(st, daily) {
   return null
 }
 
-function syncProfileFromCore(uid, st) {
+export function syncProfileFromCore(uid, st) {
   const p = profileOf(st)
   const row = get('SELECT * FROM profiles WHERE uid = ?', uid)
   if (!row) return

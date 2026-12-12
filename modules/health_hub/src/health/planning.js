@@ -228,6 +228,9 @@ export function monthSummary(uid, month, coreState, tz = CONFIG.tz) {
     if (Number(r.sleep_min) > 0) mark(r.day, 'sleep')
     if (Number(r.kcal_in) > 0) mark(r.day, 'nutrition')
   }
+  for (const r of all('SELECT DISTINCT day FROM meals WHERE uid = ? AND day BETWEEN ? AND ?', uid, first, last)) {
+    mark(r.day, 'nutrition')
+  }
   const fromIso = dayStartIso(first, tz)
   const toIso = dayStartIso(addDays(last, 1), tz)
   for (const w of all('SELECT start_at FROM workouts WHERE uid = ? AND start_at >= ? AND start_at < ?', uid, fromIso, toIso)) {

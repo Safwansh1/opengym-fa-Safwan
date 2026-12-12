@@ -41,6 +41,7 @@ function QuickStartSheet({ close, onOutdoor, nav }) {
     <Row icon="heart" iconTint="var(--red)" title="Atemübung starten" accessory="chevron" onClick={go('/health-hub/breathing')} />
     <Row icon="moon" iconTint="var(--indigo)" title="Schlaf aufzeichnen" accessory="chevron" onClick={go('/health-hub/sleep')} />
     <Row icon="plus" iconTint="var(--acc)" title="Vitalwert / Mahlzeit eintragen" accessory="chevron" onClick={go('/health-hub/manual')} />
+    <Row icon="flame" iconTint="var(--orange)" title="Stay Fit · Kalorien & Puffer" accessory="chevron" onClick={go('/health-hub/stayfit')} />
     <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>
   </>
 }

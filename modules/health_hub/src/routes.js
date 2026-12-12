@@ -26,6 +26,17 @@ import {
   getHealthGoals, saveHealthGoals, listIllnessDays, upsertIllnessDay, deleteIllnessDay,
   listDoctorReports, createDoctorReport, deleteDoctorReport, monthSummary
 } from './health/planning.js'
+import {
+  getSettings as getNutritionSettings, saveSettings as saveNutritionSettings,
+  getAiSettings, saveAiSettings, searchFoods, createFood, deleteFood,
+  listMeals, createMeal, deleteMeal, listRecipes, getRecipe, createRecipe, logRecipe,
+  listShopping, addShoppingItem, updateShoppingItem, deleteShoppingItem, clearCheckedShopping,
+  addRecipeToShopping, addPlanToShopping, getPhotoProof, savePhotoProof, deletePhotoProof,
+  saveCoachRun, latestCoachRun
+} from './nutrition/store.js'
+import { nutritionSummary, nutritionBuffer } from './nutrition/summary.js'
+import { analyzeMealPhoto, generateCoachPlan } from './nutrition/ai.js'
+import { weekStartOf } from './nutrition/calc.js'
 
 const PREFIX = '/health-hub/api'
 
@@ -105,6 +116,7 @@ const AUDIO_EXT = {
 const IMAGE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
 const mediaDir = (...parts) => path.join(CONFIG.dataDir, 'media', 'breathing', ...parts)
 const avatarDir = () => path.join(CONFIG.dataDir, 'avatars')
+const nutritionDir = (...parts) => path.join(CONFIG.dataDir, 'nutrition', ...parts)
 const safeUid = uid => String(uid).replace(/[^A-Za-z0-9_-]/g, '_')
 const unlinkQuiet = file => { try { fs.unlinkSync(file) } catch {} }
 
@@ -116,6 +128,17 @@ function decodeUpload(body, extMap, maxBytes) {
   if (!buf.length || buf.length > maxBytes) { const err = new Error('file is empty or too large'); err.status = 400; throw err }
   return { buf, ext, mime }
 }
+
+/** Meal and proof photos live under DATA_DIR/nutrition. The account id prefix lets the serving
+ * route check ownership without a second table lookup. */
+function saveNutritionPhoto(uid, body, tag, maxBytes = 10 * 1024 * 1024) {
+  const { buf, ext, mime } = decodeUpload(body, IMAGE_EXT, maxBytes)
+  const filename = `${safeUid(uid)}-${tag}-${randomUUID()}.${ext}`
+  fs.mkdirSync(nutritionDir(), { recursive: true })
+  fs.writeFileSync(nutritionDir(filename), buf)
+  return { filename, mime, ext, size: buf.length }
+}
+const nutritionPhotoUrl = filename => filename ? `${PREFIX}/nutrition/photos/${encodeURIComponent(filename)}` : null
 
 function avatarFile(uid) {
   let names = []
@@ -157,9 +180,9 @@ function sourceStatus() {
 }
 
 export async function handle(req, res, url) {
-  const path = url.pathname
-  if (path === `${PREFIX}/health`) return json(res, 200, { ok: true, service: 'health-hub' })
-  if (!path.startsWith(PREFIX + '/')) return fail(res, 404, 'not found')
+  const pathname = url.pathname
+  if (pathname === `${PREFIX}/health`) return json(res, 200, { ok: true, service: 'health-hub' })
+  if (!pathname.startsWith(PREFIX + '/')) return fail(res, 404, 'not found')
 
   if (!csrfOk(req)) return fail(res, 403, 'origin not allowed')
   const u = await user(req)
@@ -167,7 +190,7 @@ export async function handle(req, res, url) {
   const uid = dataUid(u)
   ensureSources()
 
-  const route = path.slice(PREFIX.length) || '/'
+  const route = pathname.slice(PREFIX.length) || '/'
   const method = req.method
   const params = url.searchParams
   const today = dayIn(Date.now(), CONFIG.tz)
@@ -483,6 +506,187 @@ export async function handle(req, res, url) {
       }
     } catch (err) {
       const code = Number(err.status || 500)
+      if (code >= 500) throw err
+      return fail(res, code, err.message)
+    }
+
+    // Stay Fit: the live calorie buffer, the meal log and ingredient builder, the recipe
+    // library with its portion calculator, the shopping list, meal-photo estimates and the
+    // optional AI coach. Photos are base64 JSON, stored under DATA_DIR/nutrition.
+    try {
+      if (method === 'GET' && route === '/nutrition/summary') {
+        const day = dayParam(params.get('day'), today)
+        const st = await state(req)
+        return json(res, 200, nutritionSummary({ uid, day, st, tz: CONFIG.tz }))
+      }
+      if (method === 'GET' && route === '/nutrition/buffer') {
+        const day = dayParam(params.get('day'), today)
+        const st = await state(req)
+        return json(res, 200, nutritionBuffer({ uid, day, st, tz: CONFIG.tz }))
+      }
+      if (method === 'GET' && route === '/nutrition/settings') {
+        return json(res, 200, { settings: getNutritionSettings(uid) })
+      }
+      if (method === 'PUT' && route === '/nutrition/settings') {
+        return json(res, 200, { settings: saveNutritionSettings(uid, await readJson(req)) })
+      }
+      if (method === 'GET' && route === '/nutrition/foods') {
+        return json(res, 200, { foods: searchFoods(uid, params.get('q'), params.get('limit')) })
+      }
+      if (method === 'POST' && route === '/nutrition/foods') {
+        return json(res, 200, { food: createFood(uid, await readJson(req)) })
+      }
+      if (method === 'DELETE' && route.startsWith('/nutrition/foods/')) {
+        if (!deleteFood(uid, Number(route.slice('/nutrition/foods/'.length)))) return fail(res, 404, 'food not found')
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route === '/nutrition/meals') {
+        const day = dayParam(params.get('day'), today)
+        return json(res, 200, listMeals(uid, day))
+      }
+      if (method === 'POST' && route === '/nutrition/meals') {
+        return json(res, 200, { meal: createMeal(uid, await readJson(req)) })
+      }
+      if (method === 'DELETE' && route.startsWith('/nutrition/meals/')) {
+        const out = deleteMeal(uid, Number(route.slice('/nutrition/meals/'.length)))
+        if (!out) return fail(res, 404, 'meal not found')
+        return json(res, 200, out)
+      }
+      if (method === 'GET' && route === '/nutrition/recipes') {
+        return json(res, 200, { recipes: listRecipes(uid, { q: params.get('q') || '', goal: params.get('goal') || '' }) })
+      }
+      if (method === 'POST' && route === '/nutrition/recipes') {
+        return json(res, 200, { recipe: createRecipe(uid, await readJson(req)) })
+      }
+      const recipeLog = /^\/nutrition\/recipes\/([^/]+)\/log$/.exec(route)
+      if (method === 'POST' && recipeLog) {
+        const meal = logRecipe(uid, decodeURIComponent(recipeLog[1]), await readJson(req))
+        if (!meal) return fail(res, 404, 'recipe not found')
+        return json(res, 200, { meal })
+      }
+      const recipeShop = /^\/nutrition\/recipes\/([^/]+)\/shopping$/.exec(route)
+      if (method === 'POST' && recipeShop) {
+        const list = addRecipeToShopping(uid, decodeURIComponent(recipeShop[1]), await readJson(req))
+        if (!list) return fail(res, 404, 'recipe not found')
+        return json(res, 200, list)
+      }
+      if (method === 'GET' && route.startsWith('/nutrition/recipes/')) {
+        const recipe = getRecipe(uid, decodeURIComponent(route.slice('/nutrition/recipes/'.length)))
+        if (!recipe) return fail(res, 404, 'recipe not found')
+        return json(res, 200, { recipe })
+      }
+      if (method === 'GET' && route === '/nutrition/ai-settings') {
+        return json(res, 200, { ai: getAiSettings(uid) })
+      }
+      if (method === 'PUT' && route === '/nutrition/ai-settings') {
+        return json(res, 200, { ai: saveAiSettings(uid, await readJson(req)) })
+      }
+      if (method === 'GET' && route === '/nutrition/coach-runs') {
+        return json(res, 200, { run: latestCoachRun(uid) })
+      }
+      if (method === 'POST' && route === '/nutrition/coach') {
+        const body = await readJson(req)
+        const settings = getNutritionSettings(uid)
+        const summary = nutritionSummary({ uid, day: dayParam(body.day, today), st: await state(req), tz: CONFIG.tz })
+        const ai = getAiSettings(uid, { includeKey: true })
+        try {
+          const out = await generateCoachPlan({
+            ai, settings, profile: summary.profile, summary, prompt: body.prompt, days: body.days
+          })
+          const run = saveCoachRun(uid, {
+            provider: ai.provider, model: ai.model, request: out.request,
+            plan: JSON.stringify(out.plan || { text: out.text }), status: 'ok'
+          })
+          return json(res, 200, { run, plan: out.plan, text: out.text })
+        } catch (err) {
+          saveCoachRun(uid, { provider: ai.provider, model: ai.model, request: String(body.prompt || ''), status: 'error', error: err.message })
+          throw err
+        }
+      }
+      if (method === 'POST' && route === '/nutrition/photo-scan') {
+        const body = await readJsonLarge(req, 14 * 1024 * 1024)
+        const ai = getAiSettings(uid, { includeKey: true })
+        const day = dayParam(body.day, today)
+        const photo = saveNutritionPhoto(uid, body, 'meal')
+        try {
+          const out = await analyzeMealPhoto({
+            ai, image: { base64: body.dataBase64, mime: body.mime }, slot: body.slot, note: body.note
+          })
+          let meal = null
+          if (body.log) {
+            meal = createMeal(uid, {
+              day, slot: body.slot, name: out.estimate.dish, source: 'photo',
+              photoFile: photo.filename, notes: out.estimate.notes,
+              kcal: out.estimate.kcal, protein_g: out.estimate.protein_g,
+              carbs_g: out.estimate.carbs_g, fat_g: out.estimate.fat_g
+            })
+          }
+          return json(res, 200, { estimate: out.estimate, meal, photoUrl: nutritionPhotoUrl(photo.filename) })
+        } catch (err) {
+          try { fs.unlinkSync(nutritionDir(photo.filename)) } catch {}
+          throw err
+        }
+      }
+      if (method === 'GET' && route === '/nutrition/photo-proof') {
+        const day = dayParam(params.get('day'), today)
+        const proof = getPhotoProof(uid, day)
+        return json(res, 200, { day, proof: proof ? { ...proof, url: nutritionPhotoUrl(proof.filename) } : null })
+      }
+      if (method === 'POST' && route === '/nutrition/photo-proof') {
+        const body = await readJsonLarge(req, 14 * 1024 * 1024)
+        const day = dayParam(body.day, today)
+        const photo = saveNutritionPhoto(uid, body, 'proof')
+        const proof = savePhotoProof(uid, day, photo.filename, body.note)
+        return json(res, 200, { proof: { ...proof, url: nutritionPhotoUrl(proof.filename) } })
+      }
+      if (method === 'DELETE' && route === '/nutrition/photo-proof') {
+        const day = dayParam(params.get('day'), today)
+        const old = deletePhotoProof(uid, day)
+        if (old) { try { fs.unlinkSync(nutritionDir(old.filename)) } catch {} }
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route.startsWith('/nutrition/photos/')) {
+        const name = decodeURIComponent(route.slice('/nutrition/photos/'.length))
+        if (!/^[A-Za-z0-9_-]+\.(png|jpg|webp|gif)$/i.test(name) || !name.startsWith(safeUid(uid) + '-')) {
+          return fail(res, 404, 'not found')
+        }
+        const ext = path.extname(name).slice(1).toLowerCase()
+        const mime = Object.keys(IMAGE_EXT).find(k => IMAGE_EXT[k] === ext) || 'image/png'
+        return serveFile(req, res, nutritionDir(name), mime)
+      }
+      if (method === 'GET' && route === '/nutrition/shopping') {
+        const week = dayParam(params.get('week'), weekStartOf(today))
+        const day = dayParam(params.get('day'), null)
+        return json(res, 200, listShopping(uid, { week, day }))
+      }
+      if (method === 'POST' && route === '/nutrition/shopping') {
+        return json(res, 200, { item: addShoppingItem(uid, await readJson(req)) })
+      }
+      if (method === 'POST' && route === '/nutrition/shopping/from-plan') {
+        return json(res, 200, addPlanToShopping(uid, await readJson(req)))
+      }
+      if (method === 'DELETE' && route === '/nutrition/shopping/checked') {
+        return json(res, 200, { removed: clearCheckedShopping(uid, params.get('week')) })
+      }
+      if (method === 'PUT' && route.startsWith('/nutrition/shopping/')) {
+        const item = updateShoppingItem(uid, Number(route.slice('/nutrition/shopping/'.length)), await readJson(req))
+        if (!item) return fail(res, 404, 'item not found')
+        return json(res, 200, { item })
+      }
+      if (method === 'DELETE' && route.startsWith('/nutrition/shopping/')) {
+        if (!deleteShoppingItem(uid, Number(route.slice('/nutrition/shopping/'.length)))) return fail(res, 404, 'item not found')
+        return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route === '/nutrition/shopping/export') {
+        const week = dayParam(params.get('week'), weekStartOf(today))
+        const list = listShopping(uid, { week })
+        const text = ['Einkaufsliste · Woche ab ' + week, '',
+          ...list.items.map(i => `${i.checked ? '✓' : '☐'} ${i.amount == null ? '' : `${i.amount} ${i.unit} `}${i.name}`.trim())].join('\n')
+        return json(res, 200, { ...list, text })
+      }
+    } catch (err) {
+      const code = Number(err.status || 500)
+      if (String(err.message).includes('too large')) return fail(res, 413, 'file is too large')
       if (code >= 500) throw err
       return fail(res, code, err.message)
     }

@@ -427,6 +427,7 @@ function Shell() {
       {/* Health Hub runs in its own container, so the demo and the offline build have nothing
           behind this route; there the tab is hidden too and a deep link lands on Home. */}
       {!DEMO && !offlineBuild() && <Route path="/health-hub" element={<HealthHub />} />}
+      {!DEMO && !offlineBuild() && <Route path="/health-hub/stayfit" element={<HealthHub initialTab="stayfit" />} />}
       {!DEMO && !offlineBuild() && <Route path="/health-hub/account" element={<HealthHub initialTab="account" />} />}
       {!DEMO && !offlineBuild() && <Route path="/health-hub/breathing" element={<HealthHub initialTab="breathing" />} />}
       {!DEMO && !offlineBuild() && <Route path="/health-hub/sleep" element={<HealthHub initialMetric="sleep" />} />}

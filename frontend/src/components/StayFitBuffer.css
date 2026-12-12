@@ -1,0 +1,42 @@
+/* Start's Stay Fit buffer card and the meal sheet's fields. Colours come from the app's own
+ * custom properties, so dark/light and the accent picker apply without a second palette. */
+
+.stayfit-buffer-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.stayfit-buffer-line { font-size: var(--fs-title3); font-weight: 750; letter-spacing: -.02em; color: var(--green, #34D399); line-height: 1.2; margin-top: 2px; }
+.stayfit-buffer-line.over { color: var(--orange); }
+.stayfit-buffer-bonus { font-size: var(--fs-footnote); font-weight: 550; color: var(--label-2); letter-spacing: 0; }
+.stayfit-buffer-pct { flex: none; font-size: var(--fs-footnote); font-weight: 700; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.stayfit-buffer-track { margin-top: 8px; height: 6px; border-radius: 999px; background: var(--surface-3, rgba(128,128,128,.2)); overflow: hidden; }
+.stayfit-buffer-track span { display: block; height: 100%; border-radius: 999px; background: var(--green, #34D399); transition: width .3s ease; }
+.stayfit-buffer-track span.over { background: var(--orange); }
+
+.stayfit-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+.stayfit-field > span, .stayfit-macros span { color: var(--label-2); font-size: var(--fs-caption); }
+.stayfit-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.stayfit-macros label { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+
+/* The recipe sheet on Start (StayFitRecipes.jsx) */
+.stayfit-goalchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.stayfit-goalchips .stayfit-chip, .stayfit-portions .stayfit-chip {
+  padding: 5px 10px; border-radius: 999px; background: var(--surface-2); color: var(--label-2);
+  border: 1px solid var(--sep); font-size: var(--fs-caption); cursor: pointer;
+}
+.stayfit-goalchips .stayfit-chip.on, .stayfit-portions .stayfit-chip.on { background: var(--acc); color: var(--on-acc); border-color: transparent; font-weight: 650; }
+.stayfit-recipes { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
+.stayfit-recipe { background: var(--surface-2); border-radius: var(--r, 12px); }
+.stayfit-recipe-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; text-align: start; color: var(--label); }
+.stayfit-recipe-head b { display: block; font-size: var(--fs-footnote); }
+.stayfit-recipe-head small { color: var(--label-3); font-size: var(--fs-caption); }
+.stayfit-recipe-detail { margin-top: 10px; border-top: 1px solid var(--sep); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.stayfit-ingredients { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-caption); color: var(--label-2); }
+.stayfit-ingredients li { display: flex; justify-content: space-between; gap: 8px; }
+.stayfit-calc { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 6px; }
+@media (min-width: 560px) { .stayfit-calc { grid-template-columns: 1fr 1fr; } }
+.stayfit-calc-block { background: var(--surface-2); border-radius: var(--r, 12px); padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-caption); color: var(--label-2); }
+.stayfit-stepper { display: flex; align-items: center; gap: 12px; }
+.stayfit-stepper button { width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--label); font-size: 1.1rem; }
+.stayfit-stepper b { min-width: 22px; text-align: center; }
+.stayfit-portions { display: flex; flex-wrap: wrap; gap: 6px; }
+.stayfit-mine { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.stayfit-mine b { color: var(--label); font-size: var(--fs-callout); }
+.stayfit-mine small { color: var(--label-3); font-size: var(--fs-caption); }

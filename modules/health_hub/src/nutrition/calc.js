@@ -1,0 +1,244 @@
+/* Nutrition arithmetic as pure functions: unit conversion, per-100 g/ml proration, recipe
+ * portions, the deficit gauge and the strict recipe filter. No database, no fetch, so the
+ * ingredient builder can be tested without a server. */
+
+import { FOOD_BY_ID } from './data.js'
+
+export const round = (n, digits = 0) => {
+  const f = 10 ** digits
+  return Math.round(Number(n) * f) / f
+}
+const positive = n => {
+  const v = Number(n)
+  return Number.isFinite(v) && v > 0 ? v : 0
+}
+
+const UNIT_ALIASES = new Map([
+  ['g', 'g'], ['gramm', 'g'], ['gram', 'g'], ['grams', 'g'],
+  ['ml', 'ml'], ['milliliter', 'ml'], ['millilitre', 'ml'],
+  ['l', 'l'], ['liter', 'l'], ['litre', 'l'], ['liters', 'l'],
+  ['kg', 'kg'], ['kilogramm', 'kg'],
+  ['stück', 'piece'], ['stueck', 'piece'], ['stk', 'piece'], ['stk.', 'piece'],
+  ['piece', 'piece'], ['pieces', 'piece'], ['scheibe', 'piece'], ['scheiben', 'piece'],
+  ['portion', 'portion'], ['portionen', 'portion']
+])
+
+export function normaliseUnit(unit) {
+  const key = String(unit || '').trim().toLowerCase()
+  return UNIT_ALIASES.get(key) || 'g'
+}
+
+/** The units the builder offers for a food: g/ml, kilogram/litre and a piece when known. */
+export function unitsFor(food) {
+  const base = food?.basis === 'ml' ? 'ml' : 'g'
+  const out = [base, base === 'ml' ? 'l' : 'kg', base === 'ml' ? 'Liter' : 'kg']
+  if (Number(food?.gramsPerPiece) > 0) out.push(food.pieceLabel || 'Stück')
+  return [...new Set(out)]
+}
+
+/** Grams (or millilitres) an amount represents. A piece uses the food's average weight; a
+ * litre and a kilogram are 1000 base units. Density is assumed 1 for drinks. */
+export function gramsFor(qty, unit, food) {
+  const amount = positive(qty)
+  if (!amount) return 0
+  switch (normaliseUnit(unit)) {
+    case 'kg': return amount * 1000
+    case 'l': return amount * 1000
+    case 'piece': return amount * positive(food?.gramsPerPiece || 100)
+    default: return amount
+  }
+}
+
+/** Nutrients of one ingredient line. `food` needs kcal100/protein100/carbs100/fat100 and,
+ * for pieces, gramsPerPiece. */
+export function nutrientsOf(food, qty, unit = 'g') {
+  const grams = gramsFor(qty, unit, food)
+  const factor = grams / 100
+  return {
+    grams: round(grams, 1),
+    kcal: round(positive(food?.kcal100) * factor),
+    protein_g: round(positive(food?.protein100) * factor, 1),
+    carbs_g: round(positive(food?.carbs100) * factor, 1),
+    fat_g: round(positive(food?.fat100) * factor, 1)
+  }
+}
+
+export function sumNutrients(parts = []) {
+  const total = parts.reduce((s, p) => ({
+    kcal: s.kcal + positive(p?.kcal),
+    protein_g: s.protein_g + positive(p?.protein_g),
+    carbs_g: s.carbs_g + positive(p?.carbs_g),
+    fat_g: s.fat_g + positive(p?.fat_g),
+    grams: s.grams + positive(p?.grams)
+  }), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, grams: 0 })
+  return {
+    kcal: round(total.kcal), protein_g: round(total.protein_g, 1),
+    carbs_g: round(total.carbs_g, 1), fat_g: round(total.fat_g, 1), grams: round(total.grams, 1)
+  }
+}
+
+/** Find a built-in or custom food by id. Custom rows use `id` numbers, built-ins strings. */
+export function foodById(id, custom = []) {
+  return custom.find(f => String(f.id) === String(id)) || FOOD_BY_ID.get(id) || null
+}
+
+export function foodSearch(foods, query, limit = 30) {
+  const q = String(query || '').trim().toLowerCase()
+  if (!q) return foods.slice(0, limit)
+  return foods.filter(f => `${f.name} ${f.brand || ''}`.toLowerCase().includes(q)).slice(0, limit)
+}
+
+const MEAT = new Set(['chicken_breast', 'turkey_breast', 'beef_mince', 'salmon', 'tuna_can'])
+const ANIMAL = new Set([...MEAT, 'egg', 'greek_yogurt', 'skyr', 'quark', 'cheese', 'feta', 'milk', 'whey', 'honey'])
+const FISH = new Set(['salmon', 'tuna_can'])
+
+/** What a recipe actually contains, combining its own `contains` list with its ingredients.
+ * A strict exclusion can therefore hide a pork dish without every recipe author remembering
+ * to tag it. */
+export function recipeContains(recipe, foods = []) {
+  const out = new Set(recipe?.contains || [])
+  for (const i of recipe?.ingredients || []) {
+    const id = String(i.foodId || '')
+    const food = foodById(i.foodId, foods) || i
+    if (FISH.has(id)) out.add('fish')
+    if (MEAT.has(id)) out.add('vegetarian')
+    if (ANIMAL.has(id)) out.add('vegan')
+    if (id === 'egg') out.add('egg')
+    if (['milk', 'greek_yogurt', 'skyr', 'quark', 'cheese', 'feta'].includes(id)) out.add('lactose')
+    if (['oats', 'pasta', 'wholegrain_bread', 'couscous'].includes(id)) out.add('gluten')
+    if (['almonds', 'walnuts', 'peanut_butter'].includes(id)) out.add('nuts')
+    if (['tofu', 'soy_sauce'].includes(id)) out.add('soy')
+    if (id === 'honey') out.add('added_sugar')
+    if (food && id === 'beef_mince' && String(food.name || '').toLowerCase().includes('schwein')) out.add('pork')
+  }
+  return out
+}
+
+export function recipeMatches(recipe, { exclusions = [], goal = '', q = '', foods = [] } = {}) {
+  if (goal && !(recipe.goals || []).includes(goal)) return false
+  const query = String(q || '').trim().toLowerCase()
+  if (query && !`${recipe.title} ${(recipe.tags || []).join(' ')}`.toLowerCase().includes(query)) return false
+  const contains = recipeContains(recipe, foods)
+  return !exclusions.some(e => contains.has(e))
+}
+
+export function filterRecipes(recipes, options = {}) {
+  return recipes.filter(r => recipeMatches(r, options))
+}
+
+/** Total and per-serving nutrition of a recipe. Ingredients may point at a food or carry
+ * their own per-100 values (a custom recipe), so both work. */
+export function recipeNutrition(recipe, foods = []) {
+  const lines = (recipe?.ingredients || []).map(i => {
+    const food = foodById(i.foodId, foods) || i
+    const n = nutrientsOf(food, i.qty, i.unit)
+    return { ...i, name: i.name || food?.name || 'Zutat', ...n }
+  })
+  const total = sumNutrients(lines)
+  const servings = positive(recipe?.servings) || 1
+  return {
+    lines,
+    total,
+    servings,
+    perServing: {
+      kcal: round(total.kcal / servings),
+      protein_g: round(total.protein_g / servings, 1),
+      carbs_g: round(total.carbs_g / servings, 1),
+      fat_g: round(total.fat_g / servings, 1)
+    }
+  }
+}
+
+/** Shopping quantities for `people` eaters; the recipe is written for `servings`. */
+export function scaledIngredients(recipe, people = recipe?.servings || 1, foods = []) {
+  const factor = positive(people) / (positive(recipe?.servings) || 1)
+  return recipeNutrition(recipe, foods).lines.map(l => ({
+    ...l,
+    qty: round(positive(l.qty) * factor, 1),
+    grams: round(positive(l.grams) * factor, 1),
+    kcal: round(positive(l.kcal) * factor),
+    protein_g: round(positive(l.protein_g) * factor, 1),
+    carbs_g: round(positive(l.carbs_g) * factor, 1),
+    fat_g: round(positive(l.fat_g) * factor, 1)
+  }))
+}
+
+/** What one person eats for `portions` servings (½, 1, 1.5, 2). */
+export function portionNutrition(recipe, portions = 1, foods = []) {
+  const per = recipeNutrition(recipe, foods).perServing
+  const f = positive(portions)
+  return {
+    portions: f,
+    kcal: round(per.kcal * f),
+    protein_g: round(per.protein_g * f, 1),
+    carbs_g: round(per.carbs_g * f, 1),
+    fat_g: round(per.fat_g * f, 1)
+  }
+}
+
+/** The semicircle gauge: intake minus burn, clamped to the -1200…+1200 scale. Negative is a
+ * deficit (green), positive is over eating (amber). */
+export const GAUGE_LIMIT = 1200
+export function deficitGauge(intake, burn) {
+  const value = Math.round((positive(intake) || 0) - (positive(burn) || 0))
+  const clamped = Math.max(-GAUGE_LIMIT, Math.min(GAUGE_LIMIT, value))
+  return {
+    value,
+    clamped,
+    pct: (clamped + GAUGE_LIMIT) / (GAUGE_LIMIT * 2),
+    tone: value <= 0 ? 'deficit' : value > 300 ? 'surplus' : 'slight'
+  }
+}
+
+/** The live food budget. `basis` is the calorie target without training, `trainingBonus` is
+ * what today's completed training added; free may go negative and is then reported as over. */
+export function budgetModel({ basis = 0, trainingBonus = 0, intake = 0 } = {}) {
+  const budget = Math.round((positive(basis) || 0) + (positive(trainingBonus) || 0))
+  const eaten = Math.round(positive(intake) || 0)
+  const free = budget - eaten
+  return { budget, intake: eaten, free, over: free < 0 ? -free : 0, trainingBonus: Math.round(positive(trainingBonus) || 0) }
+}
+
+export function mealTotals(meals = []) {
+  const total = sumNutrients(meals)
+  return { ...total, count: meals.length }
+}
+
+export const SLOTS = [
+  { id: 'breakfast', label: 'Frühstück', icon: '🌅' },
+  { id: 'lunch', label: 'Mittagessen', icon: '☀️' },
+  { id: 'dinner', label: 'Abendessen', icon: '🌙' },
+  { id: 'snack', label: 'Snack', icon: '🍎' }
+]
+
+export const slotLabel = id => SLOTS.find(s => s.id === id)?.label || 'Snack'
+
+/** Monday of the week containing `day`, as YYYY-MM-DD. */
+export function weekStartOf(day) {
+  const d = new Date(`${day}T12:00:00Z`)
+  if (Number.isNaN(d.getTime())) return ''
+  const offset = (d.getUTCDay() + 6) % 7
+  d.setUTCDate(d.getUTCDate() - offset)
+  return d.toISOString().slice(0, 10)
+}
+
+export function addDays(day, n) {
+  const d = new Date(`${day}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + Number(n || 0))
+  return d.toISOString().slice(0, 10)
+}
+
+/** "½", "1/2", "0,5" and "1.5" all become 0.5 / 1.5, so the ingredient builder can be typed
+ * the way a recipe reads. */
+export function parseAmount(value) {
+  const s = String(value ?? '').trim().replace(',', '.')
+  if (!s) return 0
+  const fractions = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 }
+  if (fractions[s] != null) return fractions[s]
+  if (/^\d+\s*\/\s*\d+$/.test(s)) {
+    const [a, b] = s.split('/').map(Number)
+    return b ? a / b : 0
+  }
+  const n = Number(s)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
