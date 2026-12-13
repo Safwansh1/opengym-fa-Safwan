@@ -1,0 +1,77 @@
+/* The KI-Programm-Studio sheet and its figure picker. */
+
+.aip { display: flex; flex-direction: column; gap: 12px; }
+.aip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.aip-head h3 { margin: 0; }
+.aip-sub { color: var(--label-2); font-size: var(--fs-caption); margin-top: 2px; }
+.aip-head-right { display: flex; align-items: center; gap: 10px; }
+.aip-dots { display: flex; gap: 5px; }
+.aip-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--surface-3, rgba(128,128,128,.25)); }
+.aip-dots span.done { background: color-mix(in srgb, var(--acc) 55%, transparent); }
+.aip-dots span.on { width: 20px; border-radius: 999px; background: var(--acc); }
+.aip-error { color: var(--red); font-size: var(--fs-footnote); }
+.aip-ok { color: var(--green, #34D399); font-size: var(--fs-footnote); }
+.aip-loading { color: var(--label-2); font-size: var(--fs-footnote); padding: 14px 0; }
+
+.aip-checklist { background: var(--surface-2); border-radius: var(--r); padding: 10px 12px; }
+.aip-checklist > b { font-size: var(--fs-footnote); }
+.aip-checklist ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.aip-checklist li { display: grid; grid-template-columns: 18px 1fr; gap: 2px 8px; font-size: var(--fs-footnote); color: var(--label-2); }
+.aip-checklist li span:first-child { color: var(--label-3); }
+.aip-checklist li.ok span:first-child { color: var(--green, #34D399); }
+.aip-checklist li small { grid-column: 2; color: var(--label-3); font-size: var(--fs-caption); }
+
+.aip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.aip-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.aip-field span { color: var(--label-2); font-size: var(--fs-caption); }
+.aip-field input, .aip-field select { width: 100%; background: var(--surface-2); color: var(--label); border: 1px solid var(--sep); border-radius: 10px; padding: 7px 8px; font-size: var(--fs-footnote); }
+.aip-label { color: var(--label-2); font-size: var(--fs-caption); font-weight: 650; margin-top: 2px; }
+.aip-label b { color: var(--label); }
+.aip-note { color: var(--label-3); font-size: var(--fs-caption); line-height: 1.4; }
+.aip-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.aip-chip { padding: 6px 11px; border-radius: 999px; background: var(--surface-2); color: var(--label-2); border: 1px solid var(--sep); font-size: var(--fs-caption); }
+.aip-chip.on { background: var(--acc); color: var(--on-acc); border-color: transparent; font-weight: 650; }
+.aip-nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.aip-next { width: 100%; }
+
+.aip-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.aip-figurebtn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 3px 5px; border-radius: var(--r); background: var(--surface-2); border: 1.5px solid transparent; color: var(--label-2); }
+.aip-figurebtn.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, var(--surface)); color: var(--acc-ink); }
+.aip-figurebtn > span { font-size: .66rem; font-weight: 700; color: var(--label); }
+.aip-figurebtn small { font-size: .56rem; line-height: 1.1; text-align: center; }
+.aip-figure { display: block; }
+.aip-figure .aip-body { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.aip-figure .aip-muscle { fill: rgba(52, 211, 153, .55); stroke: #34D399; stroke-width: .8; }
+.aip-figure .aip-chest { fill: rgba(52, 211, 153, .35); stroke: #34D399; stroke-width: .8; }
+.aip-figure .aip-fat { fill: rgba(239, 68, 68, .38); stroke: #EF4444; stroke-width: .8; }
+.aip-figure .aip-flank { fill: rgba(239, 68, 68, .28); stroke: #F87171; stroke-width: .7; }
+.aip-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-caption); color: var(--label-2); }
+.aip-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; }
+.aip-legend i.muscle { background: #34D399; }
+.aip-legend i.fat { background: #EF4444; }
+
+.aip-program { display: flex; flex-direction: column; gap: 10px; }
+.aip-summary { margin: 0; font-size: var(--fs-footnote); line-height: 1.5; color: var(--label-2); }
+.aip-section { background: var(--surface-2); border-radius: var(--r); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.aip-section > b { font-size: var(--fs-footnote); }
+.aip-day { border-top: 1px solid var(--sep); padding-top: 6px; }
+.aip-day:first-of-type { border-top: none; padding-top: 0; }
+.aip-day-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.aip-day-head b { font-size: var(--fs-footnote); }
+.aip-day-head small { color: var(--label-3); font-size: var(--fs-caption); }
+.aip-day ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-caption); color: var(--label-2); }
+.aip-day li { display: flex; justify-content: space-between; gap: 8px; }
+.aip-prog { color: var(--label-3); font-size: .62rem; }
+.aip-macros { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-caption); color: var(--label-2); }
+.aip-macros b { color: var(--label); font-size: var(--fs-footnote); }
+.aip-recipes { font-size: var(--fs-caption); color: var(--label-2); }
+.aip-prog-line { font-size: var(--fs-caption); color: var(--label-2); }
+.aip-coaching { margin: 0; padding-inline-start: 18px; font-size: var(--fs-caption); line-height: 1.45; color: var(--label-2); }
+
+/* The pill on Start and Plan. */
+.ai-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px;
+  background: var(--acc); color: var(--on-acc); font-weight: 700; font-size: var(--fs-footnote);
+  white-space: nowrap; box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--acc) 70%, transparent);
+}
+.ai-pill:active { transform: scale(var(--press-scale, .97)); }

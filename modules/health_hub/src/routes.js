@@ -38,6 +38,8 @@ import { nutritionSummary, nutritionBuffer } from './nutrition/summary.js'
 import { analyzeMealPhoto, generateCoachPlan } from './nutrition/ai.js'
 import { getOnboarding, saveOnboarding, prognosis, completeOnboarding } from './nutrition/onboarding.js'
 import { generateHealthAnalysis, saveHealthReport, latestHealthReport, listHealthReports, applyHealthPlan } from './nutrition/health-ai.js'
+import { buildAiContext, normaliseProgramChoices } from './nutrition/context.js'
+import { generateProgram, applyProgram } from './nutrition/program.js'
 import { weekStartOf } from './nutrition/calc.js'
 
 const PREFIX = '/health-hub/api'
@@ -571,6 +573,24 @@ export async function handle(req, res, url) {
       }
       if (method === 'POST' && route === '/nutrition/onboarding/complete') {
         return json(res, 200, completeOnboarding(uid, await readJson(req), { st: await state(req), today }))
+      }
+      if (method === 'GET' && route === '/ai/context') {
+        const day = dayParam(params.get('day'), today)
+        const st = await state(req)
+        return json(res, 200, buildAiContext({ uid, st, today: day, tz: CONFIG.tz }))
+      }
+      if (method === 'POST' && route === '/ai/program') {
+        const body = await readJson(req)
+        const day = dayParam(body.day, today)
+        const st = await state(req)
+        const ctx = buildAiContext({ uid, st, today: day, tz: CONFIG.tz })
+        const choices = normaliseProgramChoices(body.choices || {})
+        const program = await generateProgram({ ai: getAiSettings(uid, { includeKey: true }), ctx, choices })
+        return json(res, 200, { program, context: ctx, choices })
+      }
+      if (method === 'POST' && route === '/ai/program/apply') {
+        const body = await readJson(req)
+        return json(res, 200, applyProgram(uid, body.program || {}))
       }
       if (method === 'GET' && route === '/ai-health-reports') {
         return json(res, 200, { reports: listHealthReports(uid), latest: latestHealthReport(uid) })

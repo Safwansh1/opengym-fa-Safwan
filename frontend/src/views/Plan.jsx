@@ -38,6 +38,7 @@ import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
 import { planWindow, routinesWindow, windowLabel, fmtHHMM } from '../lib/training-window.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../lib/calendar-export.js'
+import { aiProgramSheet } from '../components/AiProgramStudio.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
@@ -189,6 +190,7 @@ export default function Plan() {
       <SeasonDeco spot="header-bats" />
       <div><h1>{t('Plan')}</h1><div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
       <div className="hdr-actions">
+        <button type="button" className="ai-pill" onClick={() => aiProgramSheet()}>✨ Plan mit KI erstellen / anpassen</button>
         {showCoach && <Button size="sm" variant="tinted" icon="sparkles" onClick={() => nav('/coach')}>{t('Coach')}</Button>}
         <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
       </div>
