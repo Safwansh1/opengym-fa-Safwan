@@ -58,6 +58,34 @@ test('the rule program is complete and believable', () => {
   assert.ok(p.summary.includes('kcal'))
 })
 
+test('a meal plan for the whole week, and the requested mode decides what is built', () => {
+  const both = program.buildRuleProgram(CTX, { ...CHOICES, mode: 'both' })
+  assert.equal(both.mealPlan.days.length, 7)
+  for (const d of both.mealPlan.days) {
+    assert.deepEqual(d.meals.map(m => m.slot), ['breakfast', 'lunch', 'dinner'])
+    for (const m of d.meals) {
+      assert.ok(m.title && m.kcal > 0)
+      assert.ok(m.ingredients.length > 0)
+      assert.ok(m.ingredients.every(i => i.name && i.qty > 0 && i.unit))
+    }
+  }
+  assert.match(both.transformation, /Du beginnst heute bei 90 kg/)
+  assert.match(both.transformation, /Muskulatur an Schultern, Brust, Rücken und Beinen/)
+  // No excluded ingredient anywhere in the week (nuts are excluded in CHOICES).
+  const allNames = both.mealPlan.days.flatMap(d => d.meals.flatMap(m => m.ingredients.map(i => i.name.toLowerCase())))
+  assert.ok(!allNames.some(n => /mandel|walnuss|erdnuss/.test(n)))
+  assert.equal(program.buildRuleProgram(CTX, { ...CHOICES, mode: 'training' }).mealPlan, null)
+  assert.deepEqual(program.buildRuleProgram(CTX, { ...CHOICES, mode: 'nutrition' }).training, [])
+})
+
+test('free-text allergies hide matching recipes', () => {
+  const noNuts = program.buildRuleProgram(CTX, { ...CHOICES, exclusions: [], customExclusions: ['Keine Nüsse'] })
+  const titles = noNuts.nutrition.recipes.map(r => r.title)
+  assert.ok(!titles.some(t => /Skyr-Bowl/.test(t)))
+  const noLentils = program.buildRuleProgram(CTX, { ...CHOICES, exclusions: [], customExclusions: ['Keine Linsen'] })
+  assert.ok(!noLentils.nutrition.recipes.some(r => /Linsen/.test(r.title)))
+})
+
 test('a beginner trains less than an active person and the load follows body weight', () => {
   const beginner = program.buildRuleProgram(CTX, CHOICES)
   const active = program.buildRuleProgram(CTX, { ...CHOICES, sportLevel: 'active', mobility: 'athletic' })

@@ -169,5 +169,9 @@ export function normaliseProgramChoices(raw = {}) {
   const base = normaliseOnboarding(raw)
   const sportLevel = ['none', 'beginner', 'active'].includes(raw.sportLevel) ? raw.sportLevel
     : base.mobility === 'athletic' ? 'active' : 'beginner'
-  return { ...base, sportLevel }
+  const mode = ['both', 'training', 'nutrition'].includes(raw.mode) ? raw.mode : 'both'
+  const customExclusions = Array.isArray(raw.customExclusions)
+    ? [...new Set(raw.customExclusions.map(x => String(x).trim().slice(0, 40)).filter(Boolean))].slice(0, 30)
+    : []
+  return { ...base, sportLevel, mode, customExclusions }
 }

@@ -4,11 +4,24 @@
  * 409 for the UI, never a crash. */
 
 export const DEFAULT_MODELS = {
-  gemini: 'gemini-2.0-flash',
+  gemini: 'gemini-3.8-flash',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-haiku-latest',
   custom: 'gpt-4o-mini'
 }
+
+/* Models to try when the provider says the chosen one is gone: Google retires Gemini models
+ * often ("This model models/gemini-2.0-flash is no longer available"). The first entry is the
+ * default; the rest are fallbacks, in order. */
+export const MODEL_FALLBACKS = {
+  gemini: ['gemini-3.8-flash', 'gemini-2.5-flash'],
+  openai: ['gpt-4o-mini'],
+  anthropic: ['claude-3-5-haiku-latest'],
+  custom: []
+}
+
+const modelGone = (status, message) => status === 404
+  || /no longer available|not found|invalid model|model.*(does not exist|not supported)/i.test(String(message || ''))
 
 const bad = (msg, status = 400) => {
   const err = new Error(msg)
@@ -54,9 +67,9 @@ export function extractText(provider, json) {
 }
 
 /** Build the exact HTTP request for a provider. Kept pure for the tests. */
-export function providerRequest(settings, { system = '', text = '', image = null, json = true } = {}) {
+export function providerRequest(settings, { system = '', text = '', image = null, json = true, model: modelOverride = '' } = {}) {
   const provider = settings.provider || 'gemini'
-  const model = String(settings.model || '').trim() || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini
+  const model = String(modelOverride || settings.model || '').trim() || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini
   const key = String(settings.apiKey || '')
   if (!key) throw bad('Für den KI-Coach fehlt noch ein API-Schlüssel.', 409)
   if (!text && !image) throw bad('Keine Anfrage.')
@@ -115,22 +128,33 @@ export function providerRequest(settings, { system = '', text = '', image = null
 }
 
 export async function callProvider(settings, options, fetchImpl = globalThis.fetch) {
-  const req = providerRequest(settings, options)
-  let res
-  try {
-    res = await fetchImpl(req.url, {
-      method: 'POST', headers: req.headers, body: JSON.stringify(req.body),
-      signal: AbortSignal.timeout(90_000)
-    })
-  } catch (err) {
-    throw bad(`Der Anbieter war nicht erreichbar (${err?.message || 'Netzwerkfehler'}).`, 502)
-  }
-  const json = await res.json().catch(() => null)
-  if (!res.ok) {
+  const provider = settings.provider || 'gemini'
+  // The configured model first, then the fallbacks: a retired Gemini model answers 404 and
+  // the next one is tried instead of failing the whole request.
+  const candidates = [...new Set([
+    String(settings.model || '').trim() || DEFAULT_MODELS[provider],
+    ...(MODEL_FALLBACKS[provider] || [])
+  ].filter(Boolean))]
+  let last = null
+  for (const model of candidates) {
+    const req = providerRequest(settings, { ...options, model })
+    let res
+    try {
+      res = await fetchImpl(req.url, {
+        method: 'POST', headers: req.headers, body: JSON.stringify(req.body),
+        signal: AbortSignal.timeout(90_000)
+      })
+    } catch (err) {
+      throw bad(`Der Anbieter war nicht erreichbar (${err?.message || 'Netzwerkfehler'}).`, 502)
+    }
+    const json = await res.json().catch(() => null)
+    if (res.ok) return { text: extractText(provider, json), raw: json, model }
     const message = json?.error?.message || json?.error || `HTTP ${res.status}`
-    throw bad(`Der Anbieter hat abgelehnt: ${String(message).slice(0, 300)}`, res.status === 401 || res.status === 403 ? 409 : 502)
+    last = { status: res.status, message: String(message).slice(0, 300) }
+    if (!modelGone(res.status, message)) break
   }
-  return { text: extractText(settings.provider, json), raw: json }
+  throw bad(`Der Anbieter hat abgelehnt: ${last?.message || 'unbekannt'}. Prüfe das Modell in den KI-Einstellungen.`,
+    last?.status === 401 || last?.status === 403 ? 409 : 502)
 }
 
 const GOAL_LABEL = { cut: 'Abnehmen', bulk: 'Muskelaufbau', recomposition: 'Rekomposition', wellbeing: 'Wohlbefinden' }

@@ -75,3 +75,17 @@
   white-space: nowrap; box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--acc) 70%, transparent);
 }
 .ai-pill:active { transform: scale(var(--press-scale, .97)); }
+
+.aip-addrows { display: flex; flex-direction: column; gap: 6px; }
+.aip-addrow { display: flex; gap: 6px; }
+.aip-addrow input { flex: 1; min-width: 0; background: var(--surface-2); color: var(--label); border: 1px solid var(--sep); border-radius: 10px; padding: 7px 9px; font-size: var(--fs-footnote); }
+.aip-addrow button { flex: none; padding: 0 12px; border-radius: 10px; background: var(--surface-2); color: var(--acc-ink); border: 1px solid var(--sep); font-size: var(--fs-caption); font-weight: 650; }
+.aip-transform { background: color-mix(in srgb, var(--acc) 10%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--acc) 34%, transparent); border-radius: var(--r); padding: 10px 12px; }
+.aip-transform b { font-size: var(--fs-footnote); }
+.aip-transform p { margin: 5px 0 0; font-size: var(--fs-footnote); line-height: 1.5; color: var(--label-2); }
+.aip-mealday { border-top: 1px solid var(--sep); padding-top: 5px; }
+.aip-mealday:first-of-type { border-top: none; padding-top: 0; }
+.aip-mealrow { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 6px; font-size: var(--fs-caption); color: var(--label-2); padding: 2px 0; }
+.aip-mealslot { color: var(--label-3); }
+.aip-mealtitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aip-mealkcal { font-variant-numeric: tabular-nums; }

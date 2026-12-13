@@ -1,0 +1,21 @@
+/* The meal plan and shopping list under Plan's AI views. */
+
+.plan-ai { display: flex; flex-direction: column; gap: 8px; }
+.plan-ai-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.plan-ai-head b { font-size: var(--fs-body); }
+.plan-ai-empty { display: flex; flex-direction: column; align-items: flex-start; }
+.plan-ai-day { padding: 10px 12px; }
+.plan-ai-day-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.plan-ai-day-head b { font-size: var(--fs-footnote); }
+.plan-ai-meal { border-top: 1px solid var(--sep); }
+.plan-ai-meal:first-of-type { border-top: none; }
+.plan-ai-meal-head {
+  display: grid; grid-template-columns: 78px minmax(0, 1fr) auto 14px; gap: 6px; align-items: center;
+  width: 100%; padding: 7px 0; text-align: start; color: var(--label); font-size: var(--fs-footnote);
+}
+.plan-ai-slot { color: var(--label-3); font-size: var(--fs-caption); }
+.plan-ai-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-ai-kcal { color: var(--label-2); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.plan-ai-detail { padding: 0 0 9px; display: flex; flex-direction: column; gap: 6px; }
+.plan-ai-ing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-caption); color: var(--label-2); }
+.plan-ai-ing li { display: flex; justify-content: space-between; gap: 8px; }

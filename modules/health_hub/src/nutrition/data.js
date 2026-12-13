@@ -76,18 +76,24 @@ export const RECIPE_GOALS = [
   { id: 'wellbeing', label: 'Wohlbefinden & Stimmung' }
 ]
 
+/* The fixed exclusion chips, in the order the studio shows them. `id` is what is stored; the
+ * label is what the user reads. `vegetarian` and `vegan` mean "I am vegetarian/vegan", so a
+ * recipe containing meat is hidden, not kept. */
 export const EXCLUSIONS = [
-  { id: 'pork', label: 'Schweinefleisch / kein Halal' },
-  { id: 'nuts', label: 'Nüsse' },
-  { id: 'lactose', label: 'Laktose' },
-  { id: 'gluten', label: 'Gluten' },
-  { id: 'added_sugar', label: 'Zugesetzter Zucker' },
-  { id: 'fish', label: 'Fisch' },
-  { id: 'shellfish', label: 'Meeresfrüchte' },
-  { id: 'egg', label: 'Ei' },
-  { id: 'soy', label: 'Soja' },
+  { id: 'pork', label: 'Kein Schweinefleisch' },
+  { id: 'beef', label: 'Kein Rindfleisch' },
+  { id: 'poultry', label: 'Kein Geflügel' },
+  { id: 'fish', label: 'Kein Fisch / Meeresfrüchte' },
   { id: 'vegetarian', label: 'Vegetarisch' },
-  { id: 'vegan', label: 'Vegan' }
+  { id: 'vegan', label: 'Vegan' },
+  { id: 'nuts', label: 'Keine Nüsse' },
+  { id: 'lactose', label: 'Keine Laktose' },
+  { id: 'gluten', label: 'Kein Gluten' },
+  { id: 'fruit', label: 'Kein Obst' },
+  { id: 'added_sugar', label: 'Kein zugesetzter Zucker' },
+  { id: 'shellfish', label: 'Keine Meeresfrüchte' },
+  { id: 'egg', label: 'Kein Ei' },
+  { id: 'soy', label: 'Kein Soja' }
 ]
 
 export const PROTEIN_SOURCES = [

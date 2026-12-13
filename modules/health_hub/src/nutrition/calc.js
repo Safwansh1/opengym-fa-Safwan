@@ -88,9 +88,28 @@ export function foodSearch(foods, query, limit = 30) {
   return foods.filter(f => `${f.name} ${f.brand || ''}`.toLowerCase().includes(q)).slice(0, limit)
 }
 
-const MEAT = new Set(['chicken_breast', 'turkey_breast', 'beef_mince', 'salmon', 'tuna_can'])
+const POULTRY = new Set(['chicken_breast', 'turkey_breast'])
+const BEEF = new Set(['beef_mince', 'beef_steak'])
+const FISH = new Set(['salmon', 'tuna_can', 'salmon_wild'])
+const MEAT = new Set([...POULTRY, ...BEEF, ...FISH])
 const ANIMAL = new Set([...MEAT, 'egg', 'greek_yogurt', 'skyr', 'quark', 'cheese', 'feta', 'milk', 'whey', 'honey'])
-const FISH = new Set(['salmon', 'tuna_can'])
+const FRUIT = new Set(['banana', 'apple', 'blueberries', 'orange'])
+
+/* A free-text exclusion ("Keine Haselnüsse", "Kein Lamm") read as stems: the leading kein/
+ * keine/ohne and the German plural ending are dropped, then any word of the ingredient or
+ * dish name that starts with a stem counts as a match. Not a dictionary: an exotic synonym
+ * (Pilze vs. Champignons) needs the word the user's own ingredient list uses. */
+export function exclusionStems(term) {
+  return String(term || '').toLowerCase()
+    .replace(/^(kein|keine|keinen|keiner|ohne)\s+/, '')
+    .split(/[^a-zäöüß0-9]+/)
+    .map(w => w.replace(/(en|er|es|e|n|s)$/, ''))
+    .filter(w => w.length >= 3)
+}
+export function matchesExclusion(name, term) {
+  const hay = String(name || '').toLowerCase()
+  return exclusionStems(term).some(stem => hay.includes(stem))
+}
 
 /** What a recipe actually contains, combining its own `contains` list with its ingredients.
  * A strict exclusion can therefore hide a pork dish without every recipe author remembering
@@ -100,7 +119,10 @@ export function recipeContains(recipe, foods = []) {
   for (const i of recipe?.ingredients || []) {
     const id = String(i.foodId || '')
     const food = foodById(i.foodId, foods) || i
-    if (FISH.has(id)) out.add('fish')
+    if (FISH.has(id)) { out.add('fish'); out.add('shellfish') }
+    if (POULTRY.has(id)) out.add('poultry')
+    if (BEEF.has(id)) out.add('beef')
+    if (FRUIT.has(id)) out.add('fruit')
     if (MEAT.has(id)) out.add('vegetarian')
     if (ANIMAL.has(id)) out.add('vegan')
     if (id === 'egg') out.add('egg')
@@ -114,12 +136,18 @@ export function recipeContains(recipe, foods = []) {
   return out
 }
 
-export function recipeMatches(recipe, { exclusions = [], goal = '', q = '', foods = [] } = {}) {
+export function recipeMatches(recipe, { exclusions = [], customExclusions = [], goal = '', q = '', foods = [] } = {}) {
   if (goal && !(recipe.goals || []).includes(goal)) return false
   const query = String(q || '').trim().toLowerCase()
   if (query && !`${recipe.title} ${(recipe.tags || []).join(' ')}`.toLowerCase().includes(query)) return false
   const contains = recipeContains(recipe, foods)
-  return !exclusions.some(e => contains.has(e))
+  if (exclusions.some(e => contains.has(e))) return false
+  // Free-text allergies: any ingredient or the dish name matching a stem hides the recipe.
+  if (customExclusions.length) {
+    const names = [recipe.title, ...(recipe.ingredients || []).map(i => i.name || foodById(i.foodId, foods)?.name || '')]
+    if (customExclusions.some(term => names.some(name => matchesExclusion(name, term)))) return false
+  }
+  return true
 }
 
 export function filterRecipes(recipes, options = {}) {

@@ -52,6 +52,7 @@ export function getSettings(uid) {
     strictMode: !!r.nutrition_strict_mode,
     photoProof: !!r.nutrition_photo_proof,
     exclusions: parseJson(r.nutrition_exclusions, []),
+    customExclusions: parseJson(r.nutrition_custom_exclusions, []),
     preferredProteins: parseJson(r.nutrition_preferred_proteins, []),
     options: { exclusions: EXCLUSIONS, proteinSources: PROTEIN_SOURCES, recipeGoals: RECIPE_GOALS }
   }
@@ -75,6 +76,10 @@ export function saveSettings(uid, body = {}) {
   if (has('preferredProteins')) {
     sets.push('nutrition_preferred_proteins = ?')
     values.push(JSON.stringify(cleanList(body.preferredProteins, PROTEIN_SOURCES, 20)))
+  }
+  if (has('customExclusions')) {
+    sets.push('nutrition_custom_exclusions = ?')
+    values.push(JSON.stringify(cleanList(body.customExclusions, null, 30).map(x => x.slice(0, 40))))
   }
   if (sets.length) run(`UPDATE profiles SET ${sets.join(', ')}, updated_at = ? WHERE uid = ?`, ...values, nowIso(), uid)
   return getSettings(uid)
@@ -288,7 +293,7 @@ export function listRecipes(uid, { q = '', goal = '', days = 0 } = {}) {
   const settings = getSettings(uid)
   const foods = listCustomFoods(uid)
   const pool = allRecipes(uid)
-  const filtered = filterRecipes(pool, { q, goal, exclusions: settings.exclusions, foods })
+  const filtered = filterRecipes(pool, { q, goal, exclusions: settings.exclusions, customExclusions: settings.customExclusions, foods })
   return filtered.map(r => {
     const nutrition = recipeNutrition(r, foods)
     return {

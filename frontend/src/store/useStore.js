@@ -117,7 +117,10 @@ export const DEF = {
   // Lengths in 'cm' or 'in' (#932), whatever the weight unit; null goes with it (lb → in).
   measureUnit: null,
   queue: null,   // a planner's floating week (lib/queue.js) — via the API, or by this rotation feature (below)
-  // The in-app rotation's reusable definition — { id, sequence, label } (lib/rotation.js). Never
+  // The last meal plan an AI program brought over (components/AiProgramStudio.jsx): { days:
+  // [{ weekday, meals: [{ slot, title, kcal, ... }] }], _ts }. The Plan tab shows it and the
+  // shopping list is filled from it; null until a program is applied.
+  aiMealPlan: null,
   // a live queue: it only ever feeds `queue`, and `queue.rotationId` says the pass is managed here.
   rotation: null,
   // null | 'week' | 'rotation' — which of the two scheduling screens Home/Plan show. A live

@@ -455,13 +455,16 @@ function PhotoScan({ day, onLogged }) {
 
 /* ------------------------------------------------------------- shopping */
 
-export function ShoppingList({ day = todayISO() }) {
+const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+
+export function ShoppingList({ day = todayISO(), withDays = false }) {
   const [week, setWeek] = useState(() => {
     const d = new Date(day + 'T12:00:00Z')
     d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
     return d.toISOString().slice(0, 10)
   })
   const [scope, setScope] = useState('week')
+  const [selDay, setSelDay] = useState(day)
   const [items, setItems] = useState([])
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
@@ -471,11 +474,11 @@ export function ShoppingList({ day = todayISO() }) {
 
   const load = useCallback(async () => {
     try {
-      const q = scope === 'day' ? `&day=${day}` : ''
+      const q = scope === 'day' ? `&day=${selDay}` : ''
       const out = await getJson(`nutrition/shopping?week=${week}${q}`)
       setItems(Array.isArray(out.items) ? out.items : [])
     } catch (e) { setError(e.message) }
-  }, [week, scope, day])
+  }, [week, scope, selDay])
   useEffect(() => { load() }, [load])
 
   const toggle = async item => {
@@ -495,7 +498,7 @@ export function ShoppingList({ day = todayISO() }) {
     if (!n) return
     try {
       const out = await sendJson('nutrition/shopping', 'POST', {
-        week, day: scope === 'day' ? day : null, name: n,
+        week, day: scope === 'day' ? selDay : null, name: n,
         amount: amount === '' ? null : Number(String(amount).replace(',', '.')), unit
       })
       setItems(list => [...list, out.item]); setName(''); setAmount('')
@@ -528,17 +531,23 @@ export function ShoppingList({ day = todayISO() }) {
 
   return <div className="hh-card">
     <div className="hh-card-head">
-      <div className="hh-card-title"><h2>Einkaufsliste</h2><div className="hh-sub">Woche ab {dayLabel(week)} · {open} offen</div></div>
+      <div className="hh-card-title"><h2>Einkaufsliste</h2><div className="hh-sub">Woche ab {dayLabel(week)} · {open} offen · Abgehakt heißt „hab ich zu Hause / gekauft"</div></div>
       <div className="hh-card-right"><button type="button" className="hh-link" onClick={exportList}>Exportieren</button></div>
     </div>
     <div className="hh-row" style={{ gap: 6, marginBottom: 10 }}>
       <button type="button" className="hh-iconbtn" aria-label="Vorige Woche" onClick={() => setWeek(w => addDays(w, -7))}>‹</button>
       <div className="hh-seg" role="group" aria-label="Umfang" style={{ flex: 1 }}>
-        {[['week', 'Woche'], ['day', 'Tag']].map(([id, label]) =>
+        {[['week', '📅 Wöchentlich'], ['day', '📆 Täglich']].map(([id, label]) =>
           <button key={id} type="button" className={'hh-seg-btn' + (scope === id ? ' on' : '')} onClick={() => setScope(id)}>{label}</button>)}
       </div>
       <button type="button" className="hh-iconbtn" aria-label="Nächste Woche" onClick={() => setWeek(w => addDays(w, 7))}>›</button>
     </div>
+    {withDays && scope === 'day' && <div className="hh-chips" role="group" aria-label="Tag" style={{ marginBottom: 10 }}>
+      {WEEKDAY_LABELS.map((label, i) => {
+        const d = addDays(week, i)
+        return <button key={d} type="button" className={'hh-chip' + (selDay === d ? ' on' : '')} onClick={() => setSelDay(d)}>{label} {Number(d.slice(8))}.</button>
+      })}
+    </div>}
     <div className="hh-form-row">
       <label className="hh-field" style={{ flex: '2 1 120px' }}><span>Artikel</span>
         <input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add() }} placeholder="z. B. Haferflocken" /></label>
@@ -552,7 +561,7 @@ export function ShoppingList({ day = todayISO() }) {
     {items.length === 0 && <div className="hh-empty">Noch nichts auf der Liste. Rezepte oder der KI-Coach füllen sie.</div>}
     <ul className="hh-sf-shoplist">
       {items.map(i => <li key={i.id} className={i.checked ? 'done' : ''}>
-        <label className="hh-check">
+        <label className="hh-check" title={i.checked ? 'Erledigt / zu Hause' : 'Zu Hause vorhanden abhaken'}>
           <input type="checkbox" checked={i.checked} onChange={() => toggle(i)} />
           <span>{i.amount != null ? `${fmt(i.amount, 1)} ${i.unit} ` : ''}{i.name}</span>
         </label>
@@ -609,7 +618,7 @@ export function AiSettingsPanel() {
     </div>
     <label className="hh-field"><span>Modell</span>
       <input value={form.model} onChange={e => setForm({ ...form, model: e.target.value })}
-        placeholder={form.provider === 'gemini' ? 'gemini-2.0-flash' : form.provider === 'anthropic' ? 'claude-3-5-haiku-latest' : 'gpt-4o-mini'} /></label>
+        placeholder={form.provider === 'gemini' ? 'gemini-3.8-flash' : form.provider === 'anthropic' ? 'claude-3-5-haiku-latest' : 'gpt-4o-mini'} /></label>
     <label className="hh-field"><span>Persönlicher API-Schlüssel</span>
       <input type="password" value={form.apiKey} onChange={e => setForm({ ...form, apiKey: e.target.value })}
         placeholder={ai?.hasKey ? `gespeichert: ${ai.keyHint}` : 'noch keiner gespeichert'} autoComplete="off" /></label>

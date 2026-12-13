@@ -124,9 +124,9 @@ test('photo proof is one per day and deletion returns the file name', () => {
 })
 
 test('provider requests carry the right shape and refuse a missing key', () => {
-  const base = { provider: 'gemini', model: 'gemini-2.0-flash', apiKey: 'k' }
+  const base = { provider: 'gemini', model: 'gemini-3.8-flash', apiKey: 'k' }
   const gem = ai.providerRequest(base, { system: 'sys', text: 'hi' })
-  assert.match(gem.url, /generativelanguage.*gemini-2\.0-flash/)
+  assert.match(gem.url, /generativelanguage.*gemini-3\.8-flash/)
   assert.match(gem.url, /key=k/)
   assert.equal(gem.body.contents[0].parts[0].text, 'hi')
   assert.equal(gem.body.systemInstruction.parts[0].text, 'sys')
@@ -183,6 +183,26 @@ test('a photo estimate is normalised and a bad one is refused', async () => {
 
   const useless = async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: '{"dish":"X","kcal":0}' } }] }) })
   await assert.rejects(ai.analyzeMealPhoto({ ai: { provider: 'openai', apiKey: 'k' }, image: { base64: 'AAA', mime: 'image/jpeg' }, fetchImpl: useless }), /Kalorien/)
+})
+
+test('a retired Gemini model falls back to the next one instead of failing', async () => {
+  assert.equal(ai.DEFAULT_MODELS.gemini, 'gemini-3.8-flash')
+  assert.deepEqual(ai.MODEL_FALLBACKS.gemini, ['gemini-3.8-flash', 'gemini-2.5-flash'])
+  const seen = []
+  const fetchImpl = async (url) => {
+    seen.push(url)
+    if (url.includes('gemini-3.8-flash')) {
+      return { ok: false, status: 404, json: async () => ({ error: { message: 'This model models/gemini-3.8-flash is no longer available. Please update your code to use models/gemini-2.5-flash.' } }) }
+    }
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }) }
+  }
+  const out = await ai.callProvider({ provider: 'gemini', apiKey: 'k' }, { text: 'hi' }, fetchImpl)
+  assert.equal(out.text, 'ok')
+  assert.equal(out.model, 'gemini-2.5-flash')
+  assert.equal(seen.length, 2)
+  // A key error is not retried on another model.
+  const denied = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) })
+  await assert.rejects(ai.callProvider({ provider: 'gemini', apiKey: 'k' }, { text: 'hi' }, denied), /bad key/)
 })
 
 test('a provider error becomes a readable message, not a crash', async () => {

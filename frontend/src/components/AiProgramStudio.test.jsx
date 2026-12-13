@@ -27,6 +27,18 @@ const CONTEXT = {
 }
 const PROGRAM = {
   source: 'rules', summary: 'Regelbasierter Plan, 3 Trainingstage, 2200 kcal.', note: 'Regelbasiert.',
+  transformation: 'Du beginnst heute bei 90 kg und Bauchumfang 98 cm. In 12 Wochen nimmst du 3,6–6 kg ab und baust Muskulatur an Schultern, Brust, Rücken und Beinen auf.',
+  mealPlan: {
+    note: 'Gefiltert nach Ausschlüssen.',
+    days: Array.from({ length: 7 }, (_, i) => ({
+      weekday: i + 1,
+      meals: [
+        { slot: 'breakfast', title: 'Protein-Haferbrei', kcal: 520, protein_g: 32, carbs_g: 60, fat_g: 12, ingredients: [{ name: 'Haferflocken', qty: 60, unit: 'g' }] },
+        { slot: 'lunch', title: 'Hähnchen-Reis-Bowl', kcal: 640, protein_g: 42, carbs_g: 70, fat_g: 14, ingredients: [{ name: 'Hähnchenbrust', qty: 150, unit: 'g' }] },
+        { slot: 'dinner', title: 'Linsen-Kokos-Curry', kcal: 700, protein_g: 30, carbs_g: 80, fat_g: 20, ingredients: [{ name: 'Linsen', qty: 200, unit: 'g' }] }
+      ]
+    }))
+  },
   training: [
     { weekday: 1, name: 'Ganzkörper A', focus: 'Beine · Brust', exercises: [{ name: 'barbell bench press', sets: 3, reps: 8, unit: 'reps', startWeightKg: 40, progression: '+2,5 kg alle 2 Wochen' }] },
     { weekday: 3, name: 'Ganzkörper B', focus: 'Rücken', exercises: [{ name: 'cable seated row', sets: 3, reps: 10, unit: 'reps', startWeightKg: 30 }] }
@@ -43,7 +55,7 @@ const payload = url => {
   calls.push(u)
   if (u.includes('ai/context')) return CONTEXT
   if (u.includes('nutrition/settings')) return { settings: { options: { exclusions: [{ id: 'nuts', label: 'Nüsse' }, { id: 'pork', label: 'Schweinefleisch' }], proteinSources: ['Skyr'] } } }
-  if (u.includes('ai/program/apply')) return { applied: ['Ernährung: 2200 kcal · 160 g Protein', 'Schritte: 9000 / Tag'], training: PROGRAM.training }
+  if (u.includes('ai/program/apply')) return { applied: ['Ernährung: 2200 kcal · 160 g Protein', 'Schritte: 9000 / Tag'], training: PROGRAM.training, mealPlan: PROGRAM.mealPlan }
   if (u.includes('ai/program')) return { program: PROGRAM, choices: {} }
   return {}
 }
@@ -109,6 +121,10 @@ describe('KI-Programm-Studio', () => {
     expect(host.textContent).toContain('Ernährung & Schritte')
     expect(host.textContent).toContain('Prognose')
     expect(host.textContent).toContain('Linsen-Kokos-Curry')
+    expect(host.textContent).toContain('KI-Transformations- & Prognose-Bericht')
+    expect(host.textContent).toContain('Du beginnst heute bei 90 kg')
+    expect(host.textContent).toContain('7-Tage-Ernährungsplan (Mo–So)')
+    expect(host.textContent).toContain('Protein-Haferbrei')
 
     const before = useStore.getState().S.routines.length
     await act(async () => button(host, 'Dieses KI-Programm jetzt übernehmen').click())
@@ -119,6 +135,29 @@ describe('KI-Programm-Studio', () => {
     expect(S.week[3]).toHaveLength(1)
     const routine = S.routines.find(r => r.name === 'Ganzkörper A')
     expect(routine.ex[0]).toMatchObject({ id: '0025', sets: 3, reps: 8, weight: 40 })
+    // The meal plan comes over too, for Plan's Ernährungsplan view.
+    expect(S.aiMealPlan?.days).toHaveLength(7)
+    expect(S.aiMealPlan.days[0].meals[0].title).toBe('Protein-Haferbrei')
+  })
+
+  it('offers the creation modes and takes free-text allergies', async () => {
+    aiProgramSheet()
+    const host = await render(useUI.getState().sheets.at(-1).render(() => {}))
+    await act(async () => button(host, 'Weiter → Figurtyp & Ziel').click())
+    await act(async () => button(host, 'Weiter → Ziel & Zeitraum').click())
+    expect(host.textContent).toContain('Was soll die KI erstellen?')
+    expect(host.textContent).toContain('Nur Ernährungsplan')
+    const onlyTraining = button(host, 'Nur Trainingsplan')
+    await act(async () => onlyTraining.click())
+    expect(onlyTraining.className).toContain('on')
+    const input = host.querySelector('input[placeholder*="Haselnüsse"]')
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+      setter.call(input, 'Keine Haselnüsse')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => button(host, '+ Hinzufügen').click())
+    expect(host.textContent).toContain('Keine Haselnüsse ✕')
   })
 
   it('the figure zones draw muscle green and fat red', async () => {

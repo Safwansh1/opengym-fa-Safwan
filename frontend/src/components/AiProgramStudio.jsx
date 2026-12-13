@@ -95,8 +95,10 @@ function AiProgramStudio({ close }) {
   const [ctx, setCtx] = useState(null)
   const [options, setOptions] = useState({ exclusions: [], proteinSources: [] })
   const [form, setForm] = useState(null)
-  const [choices, setChoices] = useState({ goal: 'cut', periodWeeks: 12, rateKgWeek: 0.5, profession: 'mixed', sportLevel: 'beginner', exclusions: [] })
+  const [choices, setChoices] = useState({ goal: 'cut', periodWeeks: 12, rateKgWeek: 0.5, profession: 'mixed', sportLevel: 'beginner', mode: 'both', exclusions: [], customExclusions: [] })
   const [program, setProgram] = useState(null)
+  const [newAllergy, setNewAllergy] = useState('')
+  const [newExclusion, setNewExclusion] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
@@ -150,7 +152,10 @@ function AiProgramStudio({ close }) {
     try {
       const out = await sendJson('ai/program/apply', 'POST', { program })
       let added = []
-      useStore.getState().update(S => { added = applyProgramToState(S, out.training) })
+      useStore.getState().update(S => {
+        added = applyProgramToState(S, out.training)
+        if (out.mealPlan?.days?.length) S.aiMealPlan = { ...out.mealPlan, _ts: Date.now() }
+      })
       const names = added.map(a => `${WEEKDAYS[a.weekday - 1]} · ${a.routine.name}`).join(', ')
       useUI.getState().toast?.(`KI-Programm übernommen: ${names || 'keine neuen Routinen'}`)
       setMsg(`Übernommen: ${names || 'keine Routinen'}. ${out.applied?.join(' · ') || ''}`)
@@ -158,6 +163,12 @@ function AiProgramStudio({ close }) {
     } catch (e) { setError(e.message) } finally { setBusy('') }
   }
 
+  const addCustom = (field, value, clear) => {
+    const v = String(value || '').trim().slice(0, 40)
+    if (!v) return
+    setChoices(c => ({ ...c, customExclusions: [...new Set([...(c.customExclusions || []), v])] }))
+    clear('')
+  }
   const checklist = ctx?.checklist || []
   return <div className="aip" role="dialog" aria-modal="true" aria-label="KI-Programm-Studio">
     <div className="aip-head">
@@ -229,6 +240,9 @@ function AiProgramStudio({ close }) {
     </>}
 
     {ctx && step === 3 && <>
+      <div className="aip-label">Was soll die KI erstellen?</div>
+      <div className="aip-chips">{[['both', 'Trainingsplan + Ernährungsplan (Frühstück, Mittagessen, Abendessen)'], ['training', 'Nur Trainingsplan'], ['nutrition', 'Nur Ernährungsplan']].map(([id, label]) =>
+        <button key={id} type="button" className={'aip-chip' + (choices.mode === id ? ' on' : '')} onClick={() => setChoices({ ...choices, mode: id })}>{label}</button>)}</div>
       <div className="aip-label">Ziel</div>
       <div className="aip-chips">{GOALS.map(([id, label]) =>
         <button key={id} type="button" className={'aip-chip' + (choices.goal === id ? ' on' : '')} onClick={() => setChoices({ ...choices, goal: id })}>{label}</button>)}</div>
@@ -244,16 +258,36 @@ function AiProgramStudio({ close }) {
         <button key={weeks} type="button" className={'aip-chip' + (Number(choices.periodWeeks) === weeks ? ' on' : '')} onClick={() => setChoices({ ...choices, periodWeeks: weeks })}>{label}</button>)}</div>
       <div className="aip-label">Wöchentliche Abnahme: <b>{choices.rateKgWeek} kg</b></div>
       <input type="range" min="0.5" max="2" step="0.25" value={choices.rateKgWeek} onChange={e => setChoices({ ...choices, rateKgWeek: Number(e.target.value) })} aria-label="Wöchentliche Abnahme" />
-      <div className="aip-label">Strikte Ausschlüsse</div>
+      <div className="aip-label">Strikte Ausschlüsse &amp; Allergien</div>
       <div className="aip-chips">{(options.exclusions || []).map(e =>
         <button key={e.id} type="button" className={'aip-chip' + (choices.exclusions.includes(e.id) ? ' on' : '')}
           onClick={() => setChoices({ ...choices, exclusions: choices.exclusions.includes(e.id) ? choices.exclusions.filter(x => x !== e.id) : [...choices.exclusions, e.id] })}>{e.label}</button>)}</div>
+      {(choices.customExclusions || []).length > 0 && <div className="aip-chips">
+        {choices.customExclusions.map(x => <button key={x} type="button" className="aip-chip on" aria-label={`${x} entfernen`}
+          onClick={() => setChoices(c => ({ ...c, customExclusions: c.customExclusions.filter(v => v !== x) }))}>{x} ✕</button>)}
+      </div>}
+      <div className="aip-addrows">
+        <div className="aip-addrow">
+          <input value={newAllergy} onChange={e => setNewAllergy(e.target.value)} placeholder="Eigene Allergie, z. B. Haselnüsse"
+            onKeyDown={e => { if (e.key === 'Enter') addCustom('allergy', newAllergy, setNewAllergy) }} maxLength={40} />
+          <button type="button" onClick={() => addCustom('allergy', newAllergy, setNewAllergy)}>+ Hinzufügen</button>
+        </div>
+        <div className="aip-addrow">
+          <input value={newExclusion} onChange={e => setNewExclusion(e.target.value)} placeholder="Weiterer Ausschluss, z. B. Lamm, Pilze"
+            onKeyDown={e => { if (e.key === 'Enter') addCustom('exclusion', newExclusion, setNewExclusion) }} maxLength={40} />
+          <button type="button" onClick={() => addCustom('exclusion', newExclusion, setNewExclusion)}>+ Hinzufügen</button>
+        </div>
+      </div>
       <div className="aip-nav"><button type="button" className="btn" onClick={() => setStep(2)}>Zurück</button>
         <button type="button" className="btn primary" disabled={!!busy} onClick={generate}>{busy === 'generate' ? 'KI erstellt dein Programm…' : '✨ KI-Programm erstellen'}</button></div>
     </>}
 
     {ctx && step === 4 && program && <>
       <div className="aip-program">
+        {program.transformation && <div className="aip-transform">
+          <b>🚀 Dein KI-Transformations- &amp; Prognose-Bericht</b>
+          <p>{program.transformation}</p>
+        </div>}
         <p className="aip-summary">{program.summary}</p>
         {program.note && <div className="aip-note">{program.note}</div>}
         <div className="aip-section">
@@ -267,6 +301,20 @@ function AiProgramStudio({ close }) {
             {d.exercises[0]?.progression && <small className="aip-prog">↗ {d.exercises[0].progression}</small>}
           </div>)}
         </div>
+        {program.mealPlan?.days?.length > 0 && <div className="aip-section">
+          <b>🍽️ 7-Tage-Ernährungsplan (Mo–So)</b>
+          {program.mealPlan.days.map(d => <div key={d.weekday} className="aip-mealday">
+            <div className="aip-day-head"><b>{WEEKDAYS[d.weekday - 1]}</b>
+              <small>{fmt((d.meals || []).reduce((a, m) => a + (Number(m.kcal) || 0), 0))} kcal</small></div>
+            {(d.meals || []).map((m, k) => <div key={k} className="aip-mealrow">
+              <span className="aip-mealslot">{{ breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen' }[m.slot] || m.slot}</span>
+              <span className="aip-mealtitle">{m.title}</span>
+              <span className="aip-mealkcal">{fmt(m.kcal)} kcal</span>
+            </div>)}
+          </div>)}
+          {program.mealPlan.note && <small className="aip-note">{program.mealPlan.note}</small>}
+        </div>}
+
         <div className="aip-section">
           <b>🥗 Ernährung &amp; Schritte</b>
           <div className="aip-macros">
