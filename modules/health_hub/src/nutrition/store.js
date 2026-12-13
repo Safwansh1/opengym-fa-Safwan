@@ -147,6 +147,9 @@ const shapeCustom = r => ({
   id: r.id, name: r.name, brand: r.brand || '', basis: r.basis === 'ml' ? 'ml' : 'g',
   category: r.category || '', kcal100: Number(r.kcal_100), protein100: Number(r.protein_100),
   carbs100: Number(r.carbs_100), fat100: Number(r.fat_100), fiber100: Number(r.fiber_100 || 0),
+  saturated100: r.saturated_100 == null ? null : Number(r.saturated_100),
+  sugar100: r.sugar_100 == null ? null : Number(r.sugar_100),
+  salt100: r.salt_100 == null ? null : Number(r.salt_100),
   gramsPerPiece: r.grams_per_piece == null ? null : Number(r.grams_per_piece),
   pieceLabel: r.piece_label || 'Stück',
   exampleGrams: r.example_grams == null ? null : Number(r.example_grams),
@@ -178,13 +181,18 @@ export function createFood(uid, body = {}) {
   const carbs = numOrNull(body.carbs100, 0, 100) ?? 0
   const fat = numOrNull(body.fat100, 0, 100) ?? 0
   const fiber = numOrNull(body.fiber100, 0, 100) ?? 0
+  const saturated = numOrNull(body.saturated100, 0, 100)
+  const sugar = numOrNull(body.sugar100, 0, 100)
+  const salt = numOrNull(body.salt100, 0, 100)
   const piece = numOrNull(body.gramsPerPiece, 1, 5000)
   const example = numOrNull(body.exampleGrams, 1, 5000)
   const res = run(`INSERT INTO foods (uid, name, brand, basis, category, kcal_100, protein_100, carbs_100,
-       fat_100, fiber_100, grams_per_piece, piece_label, example_grams, example_label, source, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       fat_100, fiber_100, saturated_100, sugar_100, salt_100, grams_per_piece, piece_label,
+       example_grams, example_label, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   uid, name, String(body.brand || '').trim().slice(0, 80), body.basis === 'ml' ? 'ml' : 'g',
     String(body.category || '').trim().slice(0, 60), kcal, protein, carbs, fat, fiber,
+    saturated, sugar, salt,
     piece, String(body.pieceLabel || 'Stück').trim().slice(0, 30), example,
     String(body.exampleLabel || '').trim().slice(0, 80), 'custom', nowIso())
   return shapeCustom(get('SELECT * FROM foods WHERE id = ?', Number(res.lastInsertRowid)))
@@ -240,7 +248,9 @@ export function listMeals(uid, day) {
       if (meal) meal.items.push({
         id: it.id, name: it.name, qty: Number(it.qty), unit: it.unit, grams: Number(it.grams),
         kcal: Number(it.kcal), protein_g: Number(it.protein_g), carbs_g: Number(it.carbs_g),
-        fat_g: Number(it.fat_g), fiber_g: Number(it.fiber_g || 0)
+        fat_g: Number(it.fat_g), fiber_g: Number(it.fiber_g || 0),
+        saturated_g: Number(it.saturated_g || 0), sugar_g: Number(it.sugar_g || 0),
+        salt_g: Number(it.salt_g || 0)
       })
     }
   }
@@ -262,7 +272,10 @@ function resolveIngredient(uid, item, custom) {
       protein_g: numOrNull(item.protein_g, 0, 1000) ?? 0,
       carbs_g: numOrNull(item.carbs_g, 0, 1500) ?? 0,
       fat_g: numOrNull(item.fat_g, 0, 500) ?? 0,
-      fiber_g: numOrNull(item.fiber_g, 0, 500) ?? 0
+      fiber_g: numOrNull(item.fiber_g, 0, 500) ?? 0,
+      saturated_g: numOrNull(item.saturated_g, 0, 500) ?? 0,
+      sugar_g: numOrNull(item.sugar_g, 0, 500) ?? 0,
+      salt_g: numOrNull(item.salt_g, 0, 100) ?? 0
     }
   }
   if (!food && item.name) {
@@ -273,6 +286,9 @@ function resolveIngredient(uid, item, custom) {
       carbs100: numOrNull(item.carbs100, 0, 100) ?? 0,
       fat100: numOrNull(item.fat100, 0, 100) ?? 0,
       fiber100: numOrNull(item.fiber100, 0, 100) ?? 0,
+      saturated100: numOrNull(item.saturated100, 0, 100),
+      sugar100: numOrNull(item.sugar100, 0, 100),
+      salt100: numOrNull(item.salt100, 0, 100),
       gramsPerPiece: numOrNull(item.gramsPerPiece, 1, 5000)
     }
   }
@@ -308,9 +324,11 @@ export function createMeal(uid, body = {}) {
     String(body.notes || '').trim().slice(0, 500), nowIso())
   const mealId = Number(res.lastInsertRowid)
   for (const it of items) {
-    run(`INSERT INTO meal_items (uid, meal_id, name, qty, unit, grams, kcal, protein_g, carbs_g, fat_g, fiber_g)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, uid, mealId, it.name, it.qty, it.unit,
-      it.grams, it.kcal, it.protein_g, it.carbs_g, it.fat_g, it.fiber_g || 0)
+    run(`INSERT INTO meal_items (uid, meal_id, name, qty, unit, grams, kcal, protein_g, carbs_g,
+         fat_g, fiber_g, saturated_g, sugar_g, salt_g)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, uid, mealId, it.name, it.qty, it.unit,
+      it.grams, it.kcal, it.protein_g, it.carbs_g, it.fat_g, it.fiber_g || 0,
+      it.saturated_g || 0, it.sugar_g || 0, it.salt_g || 0)
   }
   return listMeals(uid, day).meals.find(m => m.id === mealId)
 }

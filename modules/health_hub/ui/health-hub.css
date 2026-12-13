@@ -783,8 +783,9 @@
 
 .hh-sf-sheet { max-height: 88vh; overflow-y: auto; }
 .hh-sf-foodlist { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; margin-bottom: 10px; }
-.hh-sf-food { display: flex; justify-content: space-between; gap: 8px; text-align: start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2, transparent); color: var(--label); font-size: var(--fs-footnote, .8rem); }
-.hh-sf-food small { color: var(--label-3); flex: none; }
+.hh-sf-food { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2, transparent); color: var(--label); font-size: var(--fs-footnote, .8rem); }
+.hh-sf-food-head b { font-weight: 650; }
+.hh-sf-food small { color: var(--label-3); font-size: var(--fs-caption, .68rem); line-height: 1.35; }
 .hh-sf-lines { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .hh-sf-line { display: grid; grid-template-columns: minmax(0, 1fr) 64px 76px auto 24px; align-items: center; gap: 6px; font-size: var(--fs-caption, .72rem); }
 .hh-sf-line-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -927,7 +928,25 @@
 .hh-sf-market-row img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; }
 .hh-sf-market-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .hh-sf-market-main b { font-size: var(--fs-footnote, .8rem); overflow: hidden; text-overflow: ellipsis; }
-.hh-sf-market-main small { color: var(--label-3); font-size: var(--fs-caption, .68rem); }
+.hh-sf-market-main small { color: var(--label-3); font-size: var(--fs-caption, .68rem); line-height: 1.35; }
+.hh-sf-market-actions { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.hh-sf-market-actions .hh-chip { padding: 3px 9px; font-size: .66rem; }
+.hh-sf-package { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--sep); border-radius: 12px; background: var(--surface-2, transparent); }
+.hh-sf-package-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.hh-sf-package-head b { font-size: var(--fs-footnote, .84rem); }
+.hh-sf-package > small { color: var(--label-3); font-size: var(--fs-caption, .7rem); }
+.hh-sf-package-slider { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-caption, .72rem); color: var(--label-2); }
+.hh-sf-package-slider input { width: 100%; accent-color: var(--acc); }
+.hh-sf-package-sum { font-size: var(--fs-footnote, .8rem); color: var(--label-2); }
+.hh-sf-package-sum b { color: var(--label); font-variant-numeric: tabular-nums; }
+.hh-sf-package-tablewrap { overflow-x: auto; border: 1px solid var(--sep); border-radius: 10px; }
+.hh-sf-package-table, .hh-sf-meal-table { border-collapse: collapse; width: 100%; font-size: var(--fs-caption, .7rem); font-variant-numeric: tabular-nums; }
+.hh-sf-package-table th, .hh-sf-package-table td, .hh-sf-meal-table th, .hh-sf-meal-table td { padding: 5px 7px; text-align: end; white-space: nowrap; border-bottom: 1px solid var(--sep); }
+.hh-sf-package-table th:first-child, .hh-sf-package-table td:first-child, .hh-sf-meal-table th:first-child, .hh-sf-meal-table td:first-child { text-align: start; }
+.hh-sf-package-table thead th, .hh-sf-meal-table thead th { color: var(--label-3); font-weight: 600; }
+.hh-sf-meal-table tbody th { font-weight: 500; }
+.hh-sf-meal-table tfoot th, .hh-sf-meal-table tfoot td { font-weight: 700; background: color-mix(in srgb, var(--acc) 12%, var(--surface)); border-bottom: 0; }
+.hh-sf-meal-table { margin-bottom: 10px; }
 .hh-sf-nutriscore { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; font-weight: 700; font-size: .7rem; color: #111; }
 .hh-sf-nutriscore.ns-a { background: #1e9e4a; color: #fff; }
 .hh-sf-nutriscore.ns-b { background: #7bc043; }

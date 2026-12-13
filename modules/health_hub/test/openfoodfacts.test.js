@@ -12,9 +12,11 @@ const skyr = {
   brands: 'REWE Bio, REWE',
   image_small_url: 'https://images.example/skyr.jpg',
   nutriscore_grade: 'a',
+  quantity: '150 g',
   nutriments: {
     'energy-kcal_100g': 63.2, proteins_100g: 9.8, carbohydrates_100g: 4.1,
-    sugars_100g: 3.9, fat_100g: 0.2, fiber_100g: 0.1, salt_100g: 0.1
+    sugars_100g: 3.9, fat_100g: 0.2, 'saturated-fat_100g': 0.1,
+    fiber_100g: 0.1, salt_100g: 0.1
   },
   ingredients_text_de: 'Milch, Milchsäurekulturen, Vanillezucker',
   allergens_tags: ['en:milk'],
@@ -29,10 +31,22 @@ test('a product maps to per-100 g values and keeps the nutriscore', () => {
   assert.equal(p.kcal100, 63.2)
   assert.equal(p.protein100, 9.8)
   assert.equal(p.sugar100, 3.9)
+  assert.equal(p.saturated100, 0.1)
   assert.equal(p.fiber100, 0.1)
   assert.equal(p.salt100, 0.1)
   assert.equal(p.nutriscore, 'a')
+  assert.equal(p.basis, 'g')
+  assert.equal(p.packageGrams, 150)
   assert.equal(p.source, 'off')
+})
+
+test('a drink reads its package in millilitres, a pack size wins over a serving size', () => {
+  const cola = mapOffProduct({ code: '5', product_name: 'Cola', quantity: '1,5 l', nutriments: { 'energy-kcal_100g': 42 } })
+  assert.equal(cola.basis, 'ml')
+  assert.equal(cola.packageGrams, 1500)
+  const bar = mapOffProduct({ code: '6', product_name: 'Riegel', product_quantity: 45, serving_size: '1 Riegel (45 g)' })
+  assert.equal(bar.packageGrams, 45)
+  assert.equal(bar.basis, 'g')
 })
 
 test('kilojoule-only products still show kcal', () => {

@@ -18,7 +18,7 @@ const food = (id, name, category, kcal100, protein100, carbs100, fat100, fiber10
 
 const piece = (grams, label = 'Stück') => ({ gramsPerPiece: grams, pieceLabel: label })
 
-export const BLS_FOODS = [
+const BASICS = [
   // Fleisch, Fisch, Ei
   food('chicken_breast', 'Hähnchenbrust', 'Fleisch', 109, 23.1, 0, 1.9, 0, 150, '1 Hähnchenbrustfilet', piece(150, 'Filet')),
   food('turkey_breast', 'Putenbrust', 'Fleisch', 111, 24.1, 0, 1.2, 0, 150, '1 Putenschnitzel', piece(150, 'Schnitzel')),
@@ -92,6 +92,76 @@ export const BLS_FOODS = [
   food('soy_sauce', 'Sojasauce', 'Sonstiges', 53, 8, 5, 0, 0.8, 15, '1 EL (15 ml)', { basis: 'ml' }),
   food('coconut_milk', 'Kokosmilch (leicht)', 'Sonstiges', 73, 0.7, 3, 7, 0, 100, '100 ml', { basis: 'ml' })
 ]
+
+/* The three values the BLS 4.0 table carries beside the headline four: saturated fat, sugar
+ * and salt, per 100 g or 100 ml. They live in one map so the food rows stay readable. A food
+ * without an entry is a data bug, so the test checks every row. */
+const SATURATED_SUGAR_SALT = {
+  chicken_breast: [0.6, 0, 0.1],
+  turkey_breast: [0.4, 0, 0.1],
+  beef_mince: [2.2, 0, 0.1],
+  beef_steak: [2, 0, 0.1],
+  salmon: [3.1, 0, 0.1],
+  salmon_wild: [2.5, 0, 0.1],
+  tuna_can: [0.3, 0, 0.8],
+  egg: [2.6, 0.4, 0.3],
+  greek_yogurt: [1.3, 3.6, 0.1],
+  skyr: [0.1, 4, 0.1],
+  quark: [0.1, 4, 0.1],
+  milk: [1, 4.9, 0.1],
+  oat_milk: [0.3, 3.3, 0.1],
+  cheese: [18, 0, 1.9],
+  feta: [14, 0, 2.5],
+  whey: [3, 6, 0.6],
+  tofu: [1.3, 0.5, 0.1],
+  lentils: [0.1, 1.8, 0.1],
+  chickpeas: [0.3, 4.8, 0.1],
+  kidney_beans: [0.1, 0.3, 0.1],
+  hummus: [1.5, 1, 1.2],
+  oats: [1.2, 1, 0.01],
+  wholegrain_bread: [0.7, 3.5, 1.1],
+  rice: [0.2, 0.1, 0.01],
+  pasta: [0.6, 3, 0.01],
+  rice_noodles: [0.3, 0.1, 0.01],
+  couscous: [0.4, 0.5, 0.01],
+  quinoa: [0.7, 1, 0.01],
+  potato: [0.02, 0.8, 0.01],
+  sweet_potato: [0.02, 4.2, 0.02],
+  rice_cake: [0.7, 0.5, 0.3],
+  broccoli: [0.1, 1.7, 0.03],
+  spinach: [0.1, 0.4, 0.2],
+  cucumber: [0.03, 1.7, 0.01],
+  tomato: [0.03, 2.6, 0.01],
+  avocado: [2.1, 0.7, 0.01],
+  carrot: [0.03, 4.7, 0.07],
+  bell_pepper: [0.03, 4.2, 0.01],
+  zucchini: [0.1, 2.5, 0.01],
+  onion: [0.02, 4.2, 0.01],
+  garlic: [0.1, 1, 0.02],
+  ginger: [0.2, 1.7, 0.03],
+  eggplant: [0.03, 3.5, 0.01],
+  tomato_sauce: [0.2, 4.5, 0.7],
+  banana: [0.1, 12.2, 0.01],
+  apple: [0.03, 10.4, 0.01],
+  blueberries: [0.03, 10, 0.01],
+  orange: [0.02, 9.4, 0.01],
+  olive_oil: [14, 0, 0],
+  almonds: [3.8, 4.4, 0.01],
+  walnuts: [6.1, 2.6, 0.01],
+  peanut_butter: [10, 9, 0.5],
+  chia: [3.3, 0, 0.02],
+  linseed: [3.7, 1.5, 0.03],
+  honey: [0, 82, 0.01],
+  maple_syrup: [0, 60, 0.01],
+  dark_chocolate: [27, 14, 0.02],
+  soy_sauce: [0, 3, 16],
+  coconut_milk: [6, 1.5, 0.05]
+}
+
+export const BLS_FOODS = BASICS.map(food => {
+  const [saturated100, sugar100, salt100] = SATURATED_SUGAR_SALT[food.id] || [null, null, null]
+  return { ...food, saturated100, sugar100, salt100 }
+})
 
 export const BLS_BY_ID = new Map(BLS_FOODS.map(f => [f.id, f]))
 

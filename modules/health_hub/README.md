@@ -138,10 +138,13 @@ These rules live in `src/health/` and are covered by `test/energy.test.js` and
 ## Food data
 
 The ingredient builder in **Stay Fit** uses the BLS 4.0 basics table
-(`src/nutrition/bls.js`): kcal, protein, carbohydrate, fat and fibre per 100 g or 100 ml,
-plus the standard portion a person pictures ("1 mittelgroßer Apfel" = 150 g). The portion
-is the one-tap chip, and every line keeps a free gram or millilitre field, so any amount
-is one keystroke away. Recipe and meal totals carry the fibre too.
+(`src/nutrition/bls.js`): kcal, protein, carbohydrate, fat, saturated fat, sugar, fibre and
+salt per 100 g or 100 ml, plus the standard portion a person pictures ("1 mittelgroßer
+Apfel" = 150 g). The portion is the one-tap chip, and every line keeps a free gram or
+millilitre field, so any amount is one keystroke away. The meal table lists every ingredient
+with energy, protein, fat, carbohydrate and fibre, and its bold GESAMT row is what the
+diary, the Stay Fit gauge and the macro bars receive. Recipe and meal totals carry the
+complete values too.
 
 **CSV-Kalorientabelle importieren** reads
 
@@ -155,11 +158,14 @@ counted as skipped.
 
 The **Supermarkt & Barcode** tab searches Open Food Facts (products from REWE, Aldi,
 Lidl, Kaufland and others) and reads a scanned or typed EAN. The module proxies both
-lookups, because the browser cannot call openfoodfacts.org directly. The product's
-ingredients and allergens are checked against the saved exclusions (pork, nuts, lactose,
-gluten, custom terms) and a hit is shown as a warning before it enters the diary. The
-lookup is read only, sends no account data and caches a repeated search for ten minutes;
-the host needs outbound HTTPS for it.
+lookups, because the browser cannot call openfoodfacts.org directly. A product shows all
+eight package values per 100 g; the package calculator turns 25, 50, 75 or 100 percent (or
+any step from 5 to 100) into the exact grams and the matching values, and one click adds
+that share to the meal. The product's ingredients and allergens are checked against the
+saved exclusions (pork, nuts, lactose, gluten, custom terms) and a hit is shown as a warning
+before it enters the diary. The lookup is read only, sends no account data and caches a
+repeated search for ten minutes; the host needs outbound HTTPS for it. The package
+arithmetic is covered by `frontend/src/lib/package-portion.test.js`.
 
 The **WHO BMI** calculator and reference matrix (`frontend/src/lib/bmi.js`,
 `components/WhoBmi.jsx`) appear in the first onboarding step and in **Gewicht & Waage**.

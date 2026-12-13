@@ -50,7 +50,7 @@ export function gramsFor(qty, unit, food) {
 }
 
 /** Nutrients of one ingredient line. `food` needs kcal100/protein100/carbs100/fat100 and,
- * for pieces, gramsPerPiece. */
+ * for pieces, gramsPerPiece. Saturated fat, sugar and salt follow the same factor. */
 export function nutrientsOf(food, qty, unit = 'g') {
   const grams = gramsFor(qty, unit, food)
   const factor = grams / 100
@@ -60,7 +60,10 @@ export function nutrientsOf(food, qty, unit = 'g') {
     protein_g: round(positive(food?.protein100) * factor, 1),
     carbs_g: round(positive(food?.carbs100) * factor, 1),
     fat_g: round(positive(food?.fat100) * factor, 1),
-    fiber_g: round(positive(food?.fiber100) * factor, 1)
+    fiber_g: round(positive(food?.fiber100) * factor, 1),
+    saturated_g: round(positive(food?.saturated100) * factor, 1),
+    sugar_g: round(positive(food?.sugar100) * factor, 1),
+    salt_g: round(positive(food?.salt100) * factor, 2)
   }
 }
 
@@ -71,12 +74,17 @@ export function sumNutrients(parts = []) {
     carbs_g: s.carbs_g + positive(p?.carbs_g),
     fat_g: s.fat_g + positive(p?.fat_g),
     fiber_g: s.fiber_g + positive(p?.fiber_g),
+    saturated_g: s.saturated_g + positive(p?.saturated_g),
+    sugar_g: s.sugar_g + positive(p?.sugar_g),
+    salt_g: s.salt_g + positive(p?.salt_g),
     grams: s.grams + positive(p?.grams)
-  }), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, grams: 0 })
+  }), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, saturated_g: 0, sugar_g: 0, salt_g: 0, grams: 0 })
   return {
     kcal: round(total.kcal), protein_g: round(total.protein_g, 1),
     carbs_g: round(total.carbs_g, 1), fat_g: round(total.fat_g, 1),
-    fiber_g: round(total.fiber_g, 1), grams: round(total.grams, 1)
+    fiber_g: round(total.fiber_g, 1), saturated_g: round(total.saturated_g, 1),
+    sugar_g: round(total.sugar_g, 1), salt_g: round(total.salt_g, 2),
+    grams: round(total.grams, 1)
   }
 }
 
@@ -176,7 +184,10 @@ export function recipeNutrition(recipe, foods = []) {
       protein_g: round(total.protein_g / servings, 1),
       carbs_g: round(total.carbs_g / servings, 1),
       fat_g: round(total.fat_g / servings, 1),
-      fiber_g: round(total.fiber_g / servings, 1)
+      fiber_g: round(total.fiber_g / servings, 1),
+      saturated_g: round(total.saturated_g / servings, 1),
+      sugar_g: round(total.sugar_g / servings, 1),
+      salt_g: round(total.salt_g / servings, 2)
     }
   }
 }
@@ -192,7 +203,10 @@ export function scaledIngredients(recipe, people = recipe?.servings || 1, foods 
     protein_g: round(positive(l.protein_g) * factor, 1),
     carbs_g: round(positive(l.carbs_g) * factor, 1),
     fat_g: round(positive(l.fat_g) * factor, 1),
-    fiber_g: round(positive(l.fiber_g) * factor, 1)
+    fiber_g: round(positive(l.fiber_g) * factor, 1),
+    saturated_g: round(positive(l.saturated_g) * factor, 1),
+    sugar_g: round(positive(l.sugar_g) * factor, 1),
+    salt_g: round(positive(l.salt_g) * factor, 2)
   }))
 }
 
@@ -206,7 +220,10 @@ export function portionNutrition(recipe, portions = 1, foods = []) {
     protein_g: round(per.protein_g * f, 1),
     carbs_g: round(per.carbs_g * f, 1),
     fat_g: round(per.fat_g * f, 1),
-    fiber_g: round((per.fiber_g || 0) * f, 1)
+    fiber_g: round((per.fiber_g || 0) * f, 1),
+    saturated_g: round((per.saturated_g || 0) * f, 1),
+    sugar_g: round((per.sugar_g || 0) * f, 1),
+    salt_g: round((per.salt_g || 0) * f, 2)
   }
 }
 

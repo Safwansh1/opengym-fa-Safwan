@@ -17,7 +17,7 @@ const PRODUCT_URL = 'https://world.openfoodfacts.org/api/v2/product'
 const FIELDS = [
   'code', 'product_name', 'product_name_de', 'brands', 'image_small_url', 'image_front_small_url',
   'nutriscore_grade', 'nutrition_grades', 'nutriments', 'ingredients_text_de', 'ingredients_text',
-  'allergens_tags', 'categories_tags'
+  'allergens_tags', 'categories_tags', 'quantity', 'product_quantity', 'serving_size', 'serving_quantity'
 ].join(',')
 const USER_AGENT = 'openGym Health Hub/1.0 (self-hosted; https://github.com/DuarteSantos8/openGym)'
 const TTL = 10 * 60 * 1000
@@ -104,6 +104,28 @@ export function exclusionWarnings(product, settings = {}) {
   return out
 }
 
+/** The package weight in g or ml, from the product quantity ("185 g", "1,5 l") or the
+ * numeric product_quantity. A serving size is only a fallback; it is one portion, not the
+ * whole pack. */
+export function packageAmount(product = {}) {
+  const direct = Number(product.packageGrams ?? product.product_quantity ?? product.package_quantity)
+  if (Number.isFinite(direct) && direct > 0) return Math.round(direct * 10) / 10
+  const raw = String(product.quantity || product.serving_size || '').trim()
+  const hit = /(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|cl)\b/i.exec(raw)
+  if (!hit) return null
+  const amount = Number(hit[1].replace(',', '.'))
+  if (!Number.isFinite(amount) || amount <= 0) return null
+  const unit = hit[2].toLowerCase()
+  const factor = unit === 'kg' || unit === 'l' ? 1000 : unit === 'cl' ? 10 : 1
+  return Math.round(amount * factor * 10) / 10
+}
+
+/** A drink is measured in millilitres; everything else in grams. */
+export function basisOf(product = {}) {
+  const raw = String(product.quantity || product.serving_size || '').toLowerCase()
+  return /\d\s*(ml|l|cl)\b/.test(raw) && !/\d\s*kg\b/.test(raw) ? 'ml' : 'g'
+}
+
 /** One Open Food Facts product in the builder's shape, per 100 g. */
 export function mapOffProduct(product = {}) {
   const n = product.nutriments || {}
@@ -117,12 +139,14 @@ export function mapOffProduct(product = {}) {
     brand: String(product.brands || '').split(',')[0].trim(),
     image: product.image_small_url || product.image_front_small_url || '',
     nutriscore: String(product.nutriscore_grade || product.nutrition_grades || '').toLowerCase() || null,
-    basis: 'g',
+    basis: basisOf(product),
+    packageGrams: packageAmount(product),
     kcal100: kcal,
     protein100: num(n.proteins_100g),
     carbs100: num(n.carbohydrates_100g),
     sugar100: num(n.sugars_100g),
     fat100: num(n.fat_100g),
+    saturated100: num(n['saturated-fat_100g']),
     fiber100: num(n.fiber_100g),
     salt100: num(n.salt_100g),
     ingredientsText: String(product.ingredients_text_de || product.ingredients_text || '').trim(),

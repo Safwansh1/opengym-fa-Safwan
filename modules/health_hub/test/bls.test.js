@@ -14,12 +14,15 @@ const { FOOD_BY_ID } = await import('../src/nutrition/data.js')
 const calc = await import('../src/nutrition/calc.js')
 const store = await import('../src/nutrition/store.js')
 
-test('every BLS basic carries fibre and a standard portion', () => {
+test('every BLS basic carries fibre, saturated fat, sugar, salt and a standard portion', () => {
   assert.ok(BLS_FOODS.length >= 50)
   for (const food of BLS_FOODS) {
     assert.ok(food.name, 'name')
     assert.ok(Number.isFinite(food.kcal100), `${food.id} kcal`)
     assert.ok(Number.isFinite(food.fiber100), `${food.id} fibre`)
+    assert.ok(Number.isFinite(food.saturated100), `${food.id} saturated fat`)
+    assert.ok(Number.isFinite(food.sugar100), `${food.id} sugar`)
+    assert.ok(Number.isFinite(food.salt100), `${food.id} salt`)
     assert.ok(Number(food.exampleGrams) > 0, `${food.id} standard portion`)
     assert.ok(food.exampleLabel, `${food.id} portion label`)
   }
@@ -50,6 +53,20 @@ test('fibre scales with any freely typed gram amount', () => {
   assert.equal(lentils.fiber_g, 11.9)
   const total = calc.sumNutrients([oats, lentils])
   assert.equal(total.fiber_g, 17.9)
+})
+
+test('saturated fat, sugar and salt scale into the line and the total', () => {
+  const milk = calc.nutrientsOf(FOOD_BY_ID.get('milk'), 250, 'ml')
+  assert.equal(milk.saturated_g, 2.5)
+  assert.equal(milk.sugar_g, 12.3)
+  assert.equal(milk.salt_g, 0.25)
+  const cheese = calc.nutrientsOf(FOOD_BY_ID.get('cheese'), 30, 'g')
+  assert.equal(cheese.saturated_g, 5.4)
+  assert.equal(cheese.salt_g, 0.57)
+  const total = calc.sumNutrients([milk, cheese])
+  assert.equal(total.saturated_g, 7.9)
+  assert.equal(total.sugar_g, 12.3)
+  assert.equal(total.salt_g, 0.82)
 })
 
 test('parseExamplePortion reads the label and the grams', () => {
@@ -104,4 +121,18 @@ test('a builder meal keeps the fibre it showed', () => {
   })
   assert.ok(meal.items.some(i => i.fiber_g > 0))
   assert.ok(meal.items.every(i => Number.isFinite(i.fiber_g)))
+})
+
+test('a builder meal keeps saturated fat, sugar and salt in its lines', () => {
+  const meal = store.createMeal('u1', {
+    day: '2026-12-13', slot: 'breakfast', source: 'builder',
+    items: [{ foodId: 'milk', qty: 250, unit: 'ml' }, { foodId: 'cheese', qty: 30, unit: 'g' }]
+  })
+  const milk = meal.items.find(i => i.name.startsWith('Milch'))
+  const cheese = meal.items.find(i => i.name.startsWith('Gouda'))
+  assert.equal(milk.saturated_g, 2.5)
+  assert.equal(milk.sugar_g, 12.3)
+  assert.equal(milk.salt_g, 0.25)
+  assert.equal(cheese.saturated_g, 5.4)
+  assert.equal(cheese.salt_g, 0.57)
 })

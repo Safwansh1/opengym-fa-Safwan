@@ -7,6 +7,7 @@
  * training bonus, intake, buffer), so this screen and Start's card can never disagree. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StayFitBuffer } from '../../../frontend/src/components/StayFitBuffer.jsx'
+import { packagePortion, packageWeight } from '../../../frontend/src/lib/package-portion.js'
 
 function apiBase() {
   const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
@@ -87,20 +88,26 @@ const gramsOf = (qty, unit, food) => {
 }
 const lineNutrients = (food, qty, unit) => {
   const f = gramsOf(qty, unit, food) / 100
+  const scale = (v, digits = 1) => Math.round((Number(v) || 0) * f * 10 ** digits) / 10 ** digits
   return {
     grams: Math.round(gramsOf(qty, unit, food) * 10) / 10,
     kcal: Math.round((Number(food?.kcal100) || 0) * f),
-    protein_g: Math.round((Number(food?.protein100) || 0) * f * 10) / 10,
-    carbs_g: Math.round((Number(food?.carbs100) || 0) * f * 10) / 10,
-    fat_g: Math.round((Number(food?.fat100) || 0) * f * 10) / 10,
-    fiber_g: Math.round((Number(food?.fiber100) || 0) * f * 10) / 10
+    protein_g: scale(food?.protein100),
+    carbs_g: scale(food?.carbs100),
+    fat_g: scale(food?.fat100),
+    fiber_g: scale(food?.fiber100),
+    saturated_g: scale(food?.saturated100),
+    sugar_g: scale(food?.sugar100),
+    salt_g: scale(food?.salt100, 2)
   }
 }
 const sumLines = lines => lines.reduce((s, l) => ({
   kcal: s.kcal + (Number(l.kcal) || 0), protein_g: s.protein_g + (Number(l.protein_g) || 0),
   carbs_g: s.carbs_g + (Number(l.carbs_g) || 0), fat_g: s.fat_g + (Number(l.fat_g) || 0),
-  fiber_g: s.fiber_g + (Number(l.fiber_g) || 0)
-}), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 })
+  fiber_g: s.fiber_g + (Number(l.fiber_g) || 0), saturated_g: s.saturated_g + (Number(l.saturated_g) || 0),
+  sugar_g: s.sugar_g + (Number(l.sugar_g) || 0), salt_g: s.salt_g + (Number(l.salt_g) || 0),
+  grams: s.grams + (Number(l.grams) || 0)
+}), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, saturated_g: 0, sugar_g: 0, salt_g: 0, grams: 0 })
 
 /* ------------------------------------------------------------------ gauge */
 
@@ -174,6 +181,8 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
   const [marketMsg, setMarketMsg] = useState('')
   const [barcode, setBarcode] = useState('')
   const [scanning, setScanning] = useState(false)
+  const [marketProduct, setMarketProduct] = useState(null)
+  const [marketPercent, setMarketPercent] = useState(100)
   const searchTimer = useRef(null)
   const importRef = useRef(null)
   const videoRef = useRef(null)
@@ -201,6 +210,12 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
   const removeLine = idx => setLines(ls => ls.filter((_, i) => i !== idx))
   const computed = lines.map(l => ({ ...l, ...lineNutrients(l.food, l.qty, l.unit) }))
   const totals = sumLines(computed)
+  const portion = marketProduct ? packagePortion(marketProduct, marketPercent) : null
+  const addPortion = (product, grams, percent) => {
+    const unit = product.basis === 'ml' ? 'ml' : 'g'
+    setLines(ls => [...ls, { food: product, qty: grams, unit, packageShare: percent }])
+    setMarketMsg(`${percent} % Packung (${grams} ${unit}) als Zutat übernommen.`)
+  }
 
   const importCsv = async file => {
     if (!file) return
@@ -317,7 +332,8 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
               return {
                 ...base, name: f.brand ? `${f.name} (${f.brand})` : f.name,
                 kcal100: f.kcal100, protein100: f.protein100,
-                carbs100: f.carbs100, fat100: f.fat100, fiber100: f.fiber100
+                carbs100: f.carbs100, fat100: f.fat100, fiber100: f.fiber100,
+                saturated100: f.saturated100, sugar100: f.sugar100, salt100: f.salt100
               }
             }
             return { ...base, foodId: f.id }
@@ -330,22 +346,31 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
   }
 
   const foodRow = f => <button key={f.id} type="button" className="hh-sf-food" onClick={() => addFood(f)}>
-    <span>{f.name}{f.brand ? <small> · {f.brand}</small> : ''}</span>
-    <small>{f.category ? `${f.category} · ` : ''}{fmt(f.kcal100)} kcal · P {fmt(f.protein100, 1)} · KH {fmt(f.carbs100, 1)} · F {fmt(f.fat100, 1)} · B {fmt(f.fiber100, 1)} g / 100 {f.basis === 'ml' ? 'ml' : 'g'}{f.exampleLabel ? ` · ${f.exampleLabel}` : ''}</small>
+    <span className="hh-sf-food-head"><b>{f.name}</b>{f.brand ? <small> · {f.brand}</small> : ''}</span>
+    <small>{f.category ? `${f.category} · ` : ''}{fmt(f.kcal100)} kcal · Eiweiß {fmt(f.protein100, 1)} g · Fett {fmt(f.fat100, 1)} g (ges. {fmt(f.saturated100, 1)} g) · KH {fmt(f.carbs100, 1)} g (Zucker {fmt(f.sugar100, 1)} g) · Ballaststoffe {fmt(f.fiber100, 1)} g · Salz {fmt(f.salt100, 2)} g / 100 {f.basis === 'ml' ? 'ml' : 'g'}{f.exampleLabel ? ` · ${f.exampleLabel}` : ''}</small>
   </button>
 
   const marketRow = p => <div key={p.id || p.barcode} className="hh-sf-market-row">
     {p.image ? <img src={p.image} alt="" loading="lazy" /> : <span aria-hidden="true" />}
     <div className="hh-sf-market-main">
       <b>{p.name}{p.brand ? ` · ${p.brand}` : ''}</b>
-      <small>{fmt(p.kcal100)} kcal · P {fmt(p.protein100, 1)} g · KH {fmt(p.carbs100, 1)} g (Zucker {fmt(p.sugar100, 1)} g) · F {fmt(p.fat100, 1)} g · Ballaststoffe {fmt(p.fiber100, 1)} g · Salz {fmt(p.salt100, 1)} g / 100 g</small>
+      <small>{fmt(p.kcal100)} kcal · Eiweiß {fmt(p.protein100, 1)} g · Fett {fmt(p.fat100, 1)} g (ges. {fmt(p.saturated100, 1)} g) · KH {fmt(p.carbs100, 1)} g (Zucker {fmt(p.sugar100, 1)} g) · Ballaststoffe {fmt(p.fiber100, 1)} g · Salz {fmt(p.salt100, 2)} g / 100 {p.basis === 'ml' ? 'ml' : 'g'}</small>
+      <small>{p.packageGrams ? `${fmt(p.packageGrams)} ${p.basis === 'ml' ? 'ml' : 'g'} Packung` : 'Packungsgewicht unbekannt, Rechner nutzt 100 g'}</small>
       {(p.warnings || []).length > 0 && <span className="hh-sf-warn" role="alert">⚠️ Enthält ausgeschlossene Zutat: {p.warnings.map(w => w.label).join(', ')}</span>}
     </div>
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+    <div className="hh-sf-market-actions">
       {p.nutriscore && <span className={`hh-sf-nutriscore ns-${p.nutriscore}`}>{p.nutriscore.toUpperCase()}</span>}
-      <button type="button" className="hh-chip" aria-label={`${p.name} hinzufügen`} disabled={p.kcal100 == null} onClick={() => addFood(p)}>+</button>
+      <button type="button" className="hh-chip" disabled={p.kcal100 == null} onClick={() => { setMarketProduct(p); setMarketPercent(100) }}>Portion</button>
+      <button type="button" className="hh-chip" aria-label={`${p.name} hinzufügen`} disabled={p.kcal100 == null}
+        onClick={() => addPortion(p, packagePortion(p, 100).grams, 100)}>+</button>
     </div>
   </div>
+
+  const portionRow = (label, key, digits = 1) => <tr key={key}>
+    <th scope="row">{label}</th>
+    <td>{fmt(marketProduct?.[`${key}100`], digits)}</td>
+    <td>{fmt(portion?.[key === 'kcal' ? 'kcal' : `${key}_g`], digits)}</td>
+  </tr>
 
   return <div className="hh-sheet-back" onClick={onClose}>
     <div className="hh-sheet hh-sf-sheet" role="dialog" aria-modal="true" aria-label="Mahlzeit eintragen" onClick={e => e.stopPropagation()}>
@@ -394,6 +419,41 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
         {marketBusy && <p className="hh-note" role="status">Produkte werden geladen…</p>}
         {marketMsg && <p className="hh-note" role="status">{marketMsg}</p>}
         <div className="hh-sf-market">{marketResults.slice(0, 24).map(marketRow)}</div>
+        {marketProduct && portion && <div className="hh-sf-package">
+          <div className="hh-sf-package-head">
+            <b>{marketProduct.name}{marketProduct.brand ? ` · ${marketProduct.brand}` : ''}</b>
+            <button type="button" className="hh-iconbtn" onClick={() => setMarketProduct(null)} aria-label="Packungsrechner schließen">✕</button>
+          </div>
+          <small>{packageWeight(marketProduct) == null
+            ? 'Ohne Packungsgewicht rechnet der Rechner mit 100 g.'
+            : `Ganze Packung: ${fmt(packageWeight(marketProduct))} ${marketProduct.basis === 'ml' ? 'ml' : 'g'}`}</small>
+          <div className="hh-sf-presets">
+            {[[25, '¼ Packung (25 %)'], [50, '½ Packung (50 %)'], [75, '¾ Packung (75 %)'], [100, 'Ganze Packung (100 %)']].map(([pct, label]) =>
+              <button key={pct} type="button" className={'hh-chip' + (marketPercent === pct ? ' on' : '')} onClick={() => setMarketPercent(pct)}>{label}</button>)}
+          </div>
+          <label className="hh-sf-package-slider"><span>Packungsanteil {marketPercent} %</span>
+            <input type="range" min="5" max="100" step="5" value={marketPercent} onChange={e => setMarketPercent(Number(e.target.value))} />
+          </label>
+          <div className="hh-sf-package-sum">Dein Anteil: <b>{fmt(portion.grams)} {marketProduct.basis === 'ml' ? 'ml' : 'g'}</b> · {fmt(portion.kcal)} kcal</div>
+          <div className="hh-sf-package-tablewrap">
+            <table className="hh-sf-package-table">
+              <thead><tr><th>Nährwert</th><th>pro 100 {marketProduct.basis === 'ml' ? 'ml' : 'g'}</th><th>Dein Anteil ({marketPercent} %)</th></tr></thead>
+              <tbody>
+                {portionRow('Energie (kcal)', 'kcal', 0)}
+                {portionRow('Fett (g)', 'fat')}
+                {portionRow('davon gesättigte Fettsäuren (g)', 'saturated')}
+                {portionRow('Kohlenhydrate (g)', 'carbs')}
+                {portionRow('davon Zucker (g)', 'sugar')}
+                {portionRow('Ballaststoffe (g)', 'fiber')}
+                {portionRow('Eiweiß (g)', 'protein')}
+                {portionRow('Salz (g)', 'salt', 2)}
+              </tbody>
+            </table>
+          </div>
+          <button type="button" className="hh-btn primary" onClick={() => addPortion(marketProduct, portion.grams, marketPercent)}>
+            {marketPercent} % Packung übernehmen
+          </button>
+        </div>}
         <p className="hh-note">Daten von Open Food Facts (offen, kostenlos). Nährwerte gelten pro 100 g, wie der Hersteller sie angibt. Zutaten und Allergene werden gegen deine Ausschlüsse geprüft.</p>
       </>}
 
@@ -408,11 +468,11 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
       {mode !== 'quick' && lines.length > 0 && <div className="hh-sf-lines">
         {computed.map((l, i) => <div key={i} className="hh-sf-line">
           <div className="hh-sf-line-main">
-            <div className="hh-sf-line-name">{l.food.name}{l.food.brand ? ` · ${l.food.brand}` : ''}</div>
+            <div className="hh-sf-line-name">{l.food.name}{l.food.brand ? ` · ${l.food.brand}` : ''}{l.packageShare ? ` · ${l.packageShare} % Packung` : ''}</div>
             <div className="hh-sf-presets">{amountPresets(l.food).map(([qty, unit, label]) =>
               <button key={label} type="button" className="hh-chip" onClick={() => setLine(i, { qty, unit })}>{label}</button>)}
             </div>
-            <small className="hh-sf-fiber">Ballaststoffe {fmt(l.fiber_g, 1)} g</small>
+            <small className="hh-sf-fiber">Fett {fmt(l.fat_g, 1)} g (ges. {fmt(l.saturated_g, 1)} g) · KH {fmt(l.carbs_g, 1)} g (Zucker {fmt(l.sugar_g, 1)} g) · Eiweiß {fmt(l.protein_g, 1)} g · Ballaststoffe {fmt(l.fiber_g, 1)} g · Salz {fmt(l.salt_g, 2)} g</small>
           </div>
           <input className="hh-sf-qty" inputMode="decimal" value={l.qty} aria-label={`Menge ${l.food.name}`}
             onChange={e => setLine(i, { qty: e.target.value })} />
@@ -423,9 +483,25 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
           <button type="button" className="hh-iconbtn" onClick={() => removeLine(i)} aria-label={`${l.food.name} entfernen`}>✕</button>
         </div>)}
       </div>}
-      {mode !== 'quick' && lines.length > 0 && <div className="hh-sf-totals">
-        <b>{fmt(totals.kcal)} kcal</b>
-        <span>P {fmt(totals.protein_g)} g · KH {fmt(totals.carbs_g)} g · F {fmt(totals.fat_g)} g · Ballaststoffe {fmt(totals.fiber_g)} g</span>
+      {mode !== 'quick' && lines.length > 0 && <div className="hh-sf-package-tablewrap">
+        <table className="hh-sf-meal-table">
+          <thead><tr>
+            <th>Lebensmittel</th><th>Menge (g/ml)</th><th>Kalorien (kcal)</th><th>Eiweiß (g)</th>
+            <th>Fett (g)</th><th>Kohlenhydrate (g)</th><th>Ballaststoffe (g)</th>
+          </tr></thead>
+          <tbody>
+            {computed.map((l, i) => <tr key={i}>
+              <th scope="row">{l.food.name}{l.food.brand ? ` · ${l.food.brand}` : ''}</th>
+              <td>{fmt(l.grams, 1)}</td><td>{fmt(l.kcal)}</td><td>{fmt(l.protein_g, 1)}</td>
+              <td>{fmt(l.fat_g, 1)}</td><td>{fmt(l.carbs_g, 1)}</td><td>{fmt(l.fiber_g, 1)}</td>
+            </tr>)}
+          </tbody>
+          <tfoot><tr>
+            <th scope="row">GESAMT</th><td>{fmt(totals.grams, 1)}</td><td>{fmt(totals.kcal)}</td>
+            <td>{fmt(totals.protein_g, 1)}</td><td>{fmt(totals.fat_g, 1)}</td>
+            <td>{fmt(totals.carbs_g, 1)}</td><td>{fmt(totals.fiber_g, 1)}</td>
+          </tr></tfoot>
+        </table>
       </div>}
 
       {error && <div className="hh-error small" role="alert">{error}</div>}
