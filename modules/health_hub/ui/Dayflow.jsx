@@ -14,6 +14,7 @@ import {
   parseIcs, addDaysIso, weekdayOf, scheduleTime, calendarWindowFor, calendarNote,
 } from '../../../frontend/src/lib/dayflow.js'
 import { planWindow } from '../../../frontend/src/lib/training-window.js'
+import { autoMovesForWeek, applyAutoMoves, movesSummary } from '../../../frontend/src/lib/calendar-plan.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL, ICS_FILE_NAME } from '../../../frontend/src/lib/calendar-export.js'
 
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
@@ -162,10 +163,15 @@ export default function DayflowPanel({ today }) {
     const parsed = parseIcs(text)
     if (!parsed.length) { setMsg('Keine Termine in dieser Datei gefunden.'); return 0 }
     const merged = mergeEvents(events, parsed)
-    update(s => {
+    // A day the calendar just filled moves its session (lib/calendar-plan.js): first inside the
+    // same day, and when the whole day is gone, to the next free weekday. Written in the same
+    // update as the events, so the plan and the imported calendar never disagree.
+    let moved = []
+    useStore.getState().update(s => {
       s.calendar = { events: merged, lastSync: new Date().toISOString(), source: source || s.calendar?.source || null }
+      moved = applyAutoMoves(s, autoMovesForWeek(s, today), today)
     })
-    setMsg(`${parsed.length} Termin(e) aus ${source || 'dem Kalender'} übernommen.`)
+    setMsg(`${parsed.length} Termin(e) aus ${source || 'dem Kalender'} übernommen.` + (moved.length ? ' ' + movesSummary(moved) : ''))
     return parsed.length
   }
 

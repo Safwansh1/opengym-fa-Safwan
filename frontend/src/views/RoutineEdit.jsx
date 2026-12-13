@@ -519,6 +519,19 @@ export default function RoutineEdit() {
         options={POLICIES_FOR.reps.map(p => ({ value: p, label: t(POLICY_NAME[p]), subtitle: t(POLICY_DESC[p]) }))} />
       {/* Its folder in Plan (Q11): a block, a goal, or Archive. */}
       <RoutineFolderRow r={r} />
+      {/* Where it happens (lib/indoor-routines.js): indoor routines are shown in Plan's own
+          "Routine · Indoor" group and in the Los sheet's routine side, never among gym days. */}
+      <SelectRow icon="house" title="Ort" sheetTitle="Wo trainierst du diese Routine?"
+        value={r.kind === 'indoor' ? 'indoor' : r.kind === 'outdoor' ? 'outdoor' : 'gym'}
+        onChange={v => update(s => {
+          const routine = s.routines.find(x => x.id === id)
+          if (v === 'gym') { delete routine.kind; delete routine.atHome; delete routine.place } else routine.kind = v
+        })}
+        options={[
+          { value: 'gym', label: '🏋️ Fitnessstudio', subtitle: 'Mit Geräten und Hanteln' },
+          { value: 'outdoor', label: '🏃 Outdoor', subtitle: 'Laufen, draußen trainieren' },
+          { value: 'indoor', label: '🏠 Indoor · Zuhause', subtitle: 'Ohne Geräte, zu Hause' },
+        ]} />
       {/* How the routine runs (lib/circuit.js): set by set, or on the clock as one circuit. */}
       <SelectRow icon="stopwatch" title={t('Routine type')} sheetTitle={t('Routine type')} value={routineType} onChange={pickRoutineType}
         options={['regular', 'circuit', 'amrap', 'emom', 'intervals', 'runwalk'].map(v => ({ value: v, label: typeName(v), subtitle: t(v === 'regular' ? 'Set by set, at your own pace. Supersets welcome.' : MODE_HINT[v]) }))} />

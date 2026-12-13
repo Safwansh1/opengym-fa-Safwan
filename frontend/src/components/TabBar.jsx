@@ -13,6 +13,9 @@ import { useUI } from '../store/useUI.js'
 import { Button, Row } from './ui.jsx'
 import { useConnectionTrouble } from './SyncBanner.jsx'
 import { retapTab } from '../lib/scroll-top.js'
+import { startOrPreview } from './StartSheets.jsx'
+import { addIndoorRoutine, losGroups } from '../lib/indoor-routines.js'
+import { glyphOf } from '../lib/glyphs.js'
 
 // Module scope, not TabBar's render body. Declared inside it, `Tab` was a new function on every
 // render, so React saw a different component type each time and threw the button away and built a
@@ -29,19 +32,45 @@ function Tab({ active, icon, label, onClick, dot, tour }) {
 // How long a press on Start is held before it opens the picker instead (#930).
 export const START_HOLD_MS = 450
 
-/* The quick-start sheet behind a tap on Los (with no session running): outdoor
- * training with GPS (the old tap behaviour), a breathing exercise, sleep, or a
- * manual vital/meal entry in the Health Hub. A long press still opens the
- * workout picker, and with a session running Los resumes it directly. */
-function QuickStartSheet({ close, onOutdoor, nav }) {
+/* The quick-start sheet behind a tap on Los (with no session running). Routines and training sit
+ * on their own sides (lib/indoor-routines.js losGroups): the daily indoor routines, morning and
+ * evening without equipment, and the gym/outdoor sessions planned for today, plus GPS, breathing,
+ * sleep and a manual Health Hub entry. A long press still opens the workout picker, and with a
+ * session running Los resumes it directly. */
+export function QuickStartSheet({ close, onOutdoor, nav, today = todayISO() }) {
+  const S = useStore(s => s.S)
   const go = path => () => { close(); nav(path) }
+  const { indoor, training } = losGroups(S, today)
+  // A built-in routine is written into the plan on its first start, so its history begins with
+  // the session that actually ran. Custom indoor routines are already real routines.
+  const startIndoor = slot => {
+    close()
+    if (slot.builtIn) useStore.getState().update(s => { addIndoorRoutine(s, slot.slot) })
+    startOrPreview([slot.routineId])
+  }
   return <>
     <h3>Schnellstart</h3>
-    <Row icon="figureRun" iconTint="var(--green)" title="Outdoor-Training & GPS" accessory="chevron" onClick={onOutdoor} />
-    <Row icon="heart" iconTint="var(--red)" title="Atemübung starten" accessory="chevron" onClick={go('/health-hub/breathing')} />
-    <Row icon="moon" iconTint="var(--indigo)" title="Schlaf aufzeichnen" accessory="chevron" onClick={go('/health-hub/sleep')} />
-    <Row icon="plus" iconTint="var(--acc)" title="Vitalwert / Mahlzeit eintragen" accessory="chevron" onClick={go('/health-hub/manual')} />
-    <Row icon="flame" iconTint="var(--orange)" title="Stay Fit · Kalorien & Puffer" accessory="chevron" onClick={go('/health-hub/stayfit')} />
+    <h4 className="sec">🏠 Routinen <span className="dim">· Indoor, Zuhause, ohne Geräte</span></h4>
+    <div className="list menu-list" style={{ marginBottom: 14 }}>
+      {indoor.map(slot => <Row key={slot.id} icon={glyphOf(slot.emoji)} iconTint="var(--teal)"
+        title={slot.short || slot.title}
+        subtitle={[slot.start && (slot.end ? `${slot.start} bis ${slot.end} Uhr` : `${slot.start} Uhr`), slot.minutes ? `${slot.minutes} Min.` : null, slot.builtIn ? null : 'Eigene Routine'].filter(Boolean).join(' · ')}
+        accessory="chevron" onClick={() => startIndoor(slot)} />)}
+    </div>
+    <h4 className="sec">🏋️ / 🏃 Trainings <span className="dim">· Fitnessstudio & Outdoor</span></h4>
+    <div className="list menu-list" style={{ marginBottom: 14 }}>
+      {training.map(slot => <Row key={slot.id} icon={glyphOf(slot.emoji)} iconTint="var(--acc)"
+        title={slot.title} subtitle={slot.subtitle} accessory="chevron"
+        onClick={() => { close(); startOrPreview(slot.routineIds) }} />)}
+      <Row icon="figureRun" iconTint="var(--green)" title="Outdoor-Training & GPS" accessory="chevron" onClick={onOutdoor} />
+    </div>
+    <h4 className="sec">Health Hub</h4>
+    <div className="list menu-list" style={{ marginBottom: 14 }}>
+      <Row icon="heart" iconTint="var(--red)" title="Atemübung starten" accessory="chevron" onClick={go('/health-hub/breathing')} />
+      <Row icon="moon" iconTint="var(--indigo)" title="Schlaf aufzeichnen" accessory="chevron" onClick={go('/health-hub/sleep')} />
+      <Row icon="plus" iconTint="var(--acc)" title="Vitalwert / Mahlzeit eintragen" accessory="chevron" onClick={go('/health-hub/manual')} />
+      <Row icon="flame" iconTint="var(--orange)" title="Stay Fit · Kalorien & Puffer" accessory="chevron" onClick={go('/health-hub/stayfit')} />
+    </div>
     <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>
   </>
 }

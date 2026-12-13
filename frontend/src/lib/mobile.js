@@ -16,6 +16,8 @@ import { NUDGE_COPY, lineIndex, nudgeFor, nudgeMinute, toneOf } from './nudge.js
 import { excusedOn } from './day-notes.js'
 import { stateJson } from './state-json.js'
 import { buildCheckinNotifications, checkinNames, reminderOf, CHECKIN_WINDOW_DAYS, CHECKIN_ID_BASE } from './checkin-reminder.js'
+import { buildIndoorNotifications, indoorNotificationIds } from './indoor-routines.js'
+import { buildMoveNotifications, MOVE_ID_BASE, MOVE_WINDOW_DAYS } from './calendar-plan.js'
 
 export const MOBILE = import.meta.env.VITE_MOBILE === '1'
 
@@ -251,13 +253,19 @@ export async function syncReminder(S, interactive = false) {
       ...Array.from({ length: REMINDER_WINDOW_DAYS }, (_, d) => ({ id: REMINDER_ID_BASE + d })),
       ...Array.from({ length: NUDGE_WINDOW_DAYS }, (_, d) => ({ id: NUDGE_ID_BASE + d })),
       ...Array.from({ length: CHECKIN_WINDOW_DAYS }, (_, d) => ({ id: CHECKIN_ID_BASE + d })),
+      ...indoorNotificationIds(S).map(id => ({ id })),
+      ...Array.from({ length: MOVE_WINDOW_DAYS }, (_, d) => ({ id: MOVE_ID_BASE + d })),
     ] }).catch(() => {})
     const r = S.reminder
     // The check-in reminder (lib/checkin-reminder.js) is its own switch: on without the workout one.
     const checkin = reminderOf(S).on
+    // The indoor routines (lib/indoor-routines.js) and the calendar's automatic moves are their own
+    // notifications too: they do not ride on the workout reminder's switch.
+    const indoor = buildIndoorNotifications(S)
+    const moves = buildMoveNotifications(S)
     // The background check (lib/nudge-check.js) follows what is scheduled: nothing, nothing to check.
     const check = notifications => import('./nudge-check.js').then(m => m.armNudgeCheck(S, notifications)).catch(() => {})
-    if (!r?.on && !checkin) { await check([]); return true }
+    if (!r?.on && !checkin && !indoor.length && !moves.length) { await check([]); return true }
     let perm = await LocalNotifications.checkPermissions()
     if (perm.display !== 'granted' && interactive) perm = await LocalNotifications.requestPermissions()
     if (perm.display !== 'granted') { await check([]); return false }
@@ -266,9 +274,9 @@ export async function syncReminder(S, interactive = false) {
     const notifications = onChannel(r?.on ? [...buildReminderNotifications(S), ...buildNudgeNotifications(S)] : [], workoutCh)
     const checkins = onChannel(checkin ? buildCheckinNotifications(S, { t, names: keys => checkinNames(S, keys, t) }) : [], checkinCh)
     // Exact when Android allows it; the "Alarms & reminders" screen only from the Settings switch (lib/exact-alarm.js).
-    if (notifications.length || checkins.length) {
+    if (notifications.length || checkins.length || indoor.length || moves.length) {
       const { withoutAlarmPrompt } = await import('./exact-alarm.js')
-      await LocalNotifications.schedule({ notifications: await withoutAlarmPrompt(LocalNotifications, [...notifications, ...checkins], { prompt: interactive }) })
+      await LocalNotifications.schedule({ notifications: await withoutAlarmPrompt(LocalNotifications, [...notifications, ...checkins, ...indoor, ...moves], { prompt: interactive }) })
     }
     await check(notifications)
     return true

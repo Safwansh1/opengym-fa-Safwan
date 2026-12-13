@@ -12,7 +12,7 @@ import {
 import Icon from '../components/Icon.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { SeasonDeco } from '../components/Seasonal.jsx'
-import { Button, Row, Section, Segmented } from '../components/ui.jsx'
+import { Button, Row, Section, Segmented, Switch } from '../components/ui.jsx'
 import SwipeRow from '../components/SwipeRow.jsx'
 import { copyRoutine, deleteRoutine, restoreRoutine, routineSnapshot } from '../lib/routines.js'
 import MiniBodyMap from '../components/MiniBodyMap.jsx'
@@ -39,6 +39,9 @@ import { routineSources } from '../lib/session-routines.js'
 import { planWindow, routinesWindow, windowLabel, fmtHHMM } from '../lib/training-window.js'
 import { calendarWindowFor, calendarNote, addDaysIso } from '../lib/dayflow.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../lib/calendar-export.js'
+import { indoorSlots, indoorGroup, addIndoorRoutine, indoorNotifyOn } from '../lib/indoor-routines.js'
+import { autoMovesForWeek, moveNote } from '../lib/calendar-plan.js'
+import { startOrPreview } from '../components/StartSheets.jsx'
 import { aiProgramSheet } from '../components/AiProgramStudio.jsx'
 import { NutritionPlanView, PlanShoppingView } from '../components/PlanNutrition.jsx'
 
@@ -390,6 +393,8 @@ function Schedule({ S, update, nav, mode }) {
         onClick={() => nav('/health-hub/account?sub=tagesablauf')} />
     </Section>
 
+    <IndoorSection S={S} update={update} nav={nav} />
+
     {!S.routines.length && <EmptyState className="plan-empty" icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
       <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
       <Button variant="plain" icon="plus" onClick={() => newRoutine(update, nav)}>{t('New routine')}</Button>
@@ -487,6 +492,8 @@ function Schedule({ S, update, nav, mode }) {
         accessory="chevron" onClick={() => { exportPlanIcs(S); if (typeof window !== 'undefined') window.open(GOOGLE_CALENDAR_IMPORT_URL, '_blank', 'noopener') }} />
     </Section>}
 
+    <CalendarMoves S={S} />
+
     {/* Weekly muscle volume is analysis: it moved to Stats, next to Muscle balance. Stats only
         shows that card once there is a routine, so the link waits for one too. */}
     {S.routines.length > 0 && <Section className="plan-link">
@@ -494,6 +501,69 @@ function Schedule({ S, update, nav, mode }) {
         accessory="chevron" onClick={() => nav('/stats?focus=weekly-volume')} />
     </Section>}
   </>
+}
+
+/* ============================== Indoor routines ============================== */
+
+// The daily morning and evening routine (lib/indoor-routines.js). They are not weekday sessions:
+// they happen every day, need no equipment, and their times live here, apart from `week`. The
+// first Start writes the routine into S.routines, so its sets and history begin there; until
+// then the plan only shows it.
+function IndoorSection({ S, update, nav }) {
+  const slots = indoorSlots(S)
+  const custom = indoorGroup(S).filter(x => !x.builtIn)
+  const start = slot => {
+    if (slot.builtIn) update(s => { addIndoorRoutine(s, slot.slot) })
+    const id = slot.routineId
+    const routine = useStore.getState().S.routines.find(r => r.id === id)
+    if (routine && (routine.ex || []).length) startOrPreview([id])
+    else nav('/plan/r/' + id)
+  }
+  const setTime = (slot, key, value) => value && update(s => {
+    const cur = s.indoorTimes?.[slot.slot] || { start: slot.start, end: slot.end }
+    s.indoorTimes = { ...(s.indoorTimes || {}), [slot.slot]: { ...cur, [key]: value } }
+    // A routine already started keeps its window here too, so the plan, the .ics export and the
+    // reminder all read the same time.
+    const routine = s.routines.find(r => r.id === slot.id)
+    if (routine) { if (key === 'start') routine.winStart = value; else routine.winEnd = value }
+  })
+  return <Section className="plan-indoor" tour="plan-indoor"
+    title="🏠 Routine · Indoor (Zuhause, ohne Geräte)"
+    footer="Jeden Tag, ohne Geräte. Die Zeiten kannst du frei anpassen; die Erinnerung auf dem Handy folgt ihnen.">
+    {slots.map(slot => <div key={slot.slot} className="item plan-indoor-row">
+      <span className="lrow-i"><Icon name={slot.emoji} /></span>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="tt">{slot.title}</div>
+        <div className="ss">{slot.focus} · {slot.minutes} Min.</div>
+      </div>
+      <div className="row plan-indoor-times">
+        <input type="time" className="timef" value={slot.start} aria-label={slot.title + ' · von'}
+          onChange={e => setTime(slot, 'start', e.target.value)} />
+        <input type="time" className="timef" value={slot.end} aria-label={slot.title + ' · bis'}
+          onChange={e => setTime(slot, 'end', e.target.value)} />
+      </div>
+      <Button size="sm" variant="tinted" icon="play" aria-label={t('Start {0}', slot.title)} onClick={() => start(slot)}>{t('Start')}</Button>
+    </div>)}
+    {custom.map(r => <Row key={r.id} icon="house" iconTint="var(--teal)" title={r.title}
+      subtitle={r.start ? r.start + (r.end ? ' bis ' + r.end : '') : 'Indoor · ohne Geräte'}
+      accessory="chevron" onClick={() => nav('/plan/r/' + r.id)} />)}
+    <Row icon="bell" iconTint="var(--indigo)" title="Erinnerung für die Routinen"
+      subtitle="Morgens und abends zur eingestellten Zeit auf dem Handy">
+      <Switch checked={indoorNotifyOn(S)} onChange={v => update(s => { s.indoorNotify = v })} />
+    </Row>
+  </Section>
+}
+
+// What the imported calendar does to the week (lib/calendar-plan.js): a blocked day is moved to
+// the next free one, and the row says where it went. Importing is in Konto → Tagesablauf.
+function CalendarMoves({ S }) {
+  const moves = autoMovesForWeek(S, todayISO())
+  if (!moves.length) return null
+  return <Section className="plan-moves" title="📅 Kalender & Verschiebungen"
+    footer="Belegte Tage werden beim Kalender-Import automatisch übersprungen und das Training auf den nächsten freien Tag gelegt.">
+    {moves.map((m, i) => <Row key={m.from + ':' + i} icon="calendar" iconTint="var(--orange)"
+      title={(m.names || []).join(' + ') || t('Training')} subtitle={moveNote(m)} />)}
+  </Section>
 }
 
 /* ================================ Routines ================================ */

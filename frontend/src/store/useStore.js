@@ -104,6 +104,14 @@ export const DEF = {
   // ({ [iso]: minutes }) the “später trainieren” press writes. Only the Home reminder and
   // the plan read them; the workout itself starts whenever it starts.
   trainWindow: { start: '17:30', end: '19:00' }, trainSnooze: {},
+  // The two daily indoor routines (lib/indoor-routines.js): the times the person gives them, in
+  // HH:MM, and whether the phone reminds them. They are not weekdays and not gym sessions, so
+  // they live apart from `week`; absent means the defaults (07:15 and 22:15) and notifications on.
+  indoorTimes: {
+    morning: { start: '07:15', end: '07:25' },
+    evening: { start: '22:15', end: '22:30' },
+  },
+  indoorNotify: true,
   // Daily flow & calendar (lib/dayflow.js): the work day that leaves the free time for training,
   // and the imported calendar events that can move a session. Both sync with the profile; the
   // defaults describe someone with no fixed job, so an older profile reads exactly as before.

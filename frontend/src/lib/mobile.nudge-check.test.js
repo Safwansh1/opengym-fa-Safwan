@@ -20,18 +20,27 @@ const S = reminder => ({ reminder, routines: [{ id: 'push', name: 'Push' }], wee
 beforeEach(() => { mocks.perm = 'granted'; mocks.schedule.mockClear(); mocks.arm.mockClear() })
 
 describe('syncReminder and the background check', () => {
-  it('hands over exactly what it scheduled', async () => {
+  it('hands the check the workout reminders, and schedules the indoor routines beside them', async () => {
     const state = S({ on: true, nudge: true, time: '08:00' })
     expect(await syncReminder(state)).toBe(true)
     const scheduled = mocks.schedule.mock.calls[0][0].notifications
-    expect(scheduled.length).toBeGreaterThan(0)
-    expect(mocks.arm).toHaveBeenCalledWith(state, scheduled)
+    const handed = mocks.arm.mock.calls[0][1]
+    // The routine reminders are theirs (lib/indoor-routines.js), not workout-day reminders: the
+    // background check is armed with the workout side only.
+    expect(handed.length).toBeGreaterThan(0)
+    expect(handed.length).toBeLessThan(scheduled.length)
+    for (const n of handed) expect(scheduled).toContain(n)
+    expect(scheduled.some(n => n.title.includes('Routine'))).toBe(true)
   })
   it('the reminder off, or no permission: the check is handed nothing', async () => {
     await syncReminder(S({ on: false }))
     mocks.perm = 'denied'
     await syncReminder(S({ on: true, nudge: true, time: '08:00' }))
     expect(mocks.arm.mock.calls.map(c => c[1])).toEqual([[], []])
-    expect(mocks.schedule).not.toHaveBeenCalled()
+    // With the workout reminder off the indoor routines still go off (their own switch), so only
+    // the denied second call schedules nothing.
+    expect(mocks.schedule).toHaveBeenCalledTimes(1)
+    const only = mocks.schedule.mock.calls[0][0].notifications
+    expect(only.every(n => n.title.includes('Routine'))).toBe(true)
   })
 })
