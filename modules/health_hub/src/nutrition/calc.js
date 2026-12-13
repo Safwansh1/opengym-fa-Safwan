@@ -59,7 +59,8 @@ export function nutrientsOf(food, qty, unit = 'g') {
     kcal: round(positive(food?.kcal100) * factor),
     protein_g: round(positive(food?.protein100) * factor, 1),
     carbs_g: round(positive(food?.carbs100) * factor, 1),
-    fat_g: round(positive(food?.fat100) * factor, 1)
+    fat_g: round(positive(food?.fat100) * factor, 1),
+    fiber_g: round(positive(food?.fiber100) * factor, 1)
   }
 }
 
@@ -69,11 +70,13 @@ export function sumNutrients(parts = []) {
     protein_g: s.protein_g + positive(p?.protein_g),
     carbs_g: s.carbs_g + positive(p?.carbs_g),
     fat_g: s.fat_g + positive(p?.fat_g),
+    fiber_g: s.fiber_g + positive(p?.fiber_g),
     grams: s.grams + positive(p?.grams)
-  }), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, grams: 0 })
+  }), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, grams: 0 })
   return {
     kcal: round(total.kcal), protein_g: round(total.protein_g, 1),
-    carbs_g: round(total.carbs_g, 1), fat_g: round(total.fat_g, 1), grams: round(total.grams, 1)
+    carbs_g: round(total.carbs_g, 1), fat_g: round(total.fat_g, 1),
+    fiber_g: round(total.fiber_g, 1), grams: round(total.grams, 1)
   }
 }
 
@@ -172,7 +175,8 @@ export function recipeNutrition(recipe, foods = []) {
       kcal: round(total.kcal / servings),
       protein_g: round(total.protein_g / servings, 1),
       carbs_g: round(total.carbs_g / servings, 1),
-      fat_g: round(total.fat_g / servings, 1)
+      fat_g: round(total.fat_g / servings, 1),
+      fiber_g: round(total.fiber_g / servings, 1)
     }
   }
 }
@@ -187,7 +191,8 @@ export function scaledIngredients(recipe, people = recipe?.servings || 1, foods 
     kcal: round(positive(l.kcal) * factor),
     protein_g: round(positive(l.protein_g) * factor, 1),
     carbs_g: round(positive(l.carbs_g) * factor, 1),
-    fat_g: round(positive(l.fat_g) * factor, 1)
+    fat_g: round(positive(l.fat_g) * factor, 1),
+    fiber_g: round(positive(l.fiber_g) * factor, 1)
   }))
 }
 
@@ -200,7 +205,8 @@ export function portionNutrition(recipe, portions = 1, foods = []) {
     kcal: round(per.kcal * f),
     protein_g: round(per.protein_g * f, 1),
     carbs_g: round(per.carbs_g * f, 1),
-    fat_g: round(per.fat_g * f, 1)
+    fat_g: round(per.fat_g * f, 1),
+    fiber_g: round((per.fiber_g || 0) * f, 1)
   }
 }
 

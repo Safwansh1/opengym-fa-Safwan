@@ -17,14 +17,14 @@ test('gramsFor understands g, kg, ml, litre and pieces', () => {
   assert.equal(calc.gramsFor(200, 'g'), 200)
   assert.equal(calc.gramsFor(1, 'kg'), 1000)
   assert.equal(calc.gramsFor(1, 'Liter'), 1000)
-  assert.equal(calc.gramsFor(2, 'Stück', egg), 116)
+  assert.equal(calc.gramsFor(2, 'Stück', egg), 110)
 })
 
 test('nutrientsOf prorates per 100 g and rounds', () => {
   const chicken = FOOD_BY_ID.get('chicken_breast')
   const n = calc.nutrientsOf(chicken, 150, 'g')
-  assert.equal(n.kcal, 177) // 118 * 1.5
-  assert.equal(n.protein_g, 36)
+  assert.equal(n.kcal, 164) // 109 * 1.5 (BLS 4.0 chicken breast)
+  assert.equal(n.protein_g, 34.7)
   assert.equal(n.grams, 150)
 })
 

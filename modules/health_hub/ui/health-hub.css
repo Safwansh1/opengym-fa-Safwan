@@ -900,3 +900,42 @@
 /* The personal line on a recipe card: what YOU eat of it, from the two-stage calculator. */
 .hh-sf-mine { color: var(--label-2) !important; }
 .hh-sf-mine b { color: var(--acc-ink); }
+
+/* WHO BMI calculator and reference matrix (components/WhoBmi.jsx) */
+.hh-bmi { display: flex; flex-direction: column; gap: 10px; }
+.hh-bmi-result { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.hh-bmi-result > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2, transparent); }
+.hh-bmi-result span { color: var(--label-3); font-size: var(--fs-caption, .72rem); }
+.hh-bmi-result b { font-size: var(--fs-body, 1rem); font-variant-numeric: tabular-nums; }
+.hh-bmi-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--label-2); font-size: var(--fs-caption, .72rem); }
+.hh-bmi-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hh-bmi-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.hh-bmi-toggle { align-self: flex-start; text-align: start; }
+.hh-bmi-tablewrap { max-height: 360px; overflow: auto; border: 1px solid var(--sep); border-radius: 12px; }
+.hh-bmi-table { border-collapse: separate; border-spacing: 0; font-size: var(--fs-caption, .68rem); font-variant-numeric: tabular-nums; }
+.hh-bmi-table th, .hh-bmi-table td { padding: 4px 6px; text-align: center; white-space: nowrap; }
+.hh-bmi-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface, #111); color: var(--label-3); font-weight: 600; }
+.hh-bmi-table tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface, #111); color: var(--label-2); font-weight: 500; text-align: start; }
+.hh-bmi-table thead th:first-child { left: 0; z-index: 2; }
+.hh-bmi-table td { min-width: 28px; height: 22px; }
+.hh-bmi-table tr.own th, .hh-bmi-table tr.own td { box-shadow: inset 0 0 0 1px var(--label-3); }
+.hh-bmi-table td.pick { box-shadow: inset 0 0 0 2px var(--label); }
+
+/* Supermarkt & Barcode tab of the ingredient builder */
+.hh-sf-market { display: flex; flex-direction: column; gap: 8px; }
+.hh-sf-market-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: var(--surface-2, transparent); }
+.hh-sf-market-row img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; }
+.hh-sf-market-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hh-sf-market-main b { font-size: var(--fs-footnote, .8rem); overflow: hidden; text-overflow: ellipsis; }
+.hh-sf-market-main small { color: var(--label-3); font-size: var(--fs-caption, .68rem); }
+.hh-sf-nutriscore { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; font-weight: 700; font-size: .7rem; color: #111; }
+.hh-sf-nutriscore.ns-a { background: #1e9e4a; color: #fff; }
+.hh-sf-nutriscore.ns-b { background: #7bc043; }
+.hh-sf-nutriscore.ns-c { background: #f5c542; }
+.hh-sf-nutriscore.ns-d { background: #f08c2e; }
+.hh-sf-nutriscore.ns-e { background: #e04b3a; }
+.hh-sf-warn { color: #fbbf24; font-size: var(--fs-caption, .7rem); line-height: 1.35; }
+.hh-sf-barcode { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; }
+.hh-sf-barcode video { width: 100%; max-height: 220px; border-radius: 12px; background: #000; }
+.hh-sf-import { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.hh-sf-fiber { color: var(--label-3); font-size: var(--fs-caption, .68rem); }

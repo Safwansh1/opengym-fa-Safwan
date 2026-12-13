@@ -18,6 +18,7 @@ import { streakInfo } from '../../../frontend/src/lib/streak.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../../../frontend/src/lib/calendar-export.js'
 import { startFlow } from '../../../frontend/src/sheets.jsx'
 import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
+import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
@@ -1399,6 +1400,10 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
           ]}
           centerValue={bodyComp.body_fat != null ? `${fmt(bodyComp.body_fat, 1)} %` : '-'} centerLabel="Körperzusammensetzung" />
       </div>}
+      <div className="hh-bsection">
+        <h3>WHO BMI-Rechner &amp; Tabelle</h3>
+        <WhoBmi heightCm={heightCm || ''} weightKg={periodRow.weight_kg ?? overview.weight?.kg ?? ''} />
+      </div>
       <div className="hh-bsection">
         <h3>Stay Fit · Kaloriendefizit</h3>
         <div className="hh-breakdown">

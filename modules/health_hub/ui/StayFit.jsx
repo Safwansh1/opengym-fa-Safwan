@@ -61,12 +61,21 @@ const unitOptions = food => {
 const amountPresets = food => {
   const base = food?.basis === 'ml' ? 'ml' : 'g'
   const out = []
+  const seen = new Set()
+  const push = (qty, unit, label) => {
+    const key = `${qty}|${unit}`
+    if (!(Number(qty) > 0) || seen.has(key)) return
+    seen.add(key)
+    out.push([qty, unit, label])
+  }
+  if (Number(food?.exampleGrams) > 0) push(Number(food.exampleGrams), base, food.exampleLabel || `${food.exampleGrams} ${base}`)
   if (Number(food?.gramsPerPiece) > 0) {
     const label = food.pieceLabel || 'Stück'
-    out.push([0.5, label, `½ ${label}`], [1, label, `1 ${label}`])
+    push(0.5, label, `½ ${label}`)
+    push(1, label, `1 ${label}`)
   }
-  if (base === 'ml') out.push([100, 'ml', '100 ml'], [1, 'Liter', '1 Liter'])
-  else out.push([100, 'g', '100 g'], [250, 'g', '250 g'])
+  if (base === 'ml') { push(100, 'ml', '100 ml'); push(1, 'Liter', '1 Liter') }
+  else { push(100, 'g', '100 g'); push(250, 'g', '250 g') }
   return out
 }
 const gramsOf = (qty, unit, food) => {
@@ -83,13 +92,15 @@ const lineNutrients = (food, qty, unit) => {
     kcal: Math.round((Number(food?.kcal100) || 0) * f),
     protein_g: Math.round((Number(food?.protein100) || 0) * f * 10) / 10,
     carbs_g: Math.round((Number(food?.carbs100) || 0) * f * 10) / 10,
-    fat_g: Math.round((Number(food?.fat100) || 0) * f * 10) / 10
+    fat_g: Math.round((Number(food?.fat100) || 0) * f * 10) / 10,
+    fiber_g: Math.round((Number(food?.fiber100) || 0) * f * 10) / 10
   }
 }
 const sumLines = lines => lines.reduce((s, l) => ({
   kcal: s.kcal + (Number(l.kcal) || 0), protein_g: s.protein_g + (Number(l.protein_g) || 0),
-  carbs_g: s.carbs_g + (Number(l.carbs_g) || 0), fat_g: s.fat_g + (Number(l.fat_g) || 0)
-}), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 })
+  carbs_g: s.carbs_g + (Number(l.carbs_g) || 0), fat_g: s.fat_g + (Number(l.fat_g) || 0),
+  fiber_g: s.fiber_g + (Number(l.fiber_g) || 0)
+}), { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 })
 
 /* ------------------------------------------------------------------ gauge */
 
@@ -155,7 +166,18 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
   const [busy, setBusy] = useState(false)
   const [quick, setQuick] = useState({ name: '', kcal: defaultKcal > 0 ? String(Math.round(defaultKcal)) : '', protein: '', carbs: '', fat: '' })
   const [mealSlot, setMealSlot] = useState(slot)
+  const [foodRefresh, setFoodRefresh] = useState(0)
+  const [importMsg, setImportMsg] = useState('')
+  const [marketQuery, setMarketQuery] = useState('')
+  const [marketResults, setMarketResults] = useState([])
+  const [marketBusy, setMarketBusy] = useState(false)
+  const [marketMsg, setMarketMsg] = useState('')
+  const [barcode, setBarcode] = useState('')
+  const [scanning, setScanning] = useState(false)
   const searchTimer = useRef(null)
+  const importRef = useRef(null)
+  const videoRef = useRef(null)
+  const streamRef = useRef(null)
 
   useEffect(() => {
     clearTimeout(searchTimer.current)
@@ -163,19 +185,114 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
       getJson(`nutrition/foods?q=${encodeURIComponent(query)}`).then(d => setFoods(d.foods || [])).catch(e => setError(e.message))
     }, 180)
     return () => clearTimeout(searchTimer.current)
-  }, [query])
+  }, [query, foodRefresh])
 
   const addFood = food => {
     setLines(ls => {
-      const hit = ls.find(l => String(l.food.id) === String(food.id) && l.unit === unitOptions(food)[0])
-      if (hit) return ls.map(l => (l === hit ? { ...l, qty: (Number(l.qty) || 0) + 100 } : l))
-      return [...ls, { food, qty: 100, unit: unitOptions(food)[0] }]
+      const unit = unitOptions(food)[0]
+      const hit = ls.find(l => String(l.food.id) === String(food.id) && l.unit === unit)
+      const step = ['g', 'ml'].includes(String(unit).toLowerCase()) ? 100 : 1
+      if (hit) return ls.map(l => (l === hit ? { ...l, qty: (Number(l.qty) || 0) + step } : l))
+      return [...ls, { food, qty: Number(food.exampleGrams) > 0 && ['g', 'ml'].includes(String(unit).toLowerCase()) ? Number(food.exampleGrams) : 100, unit }]
     })
+    setMarketMsg('')
   }
   const setLine = (idx, patch) => setLines(ls => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)))
   const removeLine = idx => setLines(ls => ls.filter((_, i) => i !== idx))
   const computed = lines.map(l => ({ ...l, ...lineNutrients(l.food, l.qty, l.unit) }))
   const totals = sumLines(computed)
+
+  const importCsv = async file => {
+    if (!file) return
+    setImportMsg('Import läuft…')
+    setError('')
+    try {
+      const text = await file.text()
+      const out = await sendJson('nutrition/foods/import', 'POST', { csv: text })
+      setImportMsg(out.imported
+        ? `${out.imported} Lebensmittel importiert${out.skipped ? `, ${out.skipped} Zeilen übersprungen` : ''}.`
+        : 'Keine gültige Zeile gefunden. Erwartet: Lebensmittel;Kategorie;kcal;Eiweiß;Fett;Kohlenhydrate;Ballaststoffe;Beispielportion')
+      setFoodRefresh(v => v + 1)
+      setQuery('')
+    } catch (e) { setImportMsg(`Import fehlgeschlagen: ${e.message}`) }
+    finally { if (importRef.current) importRef.current.value = '' }
+  }
+
+  const stopScan = () => {
+    setScanning(false)
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop())
+      streamRef.current = null
+    }
+  }
+
+  const loadBarcode = async code => {
+    const value = String(code || barcode).trim()
+    if (!/^\d{6,14}$/.test(value)) { setMarketMsg('Bitte eine gültige EAN eintippen (6 bis 14 Ziffern).'); return }
+    stopScan()
+    setMarketBusy(true); setMarketMsg(''); setMarketResults([])
+    try {
+      const out = await getJson(`nutrition/barcode/${value}`)
+      setMarketResults([out.product])
+      setBarcode(value)
+    } catch (e) { setMarketMsg(e.message) } finally { setMarketBusy(false) }
+  }
+
+  const startScan = async () => {
+    if (typeof window === 'undefined' || !('BarcodeDetector' in window)) {
+      setMarketMsg('Dieser Browser kann keinen Barcode scannen. EAN bitte manuell eintippen.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      streamRef.current = stream
+      setMarketMsg('')
+      setScanning(true)
+    } catch { setMarketMsg('Kamera nicht verfügbar. EAN bitte manuell eintippen.') }
+  }
+
+  useEffect(() => {
+    const term = marketQuery.trim()
+    if (term.length < 2) { setMarketResults([]); return }
+    const timer = setTimeout(async () => {
+      setMarketBusy(true); setMarketMsg('')
+      try {
+        const out = await getJson(`nutrition/search?q=${encodeURIComponent(term)}`)
+        setMarketResults(out.products || [])
+        if (!(out.products || []).length) setMarketMsg('Kein Produkt gefunden. Andere Schreibweise oder den Barcode probieren.')
+      } catch (e) { setMarketMsg(e.message) } finally { setMarketBusy(false) }
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [marketQuery])
+
+  useEffect(() => {
+    if (!scanning) return
+    const video = videoRef.current
+    const stream = streamRef.current
+    if (!video || !stream) return
+    video.srcObject = stream
+    video.play().catch(() => {})
+    let alive = true
+    let detector = null
+    try { detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] }) }
+    catch { try { detector = new window.BarcodeDetector() } catch { detector = null } }
+    const tick = async () => {
+      if (!alive || !detector) return
+      try {
+        const codes = await detector.detect(video)
+        if (codes?.length) { alive = false; stopScan(); loadBarcode(codes[0].rawValue); return }
+      } catch { /* the next frame may be ready */ }
+      if (alive) setTimeout(tick, 350)
+    }
+    tick()
+    return () => {
+      alive = false
+      if (streamRef.current === stream) {
+        stream.getTracks().forEach(t => t.stop())
+        streamRef.current = null
+      }
+    }
+  }, [scanning]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     setError('')
@@ -192,14 +309,43 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
       } else {
         if (!lines.length) throw new Error('Noch keine Zutat.')
         await sendJson('nutrition/meals', 'POST', {
-          day, slot: mealSlot, source: 'builder',
-          items: lines.map(l => ({ foodId: l.food.id, qty: Number(l.qty) || 0, unit: l.unit }))
+          day, slot: mealSlot, source: mode === 'market' || mode === 'search' ? 'builder' : 'manual',
+          items: lines.map(l => {
+            const f = l.food
+            const base = { qty: Number(l.qty) || 0, unit: l.unit }
+            if (f.source === 'off' || String(f.id || '').startsWith('off_')) {
+              return {
+                ...base, name: f.brand ? `${f.name} (${f.brand})` : f.name,
+                kcal100: f.kcal100, protein100: f.protein100,
+                carbs100: f.carbs100, fat100: f.fat100, fiber100: f.fiber100
+              }
+            }
+            return { ...base, foodId: f.id }
+          })
         })
       }
       onSaved?.()
       onClose?.()
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
+
+  const foodRow = f => <button key={f.id} type="button" className="hh-sf-food" onClick={() => addFood(f)}>
+    <span>{f.name}{f.brand ? <small> · {f.brand}</small> : ''}</span>
+    <small>{f.category ? `${f.category} · ` : ''}{fmt(f.kcal100)} kcal · P {fmt(f.protein100, 1)} · KH {fmt(f.carbs100, 1)} · F {fmt(f.fat100, 1)} · B {fmt(f.fiber100, 1)} g / 100 {f.basis === 'ml' ? 'ml' : 'g'}{f.exampleLabel ? ` · ${f.exampleLabel}` : ''}</small>
+  </button>
+
+  const marketRow = p => <div key={p.id || p.barcode} className="hh-sf-market-row">
+    {p.image ? <img src={p.image} alt="" loading="lazy" /> : <span aria-hidden="true" />}
+    <div className="hh-sf-market-main">
+      <b>{p.name}{p.brand ? ` · ${p.brand}` : ''}</b>
+      <small>{fmt(p.kcal100)} kcal · P {fmt(p.protein100, 1)} g · KH {fmt(p.carbs100, 1)} g (Zucker {fmt(p.sugar100, 1)} g) · F {fmt(p.fat100, 1)} g · Ballaststoffe {fmt(p.fiber100, 1)} g · Salz {fmt(p.salt100, 1)} g / 100 g</small>
+      {(p.warnings || []).length > 0 && <span className="hh-sf-warn" role="alert">⚠️ Enthält ausgeschlossene Zutat: {p.warnings.map(w => w.label).join(', ')}</span>}
+    </div>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+      {p.nutriscore && <span className={`hh-sf-nutriscore ns-${p.nutriscore}`}>{p.nutriscore.toUpperCase()}</span>}
+      <button type="button" className="hh-chip" aria-label={`${p.name} hinzufügen`} disabled={p.kcal100 == null} onClick={() => addFood(p)}>+</button>
+    </div>
+  </div>
 
   return <div className="hh-sheet-back" onClick={onClose}>
     <div className="hh-sheet hh-sf-sheet" role="dialog" aria-modal="true" aria-label="Mahlzeit eintragen" onClick={e => e.stopPropagation()}>
@@ -208,7 +354,7 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
         <button type="button" className="hh-iconbtn" onClick={onClose} aria-label="Schließen">✕</button>
       </div>
       <div className="hh-seg" role="group" aria-label="Eingabeart">
-        {[['search', 'Zutaten'], ['quick', 'Schnell']].map(([id, label]) =>
+        {[['search', 'Zutaten'], ['market', '🛒 Supermarkt & Barcode'], ['quick', 'Schnell']].map(([id, label]) =>
           <button key={id} type="button" className={'hh-seg-btn' + (mode === id ? ' on' : '')} onClick={() => setMode(id)}>{label}</button>)}
       </div>
       <div className="hh-form-row" style={{ marginTop: 8 }}>
@@ -220,43 +366,66 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
         <label className="hh-field"><span>Tag</span><input type="date" value={day} readOnly /></label>
       </div>
 
-      {mode === 'search' ? <>
-        <label className="hh-field"><span>Lebensmittel suchen</span>
+      {mode === 'search' && <>
+        <label className="hh-field"><span>Lebensmittel suchen (BLS 4.0)</span>
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="z. B. Hähnchen, Hafer, Skyr" />
         </label>
-        <div className="hh-sf-foodlist">
-          {foods.slice(0, 24).map(f => <button key={f.id} type="button" className="hh-sf-food" onClick={() => addFood(f)}>
-            <span>{f.name}{f.brand ? <small> · {f.brand}</small> : ''}</span>
-            <small>{fmt(f.kcal100)} kcal / 100 {f.basis === 'ml' ? 'ml' : 'g'}</small>
-          </button>)}
+        <div className="hh-sf-import">
+          <button type="button" className="hh-btn secondary" onClick={() => importRef.current?.click()}>📥 CSV-Kalorientabelle importieren</button>
+          <input ref={importRef} type="file" accept=".csv,text/csv" hidden onChange={e => importCsv(e.target.files?.[0])} />
+          <small className="hh-note" style={{ margin: 0 }}>Format: Lebensmittel;Kategorie;kcal;Eiweiß;Fett;Kohlenhydrate;Ballaststoffe;Beispielportion</small>
         </div>
-        {lines.length > 0 && <div className="hh-sf-lines">
-          {computed.map((l, i) => <div key={i} className="hh-sf-line">
-            <div className="hh-sf-line-main">
-              <div className="hh-sf-line-name">{l.food.name}</div>
-              <div className="hh-sf-presets">{amountPresets(l.food).map(([qty, unit, label]) =>
-                <button key={label} type="button" className="hh-chip" onClick={() => setLine(i, { qty, unit })}>{label}</button>)}
-              </div>
-            </div>
-            <input className="hh-sf-qty" inputMode="decimal" value={l.qty} aria-label={`Menge ${l.food.name}`}
-              onChange={e => setLine(i, { qty: e.target.value })} />
-            <select value={l.unit} aria-label={`Einheit ${l.food.name}`} onChange={e => setLine(i, { unit: e.target.value })}>
-              {unitOptions(l.food).map(u => <option key={u} value={u}>{u}</option>)}
-            </select>
-            <b>{fmt(l.kcal)} kcal</b>
-            <button type="button" className="hh-iconbtn" onClick={() => removeLine(i)} aria-label={`${l.food.name} entfernen`}>✕</button>
-          </div>)}
-        </div>}
-        {lines.length > 0 && <div className="hh-sf-totals">
-          <b>{fmt(totals.kcal)} kcal</b>
-          <span>P {fmt(totals.protein_g)} g · KH {fmt(totals.carbs_g)} g · F {fmt(totals.fat_g)} g</span>
-        </div>}
-      </> : <div className="hh-form-row" style={{ flexWrap: 'wrap' }}>
+        {importMsg && <p className="hh-note" role="status">{importMsg}</p>}
+        <div className="hh-sf-foodlist">{foods.slice(0, 24).map(foodRow)}</div>
+      </>}
+
+      {mode === 'market' && <>
+        <div className="hh-sf-barcode">
+          <label className="hh-field" style={{ flex: '1 1 150px' }}><span>Barcode / EAN</span>
+            <input inputMode="numeric" value={barcode} onChange={e => setBarcode(e.target.value)} placeholder="z. B. 4008400404122" />
+          </label>
+          <button type="button" className="hh-btn primary" disabled={marketBusy} onClick={() => loadBarcode()}>Laden</button>
+          <button type="button" className="hh-btn secondary" onClick={scanning ? stopScan : startScan}>{scanning ? 'Scan stoppen' : '📷 Barcode scannen'}</button>
+          {scanning && <video ref={videoRef} muted playsInline aria-label="Kamera-Barcode-Scanner" />}
+        </div>
+        <label className="hh-field"><span>Supermarkt-Suche (REWE, Aldi, Lidl, Kaufland, Edeka)</span>
+          <input value={marketQuery} onChange={e => setMarketQuery(e.target.value)} placeholder="REWE Bio Skyr, Milbona Quark, Ja! Haferflocken" />
+        </label>
+        {marketBusy && <p className="hh-note" role="status">Produkte werden geladen…</p>}
+        {marketMsg && <p className="hh-note" role="status">{marketMsg}</p>}
+        <div className="hh-sf-market">{marketResults.slice(0, 24).map(marketRow)}</div>
+        <p className="hh-note">Daten von Open Food Facts (offen, kostenlos). Nährwerte gelten pro 100 g, wie der Hersteller sie angibt. Zutaten und Allergene werden gegen deine Ausschlüsse geprüft.</p>
+      </>}
+
+      {mode === 'quick' && <div className="hh-form-row" style={{ flexWrap: 'wrap' }}>
         <label className="hh-field" style={{ flex: '1 1 100%' }}><span>Name</span><input value={quick.name} onChange={e => setQuick({ ...quick, name: e.target.value })} placeholder="z. B. Puffer-Mahlzeit" /></label>
         <label className="hh-field"><span>Kalorien</span><input inputMode="decimal" value={quick.kcal} onChange={e => setQuick({ ...quick, kcal: e.target.value })} /></label>
         <label className="hh-field"><span>Protein (g)</span><input inputMode="decimal" value={quick.protein} onChange={e => setQuick({ ...quick, protein: e.target.value })} /></label>
         <label className="hh-field"><span>Kohlenhydrate (g)</span><input inputMode="decimal" value={quick.carbs} onChange={e => setQuick({ ...quick, carbs: e.target.value })} /></label>
         <label className="hh-field"><span>Fett (g)</span><input inputMode="decimal" value={quick.fat} onChange={e => setQuick({ ...quick, fat: e.target.value })} /></label>
+      </div>}
+
+      {mode !== 'quick' && lines.length > 0 && <div className="hh-sf-lines">
+        {computed.map((l, i) => <div key={i} className="hh-sf-line">
+          <div className="hh-sf-line-main">
+            <div className="hh-sf-line-name">{l.food.name}{l.food.brand ? ` · ${l.food.brand}` : ''}</div>
+            <div className="hh-sf-presets">{amountPresets(l.food).map(([qty, unit, label]) =>
+              <button key={label} type="button" className="hh-chip" onClick={() => setLine(i, { qty, unit })}>{label}</button>)}
+            </div>
+            <small className="hh-sf-fiber">Ballaststoffe {fmt(l.fiber_g, 1)} g</small>
+          </div>
+          <input className="hh-sf-qty" inputMode="decimal" value={l.qty} aria-label={`Menge ${l.food.name}`}
+            onChange={e => setLine(i, { qty: e.target.value })} />
+          <select value={l.unit} aria-label={`Einheit ${l.food.name}`} onChange={e => setLine(i, { unit: e.target.value })}>
+            {unitOptions(l.food).map(u => <option key={u} value={u}>{u}</option>)}
+          </select>
+          <b>{fmt(l.kcal)} kcal</b>
+          <button type="button" className="hh-iconbtn" onClick={() => removeLine(i)} aria-label={`${l.food.name} entfernen`}>✕</button>
+        </div>)}
+      </div>}
+      {mode !== 'quick' && lines.length > 0 && <div className="hh-sf-totals">
+        <b>{fmt(totals.kcal)} kcal</b>
+        <span>P {fmt(totals.protein_g)} g · KH {fmt(totals.carbs_g)} g · F {fmt(totals.fat_g)} g · Ballaststoffe {fmt(totals.fiber_g)} g</span>
       </div>}
 
       {error && <div className="hh-error small" role="alert">{error}</div>}

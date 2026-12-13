@@ -32,8 +32,9 @@ import {
   listMeals, createMeal, deleteMeal, listRecipes, getRecipe, createRecipe, logRecipe,
   listShopping, addShoppingItem, updateShoppingItem, deleteShoppingItem, clearCheckedShopping,
   addRecipeToShopping, addPlanToShopping, getPhotoProof, savePhotoProof, deletePhotoProof,
-  saveCoachRun, latestCoachRun
+  saveCoachRun, latestCoachRun, importFoods
 } from './nutrition/store.js'
+import { searchOpenFoodFacts, fetchOpenFoodFactsBarcode, exclusionWarnings } from './nutrition/openfoodfacts.js'
 import { nutritionSummary, nutritionBuffer } from './nutrition/summary.js'
 import { analyzeMealPhoto, generateCoachPlan } from './nutrition/ai.js'
 import { getOnboarding, saveOnboarding, prognosis, completeOnboarding } from './nutrition/onboarding.js'
@@ -688,6 +689,37 @@ export async function handle(req, res, url) {
       }
       if (method === 'POST' && route === '/nutrition/foods') {
         return json(res, 200, { food: createFood(uid, await readJson(req)) })
+      }
+      if (method === 'POST' && route === '/nutrition/foods/import') {
+        const body = await readJson(req)
+        const text = String(body.csv || body.text || '')
+        if (text.length > 2 * 1024 * 1024) return fail(res, 413, 'CSV ist zu groß (max. 2 MB)')
+        return json(res, 200, importFoods(uid, text))
+      }
+      if (method === 'GET' && route === '/nutrition/search') {
+        const q = String(params.get('q') || '').trim()
+        if (q.length < 2) return json(res, 200, { products: [] })
+        try {
+          const products = await searchOpenFoodFacts(q)
+          const settings = getNutritionSettings(uid)
+          return json(res, 200, {
+            products: products.map(p => ({ ...p, warnings: exclusionWarnings(p, settings) }))
+          })
+        } catch {
+          return fail(res, 502, 'Supermarkt-Suche ist gerade nicht erreichbar')
+        }
+      }
+      const barcodeRoute = /^\/nutrition\/barcode\/(\d{6,14})$/.exec(route)
+      if (method === 'GET' && barcodeRoute) {
+        try {
+          const product = await fetchOpenFoodFactsBarcode(barcodeRoute[1])
+          if (!product) return fail(res, 404, 'Produkt nicht gefunden')
+          return json(res, 200, {
+            product: { ...product, warnings: exclusionWarnings(product, getNutritionSettings(uid)) }
+          })
+        } catch {
+          return fail(res, 502, 'Barcode-Dienst ist gerade nicht erreichbar')
+        }
       }
       if (method === 'DELETE' && route.startsWith('/nutrition/foods/')) {
         if (!deleteFood(uid, Number(route.slice('/nutrition/foods/'.length)))) return fail(res, 404, 'food not found')

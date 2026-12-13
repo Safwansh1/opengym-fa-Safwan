@@ -11,6 +11,7 @@ import { lastBW } from '../../../frontend/src/lib/history.js'
 import { latestMeasurement, normalizeMeasurementEntry, normalizeMeasurementsState } from '../../../frontend/src/lib/measurements.js'
 import { todayISO } from '../../../frontend/src/lib/format.js'
 import AiHealthAnalysis from '../../../frontend/src/components/AiHealthAnalysis.jsx'
+import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 
 function apiBase() {
   const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
@@ -237,10 +238,10 @@ export function OnboardingWizard({ onDone }) {
         </div>
         <div className="hh-form-row">
           <Field label="Alter (Jahre)"><input inputMode="numeric" value={data.age} onChange={e => set({ age: e.target.value })} /></Field>
-          <Field label="Größe (cm)"><input inputMode="decimal" value={data.heightCm} onChange={e => set({ heightCm: e.target.value })} /></Field>
-          <Field label="Gewicht (kg)"><input inputMode="decimal" value={data.weightKg} onChange={e => set({ weightKg: e.target.value })} /></Field>
           <Field label="Zielgewicht (kg)"><input inputMode="decimal" value={data.targetWeightKg ?? ''} placeholder="z. B. 75" onChange={e => set({ targetWeightKg: e.target.value })} /></Field>
         </div>
+        <WhoBmi heightCm={data.heightCm} weightKg={data.weightKg}
+          onChange={({ heightCm, weightKg }) => set({ heightCm, weightKg })} />
         <div className="hh-sf-calc-label">Umfänge (optional, aber besser für die Prognose)</div>
         <div className="hh-form-row">
           <Field label="Bauchumfang (cm)"><input inputMode="decimal" value={data.bellyCm ?? ''} onChange={e => set({ bellyCm: e.target.value })} /></Field>
@@ -248,7 +249,7 @@ export function OnboardingWizard({ onDone }) {
           <Field label="Armumfang (cm)"><input inputMode="decimal" value={data.armCm ?? ''} onChange={e => set({ armCm: e.target.value })} /></Field>
           <Field label="Beinumfang (cm)"><input inputMode="decimal" value={data.legCm ?? ''} onChange={e => set({ legCm: e.target.value })} /></Field>
         </div>
-        <p className="hh-note">BMI {bmi ?? '-'} · Umfänge, die du in openGym schon gemessen hast, sind vorausgefüllt. Beim Abschluss wandern sie in deine Körpermaße.</p>
+        <p className="hh-note">Umfänge, die du in openGym schon gemessen hast, sind vorausgefüllt. Beim Abschluss wandern sie in deine Körpermaße.</p>
       </>}
 
       {step === 2 && <>

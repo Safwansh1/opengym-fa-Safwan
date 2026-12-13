@@ -4,6 +4,7 @@
  * database and are only ever returned masked. */
 import { all, get, run, nowIso } from '../db.js'
 import { FOODS, RECIPES, FOOD_BY_ID, EXCLUSIONS, PROTEIN_SOURCES, RECIPE_GOALS } from './data.js'
+import { parseFoodCsv } from './bls.js'
 import {
   normaliseUnit, nutrientsOf, sumNutrients, mealTotals, recipeNutrition, portionNutrition,
   scaledIngredients, filterRecipes, recipeContains, weekStartOf, slotLabel
@@ -144,9 +145,13 @@ export function saveAiSettings(uid, body = {}) {
 
 const shapeCustom = r => ({
   id: r.id, name: r.name, brand: r.brand || '', basis: r.basis === 'ml' ? 'ml' : 'g',
-  kcal100: Number(r.kcal_100), protein100: Number(r.protein_100), carbs100: Number(r.carbs_100),
-  fat100: Number(r.fat_100), gramsPerPiece: r.grams_per_piece == null ? null : Number(r.grams_per_piece),
-  pieceLabel: r.piece_label || 'Stück', custom: true
+  category: r.category || '', kcal100: Number(r.kcal_100), protein100: Number(r.protein_100),
+  carbs100: Number(r.carbs_100), fat100: Number(r.fat_100), fiber100: Number(r.fiber_100 || 0),
+  gramsPerPiece: r.grams_per_piece == null ? null : Number(r.grams_per_piece),
+  pieceLabel: r.piece_label || 'Stück',
+  exampleGrams: r.example_grams == null ? null : Number(r.example_grams),
+  exampleLabel: r.example_label || '',
+  source: r.source || 'custom', custom: true
 })
 
 export function listCustomFoods(uid) {
@@ -172,12 +177,41 @@ export function createFood(uid, body = {}) {
   const protein = numOrNull(body.protein100, 0, 100) ?? 0
   const carbs = numOrNull(body.carbs100, 0, 100) ?? 0
   const fat = numOrNull(body.fat100, 0, 100) ?? 0
+  const fiber = numOrNull(body.fiber100, 0, 100) ?? 0
   const piece = numOrNull(body.gramsPerPiece, 1, 5000)
-  const res = run(`INSERT INTO foods (uid, name, brand, basis, kcal_100, protein_100, carbs_100,
-       fat_100, grams_per_piece, piece_label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  const example = numOrNull(body.exampleGrams, 1, 5000)
+  const res = run(`INSERT INTO foods (uid, name, brand, basis, category, kcal_100, protein_100, carbs_100,
+       fat_100, fiber_100, grams_per_piece, piece_label, example_grams, example_label, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   uid, name, String(body.brand || '').trim().slice(0, 80), body.basis === 'ml' ? 'ml' : 'g',
-    kcal, protein, carbs, fat, piece, String(body.pieceLabel || 'Stück').trim().slice(0, 30), nowIso())
+    String(body.category || '').trim().slice(0, 60), kcal, protein, carbs, fat, fiber,
+    piece, String(body.pieceLabel || 'Stück').trim().slice(0, 30), example,
+    String(body.exampleLabel || '').trim().slice(0, 80), 'custom', nowIso())
   return shapeCustom(get('SELECT * FROM foods WHERE id = ?', Number(res.lastInsertRowid)))
+}
+
+/** A CSV import is an upsert by name: importing the same table twice refreshes the values
+ * instead of filling the search with duplicates. The rows stay in the account's own `foods`. */
+export function importFoods(uid, text) {
+  const { foods, skipped } = parseFoodCsv(text)
+  let imported = 0
+  for (const f of foods) {
+    const existing = get("SELECT id FROM foods WHERE uid = ? AND name = ? AND source = 'csv'", uid, f.name)
+    if (existing) {
+      run(`UPDATE foods SET category = ?, kcal_100 = ?, protein_100 = ?, carbs_100 = ?, fat_100 = ?,
+           fiber_100 = ?, example_grams = ?, example_label = ? WHERE id = ? AND uid = ?`,
+      f.category, f.kcal100, f.protein100, f.carbs100, f.fat100, f.fiber100,
+      f.exampleGrams, f.exampleLabel, existing.id, uid)
+    } else {
+      run(`INSERT INTO foods (uid, name, brand, basis, category, kcal_100, protein_100, carbs_100,
+           fat_100, fiber_100, grams_per_piece, piece_label, example_grams, example_label, source, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      uid, f.name, '', 'g', f.category, f.kcal100, f.protein100, f.carbs100, f.fat100, f.fiber100,
+        null, 'Stück', f.exampleGrams, f.exampleLabel, 'csv', nowIso())
+    }
+    imported += 1
+  }
+  return { imported, skipped }
 }
 
 export function deleteFood(uid, id) {
@@ -205,7 +239,8 @@ export function listMeals(uid, day) {
       const meal = byMeal.get(it.meal_id)
       if (meal) meal.items.push({
         id: it.id, name: it.name, qty: Number(it.qty), unit: it.unit, grams: Number(it.grams),
-        kcal: Number(it.kcal), protein_g: Number(it.protein_g), carbs_g: Number(it.carbs_g), fat_g: Number(it.fat_g)
+        kcal: Number(it.kcal), protein_g: Number(it.protein_g), carbs_g: Number(it.carbs_g),
+        fat_g: Number(it.fat_g), fiber_g: Number(it.fiber_g || 0)
       })
     }
   }
@@ -226,7 +261,8 @@ function resolveIngredient(uid, item, custom) {
       kcal: Math.round(Number(item.kcal) || 0),
       protein_g: numOrNull(item.protein_g, 0, 1000) ?? 0,
       carbs_g: numOrNull(item.carbs_g, 0, 1500) ?? 0,
-      fat_g: numOrNull(item.fat_g, 0, 500) ?? 0
+      fat_g: numOrNull(item.fat_g, 0, 500) ?? 0,
+      fiber_g: numOrNull(item.fiber_g, 0, 500) ?? 0
     }
   }
   if (!food && item.name) {
@@ -236,6 +272,7 @@ function resolveIngredient(uid, item, custom) {
       protein100: numOrNull(item.protein100, 0, 100) ?? 0,
       carbs100: numOrNull(item.carbs100, 0, 100) ?? 0,
       fat100: numOrNull(item.fat100, 0, 100) ?? 0,
+      fiber100: numOrNull(item.fiber100, 0, 100) ?? 0,
       gramsPerPiece: numOrNull(item.gramsPerPiece, 1, 5000)
     }
   }
@@ -271,9 +308,9 @@ export function createMeal(uid, body = {}) {
     String(body.notes || '').trim().slice(0, 500), nowIso())
   const mealId = Number(res.lastInsertRowid)
   for (const it of items) {
-    run(`INSERT INTO meal_items (uid, meal_id, name, qty, unit, grams, kcal, protein_g, carbs_g, fat_g)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, uid, mealId, it.name, it.qty, it.unit,
-      it.grams, it.kcal, it.protein_g, it.carbs_g, it.fat_g)
+    run(`INSERT INTO meal_items (uid, meal_id, name, qty, unit, grams, kcal, protein_g, carbs_g, fat_g, fiber_g)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, uid, mealId, it.name, it.qty, it.unit,
+      it.grams, it.kcal, it.protein_g, it.carbs_g, it.fat_g, it.fiber_g || 0)
   }
   return listMeals(uid, day).meals.find(m => m.id === mealId)
 }

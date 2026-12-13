@@ -135,6 +135,38 @@ you can send that preview when a column mapping needs adding.
 These rules live in `src/health/` and are covered by `test/energy.test.js` and
 `test/recovery.test.js`.
 
+## Food data
+
+The ingredient builder in **Stay Fit** uses the BLS 4.0 basics table
+(`src/nutrition/bls.js`): kcal, protein, carbohydrate, fat and fibre per 100 g or 100 ml,
+plus the standard portion a person pictures ("1 mittelgroßer Apfel" = 150 g). The portion
+is the one-tap chip, and every line keeps a free gram or millilitre field, so any amount
+is one keystroke away. Recipe and meal totals carry the fibre too.
+
+**CSV-Kalorientabelle importieren** reads
+
+```
+Lebensmittel;Kategorie;kcal;Eiweiß;Fett;Kohlenhydrate;Ballaststoffe;Beispielportion
+```
+
+and stores the rows in the account's own `foods` table. Importing the same table again
+refreshes a row by name instead of duplicating it; a row without a name or kcal is
+counted as skipped.
+
+The **Supermarkt & Barcode** tab searches Open Food Facts (products from REWE, Aldi,
+Lidl, Kaufland and others) and reads a scanned or typed EAN. The module proxies both
+lookups, because the browser cannot call openfoodfacts.org directly. The product's
+ingredients and allergens are checked against the saved exclusions (pork, nuts, lactose,
+gluten, custom terms) and a hit is shown as a warning before it enters the diary. The
+lookup is read only, sends no account data and caches a repeated search for ten minutes;
+the host needs outbound HTTPS for it.
+
+The **WHO BMI** calculator and reference matrix (`frontend/src/lib/bmi.js`,
+`components/WhoBmi.jsx`) appear in the first onboarding step and in **Gewicht & Waage**.
+They show the live BMI, the WHO stage, the personal healthy range (BMI 18.5 to 24.9) and
+a collapsible 1.50 to 2.00 m by 45 to 130 kg matrix with the own cell highlighted. The
+arithmetic is covered by `frontend/src/lib/bmi.test.js`.
+
 ## Dedupe and two devices
 
 There are three layers, so a laptop and a phone can both import the same data:
