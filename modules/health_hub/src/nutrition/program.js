@@ -9,8 +9,8 @@
  * which has the exercise catalogue. */
 import { get, run, nowIso } from '../db.js'
 import { weekStartOf } from './calc.js'
-import { callProvider, parseAiJson } from './ai.js'
-import { saveSettings } from './store.js'
+import { callProvider, parseAiJson, AI_TIMEOUT_MS } from './ai.js'
+import { getSettings, saveSettings, getMealPlan, saveMealPlan } from './store.js'
 import { saveHealthGoals } from '../health/planning.js'
 import { RECIPES } from './data.js'
 import { filterRecipes, recipeNutrition, scaledIngredients } from './calc.js'
@@ -133,7 +133,9 @@ export function buildRuleProgram(ctx = {}, choices = {}) {
   const allowed = filterRecipes(RECIPES, {
     exclusions: choices.exclusions || [], customExclusions: choices.customExclusions || [], goal: goalForRecipes
   })
-  const anyGoal = allowed.length ? allowed : filterRecipes(RECIPES, {
+  // The week's menu draws from every allowed dish, not only the goal's: a cut still deserves
+  // eight different breakfasts. The goal narrows the recipe suggestions below, not variety.
+  const anyGoal = filterRecipes(RECIPES, {
     exclusions: choices.exclusions || [], customExclusions: choices.customExclusions || []
   })
   const recipes = anyGoal.slice(0, 3).map(r => ({ id: r.id, title: r.title }))
@@ -146,7 +148,7 @@ export function buildRuleProgram(ctx = {}, choices = {}) {
     figureType: ctx?.body?.figureType
   }, { startDay: ctx?.day })
 
-  const mealPlan = mode === 'training' ? null : buildMealPlan({ recipes: anyGoal, kcal, protein })
+  const mealPlan = mode === 'training' ? null : buildMealPlan({ recipes: anyGoal, kcal, protein, week: ctx?.day, seed: choices.mealSeed || 0 })
   const startWaist = Number(ctx?.body?.measurements?.bellyCm) || prog.circumferences?.start?.belly || null
   const endWaist = prog.circumferences?.end?.belly
   const duration = choices.periodWeeks >= 30 ? `${Math.round(choices.periodWeeks / 4.33)} Monate / ${choices.periodWeeks} Wochen` : `${choices.periodWeeks} Wochen`
@@ -184,39 +186,119 @@ export function buildRuleProgram(ctx = {}, choices = {}) {
 
 /* --------------------------------------------------------------- meal plan */
 
-const BREAKFAST = /haferbrei|skyr|omelett/i
-const LUNCH = /bowl|pasta|wrap|salat|curry|suppe/i
-const DINNER = /lachs|curry|suppe|pasta|bowl|pfanne/i
+const SLOT_IDS = ['breakfast', 'lunch', 'dinner']
+const SLOT_LABEL = { breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen' }
+const BREAKFAST = /haferbrei|skyr|omelett|quark|rührei|smoothie|porridge|frühstück/i
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+const mondayOf = day => weekStartOf(DAY_RE.test(String(day || '')) ? day : new Date().toISOString().slice(0, 10))
 
-const MEAL_SLOTS = [['breakfast', 'Frühstück'], ['lunch', 'Mittagessen'], ['dinner', 'Abendessen']]
-
-function pickFor(pool, matcher, offset) {
-  const matching = pool.filter(r => matcher.test(r.title))
-  const list = matching.length ? matching : pool
-  return list.length ? list[offset % list.length] : null
+/** Which meals a recipe can fill. The catalogue names it explicitly; a custom recipe is read
+ * from its tags or title, so a user import still lands in the right slot. */
+export function slotsOf(recipe) {
+  if (Array.isArray(recipe?.slots) && recipe.slots.length) {
+    const slots = recipe.slots.filter(s => SLOT_IDS.includes(s))
+    if (slots.length) return slots
+  }
+  if ((recipe?.tags || []).includes('Frühstück')) return ['breakfast']
+  const title = String(recipe?.title || '')
+  if (BREAKFAST.test(title)) return ['breakfast']
+  if (/salat|bowl|wrap|pasta|bolognese/i.test(title)) return ['lunch']
+  return ['dinner']
 }
 
+// A calendar-week number, Monday based, so the meal plan turns over on Monday but the training
+// week does not: progression needs the same lifts, food may vary.
+const weekNumber = monday => Math.floor((Date.parse(monday + 'T00:00:00Z') / 86400000 + 3) / 7)
+
+function shuffle(list, seed) {
+  const out = list.slice()
+  let s = (Number(seed) || 1) >>> 0
+  for (let i = out.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+    const j = s % (i + 1)
+    const swap = out[i]
+    out[i] = out[j]
+    out[j] = swap
+  }
+  return out
+}
+
+const cleanSteps = value => (Array.isArray(value) ? value : [])
+  .filter(x => typeof x === 'string' && x.trim())
+  .slice(0, 12)
+  .map(x => x.trim().slice(0, 300))
+
 /** Seven days of breakfast, lunch and dinner from the allowed recipes, each with its serving
- * numbers and the ingredients one person eats. Never empty when one recipe is allowed. */
-export function buildMealPlan({ recipes = [], kcal = 0, protein = 0 } = {}) {
+ * numbers, preparation time, steps and one person's ingredients. Every slot draws from its own
+ * shuffled pool, so no breakfast, lunch or dinner repeats inside the week as long as the pool
+ * holds seven; the week number seeds the shuffle, so Monday brings a new menu. */
+export function buildMealPlan({ recipes = [], kcal = 0, protein = 0, week = '', seed = 0 } = {}) {
   const pool = Array.isArray(recipes) && recipes.length ? recipes : RECIPES
+  const monday = mondayOf(week)
+  const rotation = weekNumber(monday)
+  const base = (Math.imul((Number(seed) || 0) >>> 0, 2654435761) ^ Math.imul(rotation >>> 0, 40503)) >>> 0
+  const picks = SLOT_IDS.map((slot, k) => {
+    const matching = pool.filter(r => slotsOf(r).includes(slot))
+    return shuffle(matching.length ? matching : pool, (base + k * 7919) >>> 0)
+  })
   const days = []
   for (let weekday = 1; weekday <= 7; weekday++) {
     const meals = []
-    MEAL_SLOTS.forEach(([slot, label], k) => {
-      const recipe = pickFor(pool, slot === 'breakfast' ? BREAKFAST : slot === 'lunch' ? LUNCH : DINNER, weekday + k * 3)
-      if (!recipe) return
+    SLOT_IDS.forEach((slot, k) => {
+      const list = picks[k]
+      if (!list.length) return
+      // The rotation moves the window one recipe on every Monday; the shuffle changes the order.
+      const recipe = list[(weekday - 1 + rotation) % list.length]
       const nutrition = recipeNutrition(recipe)
       meals.push({
-        slot, label, recipeId: recipe.id, title: recipe.title,
+        slot, label: SLOT_LABEL[slot], recipeId: recipe.id, title: recipe.title,
+        timeMin: Number(recipe.timeMin) || Number(recipe.time_min) || null,
         kcal: nutrition.perServing.kcal, protein_g: nutrition.perServing.protein_g,
         carbs_g: nutrition.perServing.carbs_g, fat_g: nutrition.perServing.fat_g,
-        ingredients: scaledIngredients(recipe, 1).map(l => ({ name: l.name, qty: l.qty, unit: l.unit }))
+        ingredients: scaledIngredients(recipe, 1).map(l => ({ name: l.name, qty: l.qty, unit: l.unit })),
+        steps: cleanSteps(recipe.steps)
       })
     })
     days.push({ weekday, meals, targetKcal: kcal, targetProteinG: protein })
   }
-  return { days, note: 'Rezepte aus der freien Ernährungs-Docs-/TK-/DGE-orientierten Sammlung, gefiltert nach deinen Ausschlüssen.' }
+  return {
+    days,
+    week: monday,
+    rotation,
+    note: 'Jede Woche neue Gerichte aus der freien Ernährungs-Docs-/TK-/DGE-orientierten Sammlung, gefiltert nach deinen Ausschlüssen.'
+  }
+}
+
+/** The model can repeat a dish it likes. Replace a repeat with the rule plan's meal for that
+ * day, and fill in a missing preparation time or steps from it, so the week stays varied and
+ * every meal stays cookable in the app. */
+export function ensureMealWeek(days = [], fallbackDays = []) {
+  const used = Object.fromEntries(SLOT_IDS.map(s => [s, new Set()]))
+  const byDay = new Map(fallbackDays.map(d => [d.weekday, d]))
+  const anyFor = slot => fallbackDays.flatMap(d => d.meals || []).find(m => m.slot === slot)
+  return days.map(d => {
+    const fbDay = byDay.get(d.weekday)
+    const meals = (d.meals || []).map(m => {
+      const fb = fbDay?.meals?.find(x => x.slot === m.slot)
+      let meal = { ...m }
+      if (!meal.timeMin || !meal.steps?.length) {
+        meal = {
+          ...meal,
+          timeMin: meal.timeMin || fb?.timeMin || null,
+          steps: meal.steps?.length ? meal.steps : (fb?.steps || [])
+        }
+      }
+      const key = String(meal.title || '').trim().toLowerCase()
+      if (used[m.slot]?.has(key)) {
+        const alt = [fb, anyFor(m.slot)].find(x => x && !used[m.slot].has(String(x.title || '').trim().toLowerCase()))
+        if (alt) meal = { ...alt, slot: m.slot }
+      }
+      const finalKey = String(meal.title || '').trim().toLowerCase()
+      if (finalKey) used[m.slot]?.add(finalKey)
+      return meal
+    })
+    return { ...d, meals }
+  })
 }
 
 /* ------------------------------------------------------------------ the AI */
@@ -237,8 +319,8 @@ export function programPrompt(ctx = {}, choices = {}, rules = {}) {
     'Übungen müssen zu dieser Liste passen (exakte Namen verwenden):',
     Object.values(LIB).map(x => x.name).join(', '),
     'Antworte ausschließlich mit JSON in dieser Form:',
-    '{"transformation":"motivierender Bericht: Startgewicht und Bauchumfang, erwartete Min-Max-Abnahme, Muskelaufbau an Schultern/Brust/Rücken/Beinen, Viszeralfett, Proportionen","summary":"...","training":[{"weekday":1,"name":"...","focus":"...","exercises":[{"name":"barbell bench press","sets":3,"reps":8,"unit":"reps","startWeightKg":40,"progression":"..."}]}],"mealPlan":{"days":[{"weekday":1,"meals":[{"slot":"breakfast","title":"...","kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"ingredients":[{"name":"Haferflocken","qty":60,"unit":"g"}]}]}]},"nutrition":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"stepsGoal":0,"note":"..."},"coaching":["..."],"notes":["..."]}',
-    'weekday: 1 = Montag bis 7 = Sonntag. Jeder Tag hat Frühstück, Mittagessen und Abendessen. Keine Lebensmittel mit den Ausschlüssen nennen, weder im Training noch im Essen.'
+    '{"transformation":"motivierender Bericht: Startgewicht und Bauchumfang, erwartete Min-Max-Abnahme, Muskelaufbau an Schultern/Brust/Rücken/Beinen, Viszeralfett, Proportionen","summary":"...","training":[{"weekday":1,"name":"...","focus":"...","exercises":[{"name":"barbell bench press","sets":3,"reps":8,"unit":"reps","startWeightKg":40,"progression":"..."}]}],"mealPlan":{"days":[{"weekday":1,"meals":[{"slot":"breakfast","title":"...","timeMin":10,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"ingredients":[{"name":"Haferflocken","qty":60,"unit":"g"}],"steps":["Schritt 1: ...","Schritt 2: ...","Schritt 3: ..."]}]}]},"nutrition":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"stepsGoal":0,"note":"..."},"coaching":["..."],"notes":["..."]}',
+    'weekday: 1 = Montag bis 7 = Sonntag. Jeder Tag hat Frühstück, Mittagessen und Abendessen. Jeder Tag bekommt ein anderes Frühstück, Mittag- und Abendessen; kein Gericht wiederholt sich in der Woche. Zu jedem Gericht gehören timeMin und 3 bis 6 kurze, echte Kochanleitungsschritte (steps). Keine Lebensmittel mit den Ausschlüssen nennen, weder im Training noch im Essen.'
   ].join('\n')
 }
 
@@ -294,16 +376,25 @@ export function shapeProgram(raw, rules) {
       label: m.slot === 'breakfast' ? 'Frühstück' : m.slot === 'lunch' ? 'Mittagessen' : 'Abendessen',
       recipeId: null,
       title: String(m?.title || 'Mahlzeit').slice(0, 160),
+      timeMin: clampNum(m?.timeMin ?? m?.time_min, 1, 240, null),
       kcal: clampNum(m?.kcal, 0, 5000, 0),
       protein_g: clampNum(m?.protein_g, 0, 500, 0),
       carbs_g: clampNum(m?.carbs_g, 0, 1000, 0),
       fat_g: clampNum(m?.fat_g, 0, 300, 0),
       ingredients: (Array.isArray(m?.ingredients) ? m.ingredients : []).slice(0, 20).map(i => ({
         name: String(i?.name || '').slice(0, 120), qty: clampNum(i?.qty, 0, 100000, 0), unit: String(i?.unit || 'g').slice(0, 10)
-      })).filter(i => i.name)
+      })).filter(i => i.name),
+      steps: cleanSteps(m?.steps ?? m?.instructions)
     })).filter(m => m.title)
   })).filter(d => d.weekday && d.meals.length)
-  if (mealDays.length >= 3) out.mealPlan = { days: mealDays, note: String(raw.mealPlan?.note || rules.mealPlan?.note || '').slice(0, 400) }
+  if (mealDays.length >= 3) {
+    out.mealPlan = {
+      days: ensureMealWeek(mealDays, rules.mealPlan?.days || []),
+      note: String(raw.mealPlan?.note || rules.mealPlan?.note || '').slice(0, 400),
+      week: rules.mealPlan?.week || null,
+      rotation: rules.mealPlan?.rotation ?? null
+    }
+  }
   // The requested mode wins over whatever the model sent.
   if (rules.mode === 'training') out.mealPlan = null
   if (rules.mode === 'nutrition') out.training = []
@@ -321,7 +412,7 @@ export async function generateProgram({ ai, ctx, choices, fetchImpl = globalThis
   }
   try {
     const out = await callProvider(ai, {
-      system: PROGRAM_SYSTEM, text: programPrompt(ctx, choices, rules), json: true
+      system: PROGRAM_SYSTEM, text: programPrompt(ctx, choices, rules), json: true, timeoutMs: AI_TIMEOUT_MS
     }, fetchImpl)
     const parsed = parseAiJson(out.text)
     if (!parsed) throw new Error('Die KI-Antwort war kein lesbares JSON.')
@@ -334,13 +425,75 @@ export async function generateProgram({ ai, ctx, choices, fetchImpl = globalThis
 
 /* ------------------------------------------------------------------ apply */
 
+/** Replace this week's unchecked shopping items with the meal plan's ingredients, summed per
+ * day. Checked lines stay: those are already bought or at home. */
+export function writeMealPlanShopping(uid, mealPlan, week = '') {
+  const mealDays = Array.isArray(mealPlan?.days) ? mealPlan.days : []
+  if (!mealDays.length) return 0
+  const today = new Date().toISOString().slice(0, 10)
+  const weekStart = weekStartOf(DAY_RE.test(String(week || '')) ? week : (DAY_RE.test(String(mealPlan?.week || '')) ? mealPlan.week : today))
+  run('DELETE FROM shopping_items WHERE uid = ? AND week_start = ? AND checked = 0', uid, weekStart)
+  let shopping = 0
+  for (const d of mealDays) {
+    const day = addDaysTo(weekStart, (Math.round(Number(d.weekday)) || 1) - 1)
+    const totals = new Map()
+    for (const m of d.meals || []) {
+      for (const i of m.ingredients || []) {
+        const key = `${i.name}|${i.unit}`
+        const cur = totals.get(key) || { name: i.name, unit: i.unit, qty: 0 }
+        cur.qty += Number(i.qty) || 0
+        totals.set(key, cur)
+      }
+    }
+    for (const i of totals.values()) {
+      run(`INSERT INTO shopping_items (uid, week_start, day, name, amount, unit, checked, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, uid, weekStart, day, i.name, Math.round(i.qty * 10) / 10, i.unit, nowIso())
+      shopping++
+    }
+  }
+  return shopping
+}
+
+/** A new menu for one week, from the saved exclusions and targets. Used by Monday's automatic
+ * turnover and by the "Neue Gerichte würfeln" button; the training plan is never touched. */
+export function rerollMealPlan(uid, { day = '', week = '', seed = Date.now(), kcal = null, protein = null } = {}) {
+  const settings = getSettings(uid)
+  const allowed = filterRecipes(RECIPES, {
+    exclusions: settings.exclusions || [], customExclusions: settings.customExclusions || []
+  })
+  const pool = allowed.length ? allowed : RECIPES
+  const monday = weekStartOf(DAY_RE.test(String(week || '')) ? week : (DAY_RE.test(String(day || '')) ? day : new Date().toISOString().slice(0, 10)))
+  const plan = buildMealPlan({
+    recipes: pool, week: monday, seed,
+    kcal: Number(kcal) > 0 ? Number(kcal) : (Number(settings.kcalTarget) || 2000),
+    protein: Number(protein) > 0 ? Number(protein) : (Number(settings.proteinTargetG) || 120)
+  })
+  saveMealPlan(uid, plan)
+  const shopping = writeMealPlanShopping(uid, plan, monday)
+  return { mealPlan: plan, shopping }
+}
+
+/** The week the account should be looking at: the stored menu when it is this week's, a new
+ * one when the calendar has moved on. Called by Plan and by the hourly background check, so
+ * Monday arrives on every device even if nobody opened the app. */
+export function ensureCurrentMealPlan(uid, { day = new Date().toISOString().slice(0, 10) } = {}) {
+  const stored = getMealPlan(uid)
+  if (!stored?.days?.length) return { mealPlan: null, rotated: false }
+  const week = weekStartOf(DAY_RE.test(String(day || '')) ? day : new Date().toISOString().slice(0, 10))
+  if (stored.week === week) return { mealPlan: stored, rotated: false }
+  const out = rerollMealPlan(uid, { day, week, seed: 0 })
+  return { ...out, rotated: true }
+}
+
 /** Writes what the module owns and stores the report for Statistik. The training routines are
  * returned for the frontend to write into the core. */
-export function applyProgram(uid, program = {}) {
+export function applyProgram(uid, program = {}, choices = null) {
   const n = program.nutrition || {}
   saveSettings(uid, {
     ...(Number(n.kcal) > 0 ? { kcalTarget: Number(n.kcal) } : {}),
-    ...(Number(n.protein_g) > 0 ? { proteinTargetG: Number(n.protein_g) } : {})
+    ...(Number(n.protein_g) > 0 ? { proteinTargetG: Number(n.protein_g) } : {}),
+    ...(Array.isArray(choices?.exclusions) ? { exclusions: choices.exclusions } : {}),
+    ...(Array.isArray(choices?.customExclusions) ? { customExclusions: choices.customExclusions } : {})
   })
   if (Number(n.stepsGoal) > 0) saveHealthGoals(uid, { stepsDaily: Number(n.stepsGoal) })
 
@@ -357,30 +510,15 @@ export function applyProgram(uid, program = {}) {
     JSON.stringify({ coaching: program.coaching || [], nutrition: n }), JSON.stringify(program.training || []),
     JSON.stringify(['Ernährungsziel', 'Schritte', 'Prognose']), nowIso())
 
-  // The meal plan's ingredients become the week's shopping list, day by day, unchecked.
+  // The meal plan lives with the week it was built for, so Monday turns it over on every device.
   let shopping = 0
-  const mealDays = Array.isArray(program.mealPlan?.days) ? program.mealPlan.days : []
-  if (mealDays.length) {
-    const today = new Date().toISOString().slice(0, 10)
-    const week = weekStartOf(today)
-    run('DELETE FROM shopping_items WHERE uid = ? AND week_start = ? AND checked = 0', uid, week)
-    for (const d of mealDays) {
-      const day = addDaysTo(week, (Math.round(Number(d.weekday)) || 1) - 1)
-      const totals = new Map()
-      for (const m of d.meals || []) {
-        for (const i of m.ingredients || []) {
-          const key = `${i.name}|${i.unit}`
-          const cur = totals.get(key) || { name: i.name, unit: i.unit, qty: 0 }
-          cur.qty += Number(i.qty) || 0
-          totals.set(key, cur)
-        }
-      }
-      for (const i of totals.values()) {
-        run(`INSERT INTO shopping_items (uid, week_start, day, name, amount, unit, checked, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, uid, week, day, i.name, Math.round(i.qty * 10) / 10, i.unit, nowIso())
-        shopping++
-      }
-    }
+  const week = weekStartOf(new Date().toISOString().slice(0, 10))
+  const mealPlan = Array.isArray(program.mealPlan?.days) && program.mealPlan.days.length
+    ? { ...program.mealPlan, week }
+    : null
+  if (mealPlan) {
+    saveMealPlan(uid, mealPlan)
+    shopping = writeMealPlanShopping(uid, mealPlan, week)
   }
 
   const applied = [
@@ -391,6 +529,6 @@ export function applyProgram(uid, program = {}) {
   ].filter(Boolean)
   return {
     applied, training: program.training || [], firstTrainingWeekday: program.firstTrainingWeekday || 1,
-    mealPlan: program.mealPlan || null
+    mealPlan
   }
 }

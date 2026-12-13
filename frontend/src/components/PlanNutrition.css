@@ -19,3 +19,14 @@
 .plan-ai-detail { padding: 0 0 9px; display: flex; flex-direction: column; gap: 6px; }
 .plan-ai-ing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-caption); color: var(--label-2); }
 .plan-ai-ing li { display: flex; justify-content: space-between; gap: 8px; }
+.plan-ai-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.plan-ai-actions .btn { padding: 0 10px; }
+.plan-ai-time { font-size: var(--fs-caption); color: var(--label-2); }
+.plan-ai-recipe { border-top: 1px dashed var(--sep); padding-top: 6px; }
+.plan-ai-recipe b { font-size: var(--fs-caption); }
+.plan-ai-steps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-caption); color: var(--label-2); }
+.plan-ai-steps li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; line-height: 1.4; }
+.plan-ai-steps li span { color: var(--label-3); font-weight: 600; }
+.plan-ai-detail-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan-ai-weblink { font-size: var(--fs-caption); color: var(--label-3); text-decoration: none; }
+.plan-ai-weblink:hover { color: var(--label); text-decoration: underline; }

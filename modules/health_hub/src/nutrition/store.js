@@ -58,6 +58,26 @@ export function getSettings(uid) {
   }
 }
 
+/* The last meal plan built for this account, with the week it belongs to. It lives beside the
+ * settings so every device sees the same week: Monday turns it over, not the device that
+ * happens to open Plan first. */
+const parseObject = text => {
+  try { const v = JSON.parse(text || ''); return v && typeof v === 'object' && !Array.isArray(v) ? v : null } catch { return null }
+}
+
+export function getMealPlan(uid) {
+  ensureProfileRow(uid)
+  const r = get('SELECT nutrition_meal_plan FROM profiles WHERE uid = ?', uid) || {}
+  return parseObject(r.nutrition_meal_plan)
+}
+
+export function saveMealPlan(uid, plan) {
+  ensureProfileRow(uid)
+  run('UPDATE profiles SET nutrition_meal_plan = ?, updated_at = ? WHERE uid = ?',
+    JSON.stringify(plan || null), nowIso(), uid)
+  return plan || null
+}
+
 export function saveSettings(uid, body = {}) {
   ensureProfileRow(uid)
   const has = key => Object.prototype.hasOwnProperty.call(body, key)

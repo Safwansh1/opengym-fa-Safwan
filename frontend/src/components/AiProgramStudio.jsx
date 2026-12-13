@@ -150,7 +150,7 @@ function AiProgramStudio({ close }) {
     if (!program) return
     setBusy('apply'); setError(''); setMsg('')
     try {
-      const out = await sendJson('ai/program/apply', 'POST', { program })
+      const out = await sendJson('ai/program/apply', 'POST', { program, choices })
       let added = []
       useStore.getState().update(S => {
         added = applyProgramToState(S, out.training)
@@ -309,7 +309,7 @@ function AiProgramStudio({ close }) {
             {(d.meals || []).map((m, k) => <div key={k} className="aip-mealrow">
               <span className="aip-mealslot">{{ breakfast: 'Frühstück', lunch: 'Mittagessen', dinner: 'Abendessen' }[m.slot] || m.slot}</span>
               <span className="aip-mealtitle">{m.title}</span>
-              <span className="aip-mealkcal">{fmt(m.kcal)} kcal</span>
+              <span className="aip-mealkcal">{fmt(m.kcal)} kcal{m.timeMin ? ` · ${fmt(m.timeMin)} Min.` : ''}</span>
             </div>)}
           </div>)}
           {program.mealPlan.note && <small className="aip-note">{program.mealPlan.note}</small>}

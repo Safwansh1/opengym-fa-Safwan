@@ -3,6 +3,12 @@
  * lets the tests cover every provider shape without a network call. A missing key is a clear
  * 409 for the UI, never a crash. */
 
+/* A whole 7-day program with 21 meals needs longer than a short coach answer. 25 s is the
+ * ceiling for the planner call; the model gets the time to finish the week without the request
+ * being cut off halfway. Other AI calls keep the generous default. */
+export const AI_TIMEOUT_MS = 25_000
+const DEFAULT_AI_TIMEOUT_MS = 90_000
+
 export const DEFAULT_MODELS = {
   gemini: 'gemini-3.8-flash',
   openai: 'gpt-4o-mini',
@@ -135,6 +141,7 @@ export async function callProvider(settings, options, fetchImpl = globalThis.fet
     String(settings.model || '').trim() || DEFAULT_MODELS[provider],
     ...(MODEL_FALLBACKS[provider] || [])
   ].filter(Boolean))]
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_AI_TIMEOUT_MS
   let last = null
   for (const model of candidates) {
     const req = providerRequest(settings, { ...options, model })
@@ -142,7 +149,7 @@ export async function callProvider(settings, options, fetchImpl = globalThis.fet
     try {
       res = await fetchImpl(req.url, {
         method: 'POST', headers: req.headers, body: JSON.stringify(req.body),
-        signal: AbortSignal.timeout(90_000)
+        signal: AbortSignal.timeout(timeoutMs)
       })
     } catch (err) {
       throw bad(`Der Anbieter war nicht erreichbar (${err?.message || 'Netzwerkfehler'}).`, 502)

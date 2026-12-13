@@ -188,6 +188,8 @@ test('a photo estimate is normalised and a bad one is refused', async () => {
 test('a retired Gemini model falls back to the next one instead of failing', async () => {
   assert.equal(ai.DEFAULT_MODELS.gemini, 'gemini-3.8-flash')
   assert.deepEqual(ai.MODEL_FALLBACKS.gemini, ['gemini-3.8-flash', 'gemini-2.5-flash'])
+  // A whole 7-day program needs room to finish, not a 12 s cut-off.
+  assert.equal(ai.AI_TIMEOUT_MS, 25_000)
   const seen = []
   const fetchImpl = async (url) => {
     seen.push(url)

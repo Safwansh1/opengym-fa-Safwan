@@ -1,7 +1,7 @@
 /* The two extra Plan views behind the AI program: the 7-day meal plan it brought over and the
  * checkable shopping list. They sit beside the existing training plan (Plan.jsx), not in place
  * of it. German labels like the Health Hub feature they belong to. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { todayISO } from '../lib/format.js'
@@ -25,6 +25,15 @@ async function sendJson(path, method, body) {
   return out
 }
 
+async function getJson(path) {
+  const res = await fetch('/health-hub/api/' + path, { credentials: 'include', headers: { accept: 'application/json' } })
+  const out = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`)
+  return out
+}
+
+const webRecipeUrl = title => `https://duckduckgo.com/?q=${encodeURIComponent(`Ernährungs-Docs oder TK Rezept ${title || ''}`)}`
+
 /** Book one planned meal into Stay Fit for today. A recipe goes through the recipe log (so its
  * ingredients are kept); an AI-written meal is saved with its own numbers. */
 export async function logPlannedMeal(meal, day = todayISO()) {
@@ -43,6 +52,38 @@ export function NutritionPlanView() {
   const toast = useUI(s => s.toast)
   const [open, setOpen] = useState(null)
   const [busy, setBusy] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  // The server owns the current week. Opening Plan in a new week turns the menu over (new
+  // recipes, new shopping list) without touching the training plan; the button below can do it
+  // any time.
+  useEffect(() => {
+    let alive = true
+    const ask = async () => {
+      try {
+        const out = await getJson(`nutrition/meal-plan?day=${todayISO()}`)
+        if (!alive || !out.mealPlan?.days?.length) return
+        const current = useStore.getState().S.aiMealPlan
+        if (current?.week === out.mealPlan.week && JSON.stringify(current.days) === JSON.stringify(out.mealPlan.days)) return
+        useStore.getState().update(S => { S.aiMealPlan = { ...out.mealPlan, _ts: Date.now() } })
+        if (out.rotated) toast('Neue Woche, neue Gerichte: der Ernährungsplan wurde gedreht')
+      } catch { /* no health hub session: the plan already in the core stays */ }
+    }
+    ask()
+    return () => { alive = false }
+  }, [toast])
+
+  const reroll = async () => {
+    setLoading(true)
+    try {
+      const out = await sendJson('nutrition/meal-plan/reroll', 'POST', { day: todayISO() })
+      if (out.mealPlan?.days?.length) {
+        useStore.getState().update(S => { S.aiMealPlan = { ...out.mealPlan, _ts: Date.now() } })
+        setOpen(null)
+        toast('Neue Gerichte für diese Woche, Einkaufsliste aktualisiert')
+      }
+    } catch (e) { toast(e.message) } finally { setLoading(false) }
+  }
 
   const days = Array.isArray(plan?.days) ? plan.days : []
   if (!days.length) {
@@ -69,7 +110,12 @@ export function NutritionPlanView() {
         <b>Ernährungsplan Mo–So</b>
         <div className="muted small">Ø {fmt(avgKcal)} kcal pro Tag · {plan.note || 'aus deinem KI-Programm'}</div>
       </div>
-      <button type="button" className="ai-pill" onClick={() => aiProgramSheet()}>✨ Anpassen</button>
+      <div className="plan-ai-actions">
+        <button type="button" className="ai-pill" disabled={loading} onClick={reroll}>
+          {loading ? 'Würfelt…' : '🔄 Neue Gerichte für diese Woche würfeln'}
+        </button>
+        <button type="button" className="btn" onClick={() => aiProgramSheet()}>✨ Anpassen</button>
+      </div>
     </div>
     {days.map((d, di) => {
       const weekday = Math.max(1, Math.min(7, Math.round(Number(d.weekday) || di + 1)))
@@ -92,9 +138,19 @@ export function NutritionPlanView() {
               {(m.ingredients || []).length > 0 && <ul className="plan-ai-ing">
                 {m.ingredients.map((i, k) => <li key={k}><span>{i.name}</span><span>{fmt(i.qty, 1)} {i.unit}</span></li>)}
               </ul>}
-              <button type="button" className="btn primary" disabled={!!busy} onClick={() => log(m, key)}>
-                {busy === key ? 'Eintragen…' : '+ In Stay Fit für heute eintragen'}
-              </button>
+              {m.timeMin ? <div className="plan-ai-time">⏱️ Zubereitungszeit: {fmt(m.timeMin)} Min.</div> : null}
+              {(m.steps || []).length > 0 && <div className="plan-ai-recipe">
+                <b>👨‍🍳 So kochst du es</b>
+                <ol className="plan-ai-steps">{m.steps.map((step, k) => <li key={k}><span>Schritt {k + 1}</span>{step}</li>)}</ol>
+              </div>}
+              <div className="plan-ai-detail-actions">
+                <button type="button" className="btn primary" disabled={!!busy} onClick={() => log(m, key)}>
+                  {busy === key ? 'Eintragen…' : '+ In Stay Fit für heute eintragen'}
+                </button>
+                <a className="plan-ai-weblink" href={webRecipeUrl(m.title)} target="_blank" rel="noopener noreferrer">
+                  🌐 Ähnliches Rezept im Web öffnen
+                </a>
+              </div>
             </div>}
           </div>
         })}

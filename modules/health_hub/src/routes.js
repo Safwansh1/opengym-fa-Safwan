@@ -39,7 +39,7 @@ import { analyzeMealPhoto, generateCoachPlan } from './nutrition/ai.js'
 import { getOnboarding, saveOnboarding, prognosis, completeOnboarding } from './nutrition/onboarding.js'
 import { generateHealthAnalysis, saveHealthReport, latestHealthReport, listHealthReports, applyHealthPlan } from './nutrition/health-ai.js'
 import { buildAiContext, normaliseProgramChoices } from './nutrition/context.js'
-import { generateProgram, applyProgram } from './nutrition/program.js'
+import { generateProgram, applyProgram, rerollMealPlan, ensureCurrentMealPlan } from './nutrition/program.js'
 import { weekStartOf } from './nutrition/calc.js'
 
 const PREFIX = '/health-hub/api'
@@ -590,7 +590,20 @@ export async function handle(req, res, url) {
       }
       if (method === 'POST' && route === '/ai/program/apply') {
         const body = await readJson(req)
-        return json(res, 200, applyProgram(uid, body.program || {}))
+        return json(res, 200, applyProgram(uid, body.program || {}, body.choices || null))
+      }
+      if (method === 'GET' && route === '/nutrition/meal-plan') {
+        const day = dayParam(params.get('day'), today)
+        return json(res, 200, ensureCurrentMealPlan(uid, { day }))
+      }
+      if (method === 'POST' && route === '/nutrition/meal-plan/reroll') {
+        const body = await readJson(req)
+        const day = dayParam(body.day, today)
+        const out = rerollMealPlan(uid, {
+          day, week: body.week, seed: body.seed ?? Date.now(),
+          kcal: body.kcal, protein: body.protein
+        })
+        return json(res, 200, out)
       }
       if (method === 'GET' && route === '/ai-health-reports') {
         return json(res, 200, { reports: listHealthReports(uid), latest: latestHealthReport(uid) })

@@ -12,6 +12,7 @@ process.env.HEALTH_TZ = 'Europe/Berlin'
 const program = await import('../src/nutrition/program.js')
 const store = await import('../src/nutrition/store.js')
 const { db, get } = await import('../src/db.js')
+const { RECIPES } = await import('../src/nutrition/data.js')
 
 const CTX = {
   day: '2026-12-12',
@@ -67,7 +68,14 @@ test('a meal plan for the whole week, and the requested mode decides what is bui
       assert.ok(m.title && m.kcal > 0)
       assert.ok(m.ingredients.length > 0)
       assert.ok(m.ingredients.every(i => i.name && i.qty > 0 && i.unit))
+      assert.ok(m.timeMin > 0, m.title)
+      assert.ok(m.steps.length >= 2, m.title)
     }
+  }
+  // The catalogue is deep enough for a varied week: no dish repeats in its slot.
+  for (const slot of ['breakfast', 'lunch', 'dinner']) {
+    const titles = both.mealPlan.days.map(d => d.meals.find(m => m.slot === slot).title)
+    assert.equal(new Set(titles).size, 7, `${slot} repeats`)
   }
   assert.match(both.transformation, /Du beginnst heute bei 90 kg/)
   assert.match(both.transformation, /Muskulatur an Schultern, Brust, Rücken und Beinen/)
@@ -76,6 +84,29 @@ test('a meal plan for the whole week, and the requested mode decides what is bui
   assert.ok(!allNames.some(n => /mandel|walnuss|erdnuss/.test(n)))
   assert.equal(program.buildRuleProgram(CTX, { ...CHOICES, mode: 'training' }).mealPlan, null)
   assert.deepEqual(program.buildRuleProgram(CTX, { ...CHOICES, mode: 'nutrition' }).training, [])
+})
+
+test('the recipe catalogue has a deep breakfast, lunch and dinner pool', () => {
+  const bySlot = slot => RECIPES.filter(r => program.slotsOf(r).includes(slot))
+  assert.ok(RECIPES.length >= 28, `${RECIPES.length} recipes`)
+  assert.ok(bySlot('breakfast').length >= 8)
+  assert.ok(bySlot('lunch').length >= 10)
+  assert.ok(bySlot('dinner').length >= 10)
+  for (const r of RECIPES) {
+    assert.ok(r.timeMin > 0, `time ${r.id}`)
+    assert.ok(Array.isArray(r.steps) && r.steps.length >= 2, `steps ${r.id}`)
+    assert.ok(program.slotsOf(r).length > 0, `slot ${r.id}`)
+  }
+  // None of the built-ins is a pork dish.
+  assert.ok(!RECIPES.some(r => program.slotsOf(r) && (r.contains || []).includes('pork')))
+})
+
+test('a new week gets a new menu while the training week stays the same', () => {
+  const week1 = program.buildRuleProgram({ ...CTX, day: '2026-12-07' }, CHOICES)
+  const week2 = program.buildRuleProgram({ ...CTX, day: '2026-12-14' }, CHOICES)
+  const meals = p => p.mealPlan.days.flatMap(d => d.meals.map(m => m.title))
+  assert.notDeepEqual(meals(week1), meals(week2))
+  assert.deepEqual(week1.training, week2.training)
 })
 
 test('free-text allergies hide matching recipes', () => {
@@ -143,15 +174,55 @@ test('a provider answer becomes the program', async () => {
   assert.equal(out.prognosis.expected.maxKg > 0, true)
 })
 
-test('applying writes nutrition, steps and the report', () => {
+test('the AI meal plan gets steps, and a repeated dish falls back to the rules', () => {
+  const rules = program.buildRuleProgram(CTX, { ...CHOICES, mode: 'both' })
+  const meal = (slot, title) => ({ slot, title, kcal: 500, ingredients: [{ name: 'Zutat', qty: 100, unit: 'g' }] })
+  const raw = {
+    mealPlan: { days: Array.from({ length: 7 }, (_, i) => ({
+      weekday: i + 1,
+      meals: [meal('breakfast', 'Gleicher Haferbrei'), meal('lunch', 'Gleiche Bowl'), meal('dinner', 'Gleiches Curry')]
+    })) }
+  }
+  const shaped = program.shapeProgram(raw, rules)
+  assert.equal(shaped.mealPlan.days.length, 7)
+  for (const slot of ['breakfast', 'lunch', 'dinner']) {
+    const dayMeals = shaped.mealPlan.days.map(d => d.meals.find(m => m.slot === slot))
+    assert.equal(new Set(dayMeals.map(m => m.title)).size, 7, `${slot} repeats`)
+    assert.ok(dayMeals.every(m => m.timeMin > 0 && m.steps.length > 0), `${slot} lacks steps`)
+  }
+})
+
+test('applying writes nutrition, steps, the report and the week menu', () => {
   const p = program.buildRuleProgram(CTX, CHOICES)
-  const out = program.applyProgram('u1', p)
+  const out = program.applyProgram('u1', p, { exclusions: ['nuts'], customExclusions: ['Keine Pilze'] })
   assert.equal(out.training.length, 3)
   assert.equal(store.getSettings('u1').kcalTarget, p.nutrition.kcal)
   assert.equal(store.getSettings('u1').proteinTargetG, p.nutrition.protein_g)
+  assert.deepEqual(store.getSettings('u1').customExclusions, ['Keine Pilze'])
   assert.equal(get('SELECT steps_goal_daily FROM profiles WHERE uid = ?', 'u1').steps_goal_daily, p.nutrition.stepsGoal)
   const report = get("SELECT report FROM onboarding WHERE uid = 'u1'")
   assert.ok(JSON.parse(report.report).expected.maxKg > 0)
+  assert.equal(out.mealPlan.days.length, 7)
+  assert.ok(store.getMealPlan('u1').days.length === 7)
+})
+
+test('a reroll builds a new week and refreshes the shopping list', () => {
+  const before = store.getMealPlan('u1')
+  const out = program.rerollMealPlan('u1', { day: '2026-12-14', seed: 7 })
+  assert.equal(out.mealPlan.week, '2026-12-14')
+  assert.ok(out.mealPlan.days.length === 7)
+  assert.ok(out.shopping > 0)
+  assert.equal(store.getMealPlan('u1').week, '2026-12-14')
+  const titles = p => p.days.flatMap(d => d.meals.map(m => m.title)).join('|')
+  assert.notEqual(titles(out.mealPlan), titles(before))
+  // Exclusions from the applied program stay in force.
+  const names = out.mealPlan.days.flatMap(d => d.meals.flatMap(m => m.ingredients.map(i => i.name.toLowerCase())))
+  assert.ok(!names.some(n => /mandel|walnuss|erdnuss/.test(n)))
+  // The hourly check turns the week over exactly once.
+  const auto = program.ensureCurrentMealPlan('u1', { day: '2026-12-21' })
+  assert.equal(auto.rotated, true)
+  assert.equal(auto.mealPlan.week, '2026-12-21')
+  assert.equal(program.ensureCurrentMealPlan('u1', { day: '2026-12-22' }).rotated, false)
 })
 
 test.after(() => {

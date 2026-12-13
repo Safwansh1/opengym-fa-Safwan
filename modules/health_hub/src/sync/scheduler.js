@@ -6,6 +6,7 @@ import { get, run, nowIso } from '../db.js'
 import { ensureSources, sourceId } from './importer.js'
 import { syncLocal } from './local.js'
 import { syncDrive } from './drive.js'
+import { ensureCurrentMealPlan } from '../nutrition/program.js'
 
 let running = null
 
@@ -53,8 +54,22 @@ export async function runSync(uid, trigger = 'manual') {
   return running
 }
 
+/** Once an hour, not once a minute: the meal plan only changes when the calendar week does. */
+function startMealPlanTurnover() {
+  if (!CONFIG.uid) return
+  const tick = () => {
+    try {
+      const out = ensureCurrentMealPlan(CONFIG.uid)
+      if (out?.rotated) CONFIG.log(`meal plan: new menu for ${out.mealPlan?.week}`)
+    } catch (err) { CONFIG.warn(`meal plan turnover failed: ${err.message}`) }
+  }
+  setTimeout(tick, 35_000).unref?.()
+  setInterval(tick, 60 * 60_000).unref?.()
+}
+
 export function startScheduler() {
   ensureSources()
+  startMealPlanTurnover()
   if (CONFIG.syncMinutes <= 0) {
     CONFIG.log('scheduler off (HEALTH_SYNC_MINUTES=0)')
     return
