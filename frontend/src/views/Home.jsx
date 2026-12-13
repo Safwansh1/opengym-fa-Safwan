@@ -28,6 +28,7 @@ import { tappable } from '../lib/use-sheet-keyboard.js'
 import { glyphOf } from '../lib/glyphs.js'
 import { dayNoteOf, withDayNote } from '../lib/day-notes.js'
 import { windowForDay, windowLabel, windowPhase, snoozeDay } from '../lib/training-window.js'
+import { calendarNote } from '../lib/dayflow.js'
 import { useUI } from '../store/useUI.js'
 import { weighInAt } from '../lib/bodyweight.js'
 import WeightRate from '../components/WeightRate.jsx'
@@ -232,6 +233,7 @@ export default function Home() {
           <b>{windowLabel(todayWin)}</b>
           {todayWin.snooze > 0 && <span className="tag">{t('Later')}</span>}
         </div>
+        {todayWin.conflict && <div className="small" style={{ color: 'var(--orange-ink)' }}>{calendarNote(todayWin, todayKey)}</div>}
         {noted
           ? <div className="small dim">{noted.tag === 'rest' ? t('No time today') : t('Noted. See you next session!')}</div>
           : <div className="trainwin-actions">

@@ -41,6 +41,8 @@ const SPORT_LEVELS = [['none', 'Noch keinen Sport'], ['beginner', 'Wenig bewegli
 const PERIODS = [[4, '4 Wochen'], [6, '6 Wochen'], [12, '3 Monate'], [32, '8 Monate']]
 const GOALS = [['cut', 'Abnehmen'], ['recomp', 'Muskelaufbau + Fettabbau'], ['bulk', 'Muskelaufbau'], ['wellbeing', 'Gesundheit & Stimmung']]
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+// The work day's activity answers the studio's profession question when one is stored.
+const PROFESSION_OF = { computer: 'desk', mixed: 'mixed', physical: 'active' }
 const FIGURE_NAMES = {
   male: ['Sehr schlank', 'Schlank', 'Leicht gebaut', 'Sportlich', 'Athletisch', 'Muskulös', 'Kräftig', 'Normal', 'Robust', 'Breit', 'Stämmig', 'Wohlgenährt', 'Rundlich', 'Kräftig rund', 'Voll', 'Sehr voll', 'Massiv', 'Schwer', 'Sehr schwer'],
   female: ['Sehr schlank', 'Schlank', 'Zierlich', 'Sportlich', 'Athletisch', 'Muskulös', 'Kurvig', 'Normal', 'Kräftig', 'Breit', 'Stämmig', 'Wohlgenährt', 'Rundlich', 'Kräftig rund', 'Voll', 'Sehr voll', 'Massiv', 'Schwer', 'Sehr schwer']
@@ -117,7 +119,8 @@ function AiProgramStudio({ close }) {
           armCm: data.body?.measurements?.armCm ?? null, legCm: data.body?.measurements?.legCm ?? null,
           figureType: data.body?.figureType || 'm5'
         })
-        setChoices(c => ({ ...c, exclusions: data.nutrition?.exclusions || [] }))
+        setChoices(c => ({ ...c, exclusions: data.nutrition?.exclusions || [],
+          profession: data.schedule?.employment === 'work' ? (PROFESSION_OF[data.schedule.activity] || c.profession) : c.profession }))
       })
       .catch(e => { if (alive) setError(e.message) })
     return () => { alive = false }
@@ -249,6 +252,15 @@ function AiProgramStudio({ close }) {
       <div className="aip-label">Alltagstätigkeit</div>
       <div className="aip-chips">{PROFESSIONS.map(([id, label]) =>
         <button key={id} type="button" className={'aip-chip' + (choices.profession === id ? ' on' : '')} onClick={() => setChoices({ ...choices, profession: id })}>{label}</button>)}</div>
+      <div className="aip-note">
+        {ctx.schedule
+          ? `Tagesablauf: ${ctx.schedule.employment === 'work' ? `Arbeit ${ctx.schedule.workStart || '?'}–${ctx.schedule.workEnd || '?'}` : 'keine feste Arbeit'}. Training kommt in die freie Zeit.`
+          : 'Noch kein Tagesablauf hinterlegt.'}{' '}
+        <a href="#/health-hub/account?sub=tagesablauf" onClick={() => {
+          close?.()
+          if (typeof window !== 'undefined') window.location.hash = '#/health-hub/account?sub=tagesablauf'
+        }}>⏰ Tagesablauf &amp; Kalender</a>
+      </div>
       <div className="aip-label">Sport-Level</div>
       <div className="aip-chips">{SPORT_LEVELS.map(([id, label]) =>
         <button key={id} type="button" className={'aip-chip' + (choices.sportLevel === id ? ' on' : '')} onClick={() => setChoices({ ...choices, sportLevel: id })}>{label}</button>)}</div>

@@ -65,4 +65,30 @@ describe('training window', () => {
     expect(windowPhase(w, new Date(2026, 11, 7, 19, 0))).toBe('after')
     expect(windowPhase(null)).toBeNull()
   })
+
+  test('work hours move the plan window, a day off keeps it', () => {
+    const schedule = {
+      employment: 'work', wake: '06:30', sleep: '22:30', leave: '07:15',
+      workStart: '08:00', workEnd: '16:30', home: '17:00',
+      lunchFrom: '12:00', lunchTo: '12:30', workdays: [1, 2, 3, 4, 5], activity: 'computer',
+    }
+    const S = base({ week: { 1: ['push'], 6: ['push'] }, schedule })
+    // Monday: the free evening after work, not the stored 17:30 default.
+    expect(planWindow(S, MON)).toEqual({ start: 1020, end: 1110 })
+    expect(windowForDay(S, MON)).toEqual({ start: 1020, end: 1110, snooze: 0 })
+    // A Saturday has no work, so the stored window stays.
+    expect(windowForDay(S, '2026-12-12')).toEqual({ start: 1050, end: 1140, snooze: 0 })
+  })
+
+  test('a calendar event moves the same-day window and says so', () => {
+    const S = base({
+      week: { 1: ['push'] },
+      calendar: { events: [{ id: 'x', summary: 'Termin', start: MON, end: MON, startMin: 1020, endMin: 1080, allDay: false }] },
+    })
+    const w = windowForDay(S, MON)
+    expect(w.conflict).toBe(true)
+    expect(w.movedFrom).toEqual({ start: 1050, end: 1140 })
+    expect(w.start).toBeGreaterThanOrEqual(1080)
+    expect(w.end - w.start).toBe(90)
+  })
 })

@@ -104,6 +104,16 @@ export const DEF = {
   // ({ [iso]: minutes }) the “später trainieren” press writes. Only the Home reminder and
   // the plan read them; the workout itself starts whenever it starts.
   trainWindow: { start: '17:30', end: '19:00' }, trainSnooze: {},
+  // Daily flow & calendar (lib/dayflow.js): the work day that leaves the free time for training,
+  // and the imported calendar events that can move a session. Both sync with the profile; the
+  // defaults describe someone with no fixed job, so an older profile reads exactly as before.
+  schedule: {
+    employment: 'none', wake: '07:00', sleep: '23:00', leave: '07:30',
+    workStart: '08:00', workEnd: '16:30', home: '17:00',
+    lunchFrom: '12:00', lunchTo: '12:30', workdays: [1, 2, 3, 4, 5], activity: 'mixed',
+    impulses: false,
+  },
+  calendar: { events: [], lastSync: null, feedToken: null },
   // A note per day off (#261): { [iso]: { tag, text, _ts } } (lib/day-notes.js). A noted day is
   // excused from the missed-day nudge; each day merges on its own stamp (lib/sync-merge.js).
   dayNotes: {},

@@ -95,10 +95,18 @@ function exerciseOf(role, { weightKg, level, weeks }) {
 }
 
 function stepsGoalOf(ctx, choices) {
+  // The work day decides the band: a sitting job with few steps gets the top of 8,500–10,000,
+  // a physical one the bottom. The old profession choice still answers when no schedule is set.
+  const activity = ['computer', 'mixed', 'physical'].includes(ctx?.schedule?.activity)
+    ? ctx.schedule.activity
+    : choices.profession === 'desk' ? 'computer'
+      : choices.profession === 'active' || choices.profession === 'site' ? 'physical' : 'mixed'
   const current = Number(ctx?.health?.steps?.month) || 0
-  const base = Math.max(6000, Math.round((current * 1.1 + 750) / 500) * 500)
-  const cap = choices.sportLevel === 'none' ? 9000 : choices.sportLevel === 'active' ? 12000 : 10500
-  return Math.min(cap, base)
+  let goal
+  if (activity === 'physical') goal = 8500
+  else if (activity === 'mixed') goal = current > 0 && current < 7000 ? 9000 : 8500
+  else goal = current < 5000 ? 10000 : current < 7000 ? 9500 : current < 8500 ? 9000 : 8500
+  return Math.max(8500, Math.min(10000, Math.round(goal / 100) * 100))
 }
 
 /** The rule-based program: always complete, no network. */
@@ -312,6 +320,9 @@ export function programPrompt(ctx = {}, choices = {}, rules = {}) {
     `Person (aggregiert): ${b.sex || 'unbekannt'}, ${b.age ?? '?'} Jahre, ${b.heightCm ?? '?'} cm, ${b.weightKg ?? '?'} kg, Zielgewicht ${b.targetWeightKg ?? '?'} kg, BMI ${b.bmi ?? '?'}, Figurtyp ${b.figureType ?? '?'}.`,
     `Gesundheit: Ruhepuls ${h.restingHr?.month ?? '?'} bpm, HFV ${h.hrvMs?.month ?? '?'} ms, Schlaf ${h.sleepHours?.month ?? '?'} h (Tief ${h.sleepDeepShare ?? '?'} %, REM ${h.sleepRemShare ?? '?'} %), Blutdruck ${h.bpSys?.month ?? '?'}/${h.bpDia?.month ?? '?'}, SpO2 ${h.spo2?.month ?? '?'} %, Hauttemperatur ${h.skinTempC ?? '?'} °C, Schritte ${h.steps?.month ?? '?'}, Stress ${h.stress?.month ?? '?'}, Krankentage ${h.illnessDays ?? 0}.`,
     `Training: ${tr.workouts30 ?? 0} Workouts in 30 Tagen, Routinen ${(tr.routines || []).map(r => r.name).join(', ') || 'keine'}, Volumen ${tr.volumeKg ?? 0} kg.`,
+    ctx.schedule
+      ? `Tagesablauf: ${ctx.schedule.employment === 'work' ? 'berufstätig' : 'keine feste Arbeit'}, Arbeit ${ctx.schedule.activity || 'gemischt'}, Wach ${ctx.schedule.wake || '?'} bis ${ctx.schedule.sleep || '?'}, Arbeit ${ctx.schedule.workStart || '?'}–${ctx.schedule.workEnd || '?'}, Arbeitstage ${(ctx.schedule.workdays || []).join(', ') || 'keine'}. Training in die freie Zeit legen.`
+      : '',
     `Ernährung: Ausschlüsse ${[...(n.exclusions || []), ...(choices.customExclusions || [])].join(', ') || 'keine'}, bevorzugt ${(n.preferredProteins || []).join(', ') || 'keine Vorgabe'}, Ø Aufnahme ${n.avgIntakeKcal ?? '?'} kcal.`,
     `Ziel: ${choices.goalLabel || choices.goal || 'Rekomposition'}, Zeitraum ${choices.periodWeeks || 12} Wochen, Rate ${choices.rateKgWeek || 0.5} kg/Woche, Beruf ${choices.profession || 'gemischt'}, Sport-Level ${choices.sportLevel || 'beginner'}.`,
     `Erstelle nur: ${choices.mode === 'training' ? 'den Trainingsplan' : choices.mode === 'nutrition' ? 'den Ernährungsplan (Frühstück, Mittagessen, Abendessen für Mo–So)' : 'Trainingsplan UND Ernährungsplan (Frühstück, Mittagessen, Abendessen für Mo–So)'}.`,
@@ -321,7 +332,7 @@ export function programPrompt(ctx = {}, choices = {}, rules = {}) {
     'Antworte ausschließlich mit JSON in dieser Form:',
     '{"transformation":"motivierender Bericht: Startgewicht und Bauchumfang, erwartete Min-Max-Abnahme, Muskelaufbau an Schultern/Brust/Rücken/Beinen, Viszeralfett, Proportionen","summary":"...","training":[{"weekday":1,"name":"...","focus":"...","exercises":[{"name":"barbell bench press","sets":3,"reps":8,"unit":"reps","startWeightKg":40,"progression":"..."}]}],"mealPlan":{"days":[{"weekday":1,"meals":[{"slot":"breakfast","title":"...","timeMin":10,"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"ingredients":[{"name":"Haferflocken","qty":60,"unit":"g"}],"steps":["Schritt 1: ...","Schritt 2: ...","Schritt 3: ..."]}]}]},"nutrition":{"kcal":0,"protein_g":0,"carbs_g":0,"fat_g":0,"stepsGoal":0,"note":"..."},"coaching":["..."],"notes":["..."]}',
     'weekday: 1 = Montag bis 7 = Sonntag. Jeder Tag hat Frühstück, Mittagessen und Abendessen. Jeder Tag bekommt ein anderes Frühstück, Mittag- und Abendessen; kein Gericht wiederholt sich in der Woche. Zu jedem Gericht gehören timeMin und 3 bis 6 kurze, echte Kochanleitungsschritte (steps). Keine Lebensmittel mit den Ausschlüssen nennen, weder im Training noch im Essen.'
-  ].join('\n')
+  ].filter(Boolean).join('\n')
 }
 
 // A wild number is capped, not thrown away (the model's 50000 kcal is still a plan),

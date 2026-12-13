@@ -41,6 +41,8 @@ import { generateHealthAnalysis, saveHealthReport, latestHealthReport, listHealt
 import { buildAiContext, normaliseProgramChoices } from './nutrition/context.js'
 import { generateProgram, applyProgram, rerollMealPlan, ensureCurrentMealPlan } from './nutrition/program.js'
 import { weekStartOf } from './nutrition/calc.js'
+import { planFeedIcs } from './calendar-feed.js'
+import { saveFeed, feedFor, feedByToken, deleteFeed } from './calendar-feed-store.js'
 
 const PREFIX = '/health-hub/api'
 
@@ -188,16 +190,31 @@ export async function handle(req, res, url) {
   if (pathname === `${PREFIX}/health`) return json(res, 200, { ok: true, service: 'health-hub' })
   if (!pathname.startsWith(PREFIX + '/')) return fail(res, 404, 'not found')
 
+  const route = pathname.slice(PREFIX.length) || '/'
+  const method = req.method
+  const params = url.searchParams
+  const today = dayIn(Date.now(), CONFIG.tz)
+
+  // A calendar app subscribes with a URL of its own and sends no cookie: the token replaces the
+  // session for this one feed, and it can read nothing else.
+  if (method === 'GET' && route === '/calendar/feed.ics' && params.get('token')) {
+    const feed = feedByToken(params.get('token'))
+    if (!feed) return fail(res, 404, 'feed not found')
+    const text = planFeedIcs(feed.state, { from: today, days: 120 })
+    res.writeHead(200, {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Disposition': 'inline; filename="opengym-calendar.ics"'
+    })
+    res.end(text)
+    return
+  }
+
   if (!csrfOk(req)) return fail(res, 403, 'origin not allowed')
   const u = await user(req)
   if (!u) return fail(res, 401, 'not signed in')
   const uid = dataUid(u)
   ensureSources()
-
-  const route = pathname.slice(PREFIX.length) || '/'
-  const method = req.method
-  const params = url.searchParams
-  const today = dayIn(Date.now(), CONFIG.tz)
 
   try {
     if (method === 'GET' && route === '/status') {
@@ -435,6 +452,55 @@ export async function handle(req, res, url) {
     } catch (err) {
       const code = Number(err.status || 500)
       if (String(err.message).includes('too large')) return fail(res, 413, 'file is too large')
+      if (code >= 500) throw err
+      return fail(res, code, err.message)
+    }
+
+    // Calendar: the plan as an .ics feed, and a server-side fetch of a subscribe URL. A browser
+    // cannot read another origin's calendar (CORS), this container can; the URL is only used
+    // when the person asks for it and nothing is stored. The feed reads the same pure plan the
+    // app does, so work hours and calendar shifts are in both.
+    try {
+      if (method === 'GET' && route === '/calendar/feed.ics') {
+        const st = await state(req)
+        if (!st) return fail(res, 404, 'no plan yet')
+        const text = planFeedIcs(st, { from: today, days: 120 })
+        res.writeHead(200, {
+          'Content-Type': 'text/calendar; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'inline; filename="opengym-calendar.ics"'
+        })
+        res.end(text)
+        return
+      }
+      if (method === 'GET' && route === '/calendar/feed') {
+        const feed = feedFor(uid)
+        return json(res, 200, { active: !!feed, updatedAt: feed?.updatedAt || null })
+      }
+      if (method === 'PUT' && route === '/calendar/feed') {
+        const body = await readJson(req)
+        const row = saveFeed(uid, body.state || {})
+        return json(res, 200, { active: true, token: row.token, updatedAt: row.updated_at })
+      }
+      if (method === 'DELETE' && route === '/calendar/feed') {
+        deleteFeed(uid)
+        return json(res, 200, { active: false })
+      }
+      if (method === 'POST' && route === '/calendar/fetch') {
+        const body = await readJson(req)
+        const url = String(body.url || '').trim().replace(/^webcal:\/\//i, 'https://')
+        if (!/^https?:\/\//i.test(url)) return fail(res, 400, 'only http(s) calendar URLs')
+        const answer = await fetch(url, {
+          redirect: 'follow', signal: AbortSignal.timeout(15000),
+          headers: { accept: 'text/calendar, text/plain, */*' }
+        })
+        if (!answer.ok) return fail(res, 400, `calendar answered ${answer.status}`)
+        const text = await answer.text()
+        if (text.length > 2 * 1024 * 1024) return fail(res, 413, 'calendar file is too large')
+        return json(res, 200, { text })
+      }
+    } catch (err) {
+      const code = Number(err.status || 500)
       if (code >= 500) throw err
       return fail(res, code, err.message)
     }

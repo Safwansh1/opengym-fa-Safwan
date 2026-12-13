@@ -10,6 +10,7 @@
 // All times are minutes after local midnight. Every helper is pure and takes the clock
 // as an argument so a test never reads the real one.
 import { effectiveRoutineIds } from './history.js'
+import { calendarWindowFor, scheduledTrainingWindow } from './dayflow.js'
 
 export const TRAIN_WINDOW_DEFAULT = { start: '17:30', end: '19:00' }
 export const TRAIN_LATER_MINUTES = 120
@@ -40,9 +41,17 @@ export function routineWindow(routine) {
  * The plan-wide window from `S.trainWindow`: the stored pair when it is usable, the
  * 17:30–19:00 default when nothing was picked, and null when it is explicitly off
  * (`S.trainWindow === null`).
+ *
+ * With `iso` the work day wins: on a workday with a job the window is the free time the
+ * schedule leaves (lib/dayflow.js), so changing the work times moves every plan window with
+ * them. A day off, or no job at all, keeps the stored window exactly as before.
  */
-export function planWindow(S) {
+export function planWindow(S, iso = null) {
   if (S?.trainWindow === null) return null
+  if (iso) {
+    const scheduled = scheduledTrainingWindow(S?.schedule, iso)
+    if (scheduled) return scheduled
+  }
   const start = parseHHMM(S?.trainWindow?.start)
   const end = parseHHMM(S?.trainWindow?.end)
   return start != null && end != null && end > start
@@ -80,10 +89,20 @@ export function windowForDay(S, iso, today = iso) {
   const ids = effectiveRoutineIds(S, iso, today)
   const routines = ids.map(id => (S?.routines || []).find(r => r.id === id)).filter(Boolean)
   if (!routines.length) return null
-  const merged = routinesWindow(routines, planWindow(S))
+  const merged = routinesWindow(routines, planWindow(S, iso))
   if (!merged) return null
+  const withCalendar = calendarWindowFor(S?.schedule, S?.calendar?.events, iso, merged)
   const snooze = snoozeOf(S, iso)
-  return { start: Math.min(merged.start + snooze, 1439), end: Math.min(merged.end + snooze, 1440), snooze }
+  const out = { start: Math.min(withCalendar.start + snooze, 1439), end: Math.min(withCalendar.end + snooze, 1440), snooze }
+  // A calendar event that moved the session (or swallowed the whole day) is only visible when
+  // it happened, so the older callers keep the exact { start, end, snooze } shape they expect.
+  if (withCalendar.conflict) {
+    out.conflict = true
+    if (withCalendar.movedFrom) out.movedFrom = withCalendar.movedFrom
+    if (withCalendar.blocked) out.blocked = true
+    if (withCalendar.suggested) out.suggested = withCalendar.suggested
+  }
+  return out
 }
 
 /** “17:30–19:00” for a window from windowForDay. */

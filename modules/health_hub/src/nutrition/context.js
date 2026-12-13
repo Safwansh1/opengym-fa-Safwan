@@ -138,11 +138,29 @@ export function buildAiContext({ uid, st = null, today = dayIn(Date.now(), CONFI
     bmr: energy?.bmr ?? null, tdee: energy?.tdee ?? null
   }
 
+  // The work day from the core document (lib/dayflow.js writes it): the studio shows it, the
+  // rules place training in the free time and the prompt says which days are workdays.
+  const rawSchedule = st?.schedule && typeof st.schedule === 'object' ? st.schedule : null
+  const schedule = rawSchedule ? {
+    employment: rawSchedule.employment === 'work' ? 'work' : 'none',
+    activity: ['computer', 'mixed', 'physical'].includes(rawSchedule.activity) ? rawSchedule.activity : 'mixed',
+    wake: rawSchedule.wake || null,
+    sleep: rawSchedule.sleep || null,
+    leave: rawSchedule.leave || null,
+    workStart: rawSchedule.workStart || null,
+    workEnd: rawSchedule.workEnd || null,
+    home: rawSchedule.home || null,
+    lunchFrom: rawSchedule.lunchFrom || null,
+    lunchTo: rawSchedule.lunchTo || null,
+    workdays: Array.isArray(rawSchedule.workdays) ? rawSchedule.workdays.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6) : []
+  } : null
+
   const checklist = [
     { id: 'body', label: 'Gewicht & Umfänge', ok: !!(body.weightKg || body.measurements.bellyCm), detail: `${body.weightKg ? body.weightKg + ' kg' : 'kein Gewicht'}${body.measurements.bellyCm ? ` · Bauch ${body.measurements.bellyCm} cm` : ''}` },
     { id: 'vitals', label: 'Puls, Blutdruck & Temperatur', ok: health.restingHr.month != null || health.bpSys.month != null || health.skinTempC != null, detail: `${health.restingHr.month != null ? 'Ruhepuls ' + health.restingHr.month + ' bpm' : 'kein Ruhepuls'}${health.bpSys.month != null ? ` · ${Math.round(health.bpSys.month)}/${Math.round(health.bpDia.month)} mmHg` : ''}` },
     { id: 'sleep', label: 'Schlaf & Schritte', ok: health.sleepHours.month != null || health.steps.month != null, detail: `${health.sleepHours.month != null ? health.sleepHours.month + ' h Schlaf' : 'kein Schlaf'}${health.steps.month != null ? ` · ${health.steps.month} Schritte` : ''}` },
     { id: 'training', label: 'Trainings-Historie', ok: training.workouts30 > 0 || training.routines.length > 0, detail: `${training.workouts30} Workouts · ${training.routines.length} Routinen` },
+    { id: 'flow', label: 'Tagesablauf & Kalender', ok: !!schedule, detail: !schedule ? 'kein Tagesablauf hinterlegt' : schedule.employment === 'work' ? `Arbeit ${schedule.workStart || '?'}–${schedule.workEnd || '?'}` : 'ganzer Tag frei' },
     { id: 'food', label: 'Allergien & Ernährung', ok: true, detail: nutrition.exclusions.length ? `${nutrition.exclusions.length} Ausschlüsse` : 'keine Ausschlüsse' }
   ]
 
@@ -153,6 +171,7 @@ export function buildAiContext({ uid, st = null, today = dayIn(Date.now(), CONFI
     health,
     training,
     nutrition,
+    schedule,
     checklist,
     source: { core: !!st, module: true }
   }

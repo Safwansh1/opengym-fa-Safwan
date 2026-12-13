@@ -10,6 +10,7 @@ import { useStore } from '../../../frontend/src/store/useStore.js'
 import { AvatarSection } from '../../../frontend/src/components/Avatar.jsx'
 import { effectiveRoutineIds, effectiveRoutines } from '../../../frontend/src/lib/history.js'
 import { windowForDay, windowLabel, routinesWindow, planWindow } from '../../../frontend/src/lib/training-window.js'
+import { addDaysIso, weekdayOf, calendarWindowFor, calendarNote } from '../../../frontend/src/lib/dayflow.js'
 import Heatmap from '../../../frontend/src/components/Heatmap.jsx'
 import { RuleOptions } from '../../../frontend/src/components/StreakRule.jsx'
 import { currentRule, setStreakRule } from '../../../frontend/src/lib/streak-rule.js'
@@ -18,6 +19,7 @@ import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../../../frontend/src
 import { startFlow } from '../../../frontend/src/sheets.jsx'
 import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
+import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
 
@@ -2956,7 +2958,11 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
       const ids = [].concat(week[d] || [])
       const routines = ids.map(id => (coreS.routines || []).find(r => r.id === id)).filter(Boolean)
       if (!routines.length) return []
-      return [{ d, routines, win: routinesWindow(routines, planWindow(coreS)) }]
+      // The same calendar check the day row does: a busy evening shows where the session moved.
+      const iso = addDaysIso(day, (d - weekdayOf(day) + 7) % 7)
+      const base = routinesWindow(routines, planWindow(coreS, iso))
+      const win = base ? calendarWindowFor(coreS.schedule, coreS.calendar?.events, iso, base) : null
+      return [{ d, iso, routines, win }]
     })
   }, [coreS, day])
   const load = useCallback(async () => {
@@ -3032,6 +3038,7 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
         </div>
         <div className="hh-task-title">{planRow.routines.map(r => r.name).join(' + ')}</div>
         <div className="hh-task-sub">{planRow.logged ? 'Heute abgeschlossen ✓' : 'Aus deinem openGym-Plan – erscheint hier automatisch'}</div>
+        {planRow.win?.conflict && <div className="hh-note" style={{ color: 'var(--orange-ink)' }}>{calendarNote(planRow.win, day)}</div>}
         <div className="hh-timepills">
           {planRow.win && <span className="hh-timepill on">{windowLabel(planRow.win)}</span>}
           {!planRow.logged && day === todayReal && <button type="button" className="hh-timepill add"
@@ -3075,6 +3082,7 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
         {weekPlan.map(row => <div className="hh-row" key={'w' + row.d}>
           <span>{['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][row.d]} · {row.routines.map(r => r.name).join(' + ')}
             <small className="hh-blocksub">{row.win ? `Zeitfenster ${windowLabel(row.win)}` : 'Ohne Zeitfenster'}</small>
+            {row.win?.conflict && <small className="hh-blocksub" style={{ color: 'var(--orange-ink)' }}>{calendarNote(row.win, row.iso)}</small>}
           </span>
           <span className="hh-pill">{row.routines.length}</span>
         </div>)}
@@ -3387,12 +3395,12 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
   const [sub, setSub] = useState(() => {
     const m = /[?&]sub=([a-z]+)/.exec(typeof location !== 'undefined' ? location.hash : '')
     const id = m ? m[1] : ''
-    return ['profil', 'app', 'ki', 'ernaehrung', 'einkauf', 'daten', 'studio'].includes(id) ? id : 'profil'
+    return ['profil', 'app', 'ki', 'ernaehrung', 'einkauf', 'tagesablauf', 'daten', 'studio'].includes(id) ? id : 'profil'
   })
   const [showGuide, setShowGuide] = useState(false)
   const [calMsg, setCalMsg] = useState('')
   const coreS = useStore(s => s.S)
-  const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste'], ['daten', 'Health & Kalender'], ['studio', 'Übungen & Atem-Studio']]
+  const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste'], ['tagesablauf', '⏰ Tagesablauf & Kalender'], ['daten', 'Health & Kalender'], ['studio', 'Übungen & Atem-Studio']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
   const target = overview?.target
   return <div className="hh-konto">
@@ -3504,6 +3512,8 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
       {sub === 'ernaehrung' && <NutritionSettingsPanel day={today} />}
 
       {sub === 'einkauf' && <ShoppingList day={today} />}
+
+      {sub === 'tagesablauf' && <DayflowPanel today={today} />}
 
       {sub === 'daten' && <>
       <Card title="Kalender" sub="Dein Trainingsplan als .ics – für Apple Kalender, Outlook oder Google.">

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.js'
+import { DAYN, DAYS, weekOrder, weekStartOf, weekDayOffset, startOfWeek, isoOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
 import {
@@ -37,6 +37,7 @@ import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
 import { planWindow, routinesWindow, windowLabel, fmtHHMM } from '../lib/training-window.js'
+import { calendarWindowFor, calendarNote, addDaysIso } from '../lib/dayflow.js'
 import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../lib/calendar-export.js'
 import { aiProgramSheet } from '../components/AiProgramStudio.jsx'
 import { NutritionPlanView, PlanShoppingView } from '../components/PlanNutrition.jsx'
@@ -308,13 +309,18 @@ function Schedule({ S, update, nav, mode }) {
   })
 
   const ws = weekStartOf(S)
+  const weekStartIso = isoOf(startOfWeek(todayISO(), ws))
   const todayDow = new Date().getDay()
   const routineOf = id => S.routines.find(x => x.id === id)
   const dayRoutines = d => [].concat(S.week[d] || []).map(routineOf).filter(Boolean)
   // One weekday: what is on it at a glance, and a tap to change it (dayAssignSheet picks one
   // routine, several for a combined day, or a rest day).
   const dayRow = (d, rs = dayRoutines(d)) => {
-    const win = rs.length ? routinesWindow(rs, planWindow(S)) : null
+    const iso = addDaysIso(weekStartIso, weekDayOffset(d, ws))
+    const base = rs.length ? routinesWindow(rs, planWindow(S, iso)) : null
+    // A calendar event moves the window here exactly as it does on Home (lib/dayflow.js).
+    const win = base ? calendarWindowFor(S.schedule, S.calendar?.events, iso, base) : null
+    const note = calendarNote(win, iso)
     const meta = rs.length
       ? [rs.length === 1 ? exCount(rs[0].ex.length) : routineCount(rs.length), win ? windowLabel(win) : null].filter(Boolean).join(' · ')
       : t('Tap to plan something')
@@ -324,6 +330,7 @@ function Schedule({ S, update, nav, mode }) {
       <div className="grow">
         <div className="tt">{rs.length ? deriveSessionName(rs.map(r => r.name)) : t('Rest day')}</div>
         <div className="ss">{meta}</div>
+        {note && <div className="ss" style={{ color: 'var(--orange-ink)' }}>{note}</div>}
       </div>
       {rs.length > 0 && <MiniBodyMap routines={rs} body={S.body} tour="plan-body" />}
       <Icon name="chevronRight" className="chev" />
@@ -355,9 +362,12 @@ function Schedule({ S, update, nav, mode }) {
 
     {/* When the plan happens (lib/training-window.js): Home shows it under today's row and
         reminds you inside it, and the .ics export writes it onto every event. */}
-    <Section className="plan-window" tour="plan-window">
+    <Section className="plan-window" tour="plan-window"
+      footer={S.schedule?.employment === 'work'
+        ? 'An Arbeitstagen richten sich die Fenster automatisch nach deinen Arbeitszeiten. Ändern kannst du sie in Konto → Tagesablauf & Kalender.'
+        : undefined}>
       <Row icon="clock" iconTint="var(--teal)" title={t('Training window')}
-        subtitle={windowLabel(planWindow(S) || { start: 1050, end: 1140 })}>
+        subtitle={windowLabel(planWindow(S, todayISO()) || { start: 1050, end: 1140 })}>
       </Row>
       <Row icon="sunrise" iconTint="var(--orange)" title={t('From')}>
         <input type="time" className="timef" value={fmtHHMM((planWindow(S) || { start: 1050 }).start)}
@@ -375,6 +385,9 @@ function Schedule({ S, update, nav, mode }) {
             s.trainWindow = { start: fmtHHMM(w.start), end: e.target.value }
           })} />
       </Row>
+      <Row icon="calendar" iconTint="var(--blue)" title="⏰ Tagesablauf & Kalender" accessory="chevron"
+        subtitle="Arbeitszeiten, Kalendertermine, Schrittziel und Alltagsimpulse"
+        onClick={() => nav('/health-hub/account?sub=tagesablauf')} />
     </Section>
 
     {!S.routines.length && <EmptyState className="plan-empty" icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>

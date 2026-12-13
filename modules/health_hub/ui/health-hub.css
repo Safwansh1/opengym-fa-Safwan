@@ -140,6 +140,14 @@
   color: var(--label); font-size: var(--fs-body, 1rem);
 }
 
+/* ⏰ Tagesablauf: the workday picker, the lunch range and the calendar URL sit in a row. */
+.hh-daydots, .hh-timerow, .hh-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hh-daydots { justify-content: flex-end; }
+.hh-daydots .hh-seg-btn { flex: none; min-width: 34px; padding: 6px 7px; }
+.hh-timerow input, .hh-inline input { width: auto; padding: 7px 9px; }
+.hh-inline { flex: 1; justify-content: flex-end; }
+.hh-inline input { flex: 1; min-width: 0; }
+
 .hh-callout {
   margin-top: 12px; padding: 10px 12px; border-radius: var(--r, 12px);
   background: var(--acc-soft, var(--surface-2)); color: var(--label);

@@ -1513,6 +1513,8 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
           onClick={() => nav('/health-hub/account?sub=ernaehrung')} className="sp-root-row" />
         <Row icon="clipboard" iconTint="var(--teal)" title="🛒 Einkaufsliste" accessory="chevron"
           onClick={() => nav('/health-hub/account?sub=einkauf')} className="sp-root-row" />
+        <Row icon="calendar" iconTint="var(--blue)" title="⏰ Tagesablauf & Kalender" accessory="chevron"
+          onClick={() => nav('/health-hub/account?sub=tagesablauf')} className="sp-root-row" />
       </Section>}
       {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(id => onRoot(id, ctx)) })).filter(g => g.ids.length).map(g => (
         <Section key={g.ids[0]} title={g.title && t(g.title)}>
