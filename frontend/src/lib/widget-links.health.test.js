@@ -1,0 +1,28 @@
+// The three Health Hub home-screen widgets' deep links: action=add opens the
+// ingredient calculator, action=scan the photo scanner (lib/widget-links.js).
+import { describe, expect, it } from 'vitest'
+import { WIDGET_DEEP_LINKS, widgetActionOfHash, widgetFeedUrl } from './widget-links.js'
+
+describe('widget deep links', () => {
+  it('names the four targets the widget previews link to', () => {
+    expect(WIDGET_DEEP_LINKS.trainings).toBe('#/statistik?tab=gym')
+    expect(WIDGET_DEEP_LINKS.addFood).toBe('#/health-hub?sub=nutrition&action=add')
+    expect(WIDGET_DEEP_LINKS.photoScan).toBe('#/health-hub?sub=nutrition&action=scan')
+    expect(WIDGET_DEEP_LINKS.health).toBe('#/health-hub')
+  })
+
+  it('reads the quick action out of the hash and ignores anything else', () => {
+    expect(widgetActionOfHash('#/health-hub?sub=nutrition&action=add')).toBe('add')
+    expect(widgetActionOfHash('#/health-hub?sub=nutrition&action=scan')).toBe('scan')
+    expect(widgetActionOfHash('#/health-hub')).toBe(null)
+    expect(widgetActionOfHash('#/health-hub?sub=nutrition&action=delete')).toBe(null)
+    expect(widgetActionOfHash('')).toBe(null)
+  })
+
+  it('builds the token feed URL with the chosen range', () => {
+    expect(widgetFeedUrl('https://gym.example.com/', 'month', 'tok en'))
+      .toBe('https://gym.example.com/health-hub/api/widgets/summary?range=month&token=tok%20en')
+    expect(widgetFeedUrl('https://gym.example.com', 'year', 't'))
+      .toContain('range=week')
+  })
+})

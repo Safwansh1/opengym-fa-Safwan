@@ -958,3 +958,18 @@
 .hh-sf-barcode video { width: 100%; max-height: 220px; border-radius: 12px; background: #000; }
 .hh-sf-import { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .hh-sf-fiber { color: var(--label-3); font-size: var(--fs-caption, .68rem); }
+
+/* ---- Handy-Widgets: the phone-format previews (Konto -> Handy-Widgets) ---- */
+.hh-phone-widget {
+  background: #101216; border: 1px solid var(--sep, #2a2f3a); border-radius: 16px;
+  padding: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 360px;
+}
+.hh-phone-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-weight: 700; color: #f2f5e6; }
+.hh-heat-row { display: flex; flex-wrap: wrap; gap: 3px; }
+.hh-heat-cell { width: 15px; height: 15px; border-radius: 4px; display: inline-block; }
+.hh-phone-gauge { width: 150px; max-width: 100%; align-self: center; }
+.hh-phone-gauge-t { fill: #f2f5e6; font-size: 15px; font-weight: 700; }
+.hh-phone-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hh-phone-tile { background: #171a20; border-radius: 10px; padding: 8px 6px; text-align: center; color: #e8ecdf; }
+.hh-phone-tile-top { font-size: 10px; color: #9aa48f; }
+.hh-phone-tile b { font-size: 15px; }

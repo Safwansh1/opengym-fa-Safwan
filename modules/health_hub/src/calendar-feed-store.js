@@ -46,3 +46,22 @@ export function feedByToken(token) {
 export function deleteFeed(uid) {
   run('DELETE FROM calendar_feeds WHERE uid = ?', uid)
 }
+
+/** The account's feed token, minted on first use without touching an existing
+ * calendar snapshot: the phone widgets read with the same token the calendar
+ * feed uses (a widget app has no session cookie). */
+export function feedTokenFor(uid) {
+  const existing = get('SELECT token FROM calendar_feeds WHERE uid = ?', uid)
+  if (existing?.token) return existing.token
+  const token = randomBytes(32).toString('base64url')
+  run('INSERT INTO calendar_feeds (uid, token, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    uid, token, '{}', nowIso(), nowIso())
+  return token
+}
+
+/** Which account a widget/feed token belongs to, or null. */
+export function feedUidByToken(token) {
+  const value = String(token || '')
+  if (!/^[A-Za-z0-9_-]{32,64}$/.test(value)) return null
+  return get('SELECT uid FROM calendar_feeds WHERE token = ?', value)?.uid || null
+}

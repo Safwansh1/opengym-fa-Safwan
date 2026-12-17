@@ -10,6 +10,7 @@ import { CONFIG } from '../config.js'
 import { dayIn, dayStartIso, addDays } from '../util/time.js'
 import { dailyRows } from './metrics.js'
 import { strengthSessions, strengthByDay } from './strength.js'
+import { nutritionSummary } from '../nutrition/summary.js'
 
 const num = v => {
   if (v === null || v === undefined || v === '') return null
@@ -117,4 +118,96 @@ export function activityHeatmap({ uid, year, st, tz = CONFIG.tz }) {
   }
   const total = Object.values(counts).reduce((n, v) => n + v, 0)
   return { year, from, to, counts, activeDays: Object.keys(counts).length, total }
+}
+
+/* ------------------------------------------------------------ phone widgets */
+
+/** Days with at least one finished training (core strength sessions plus the
+ * workouts this module imported), as a Set of YYYY-MM-DD. */
+function trainingDaySet(uid, from, to, tz, st) {
+  const days = new Set()
+  for (const s of strengthSessions(st, from, to)) days.add(s.day)
+  const fromIso = dayStartIso(from, tz)
+  const toIso = dayStartIso(addDays(to, 1), tz)
+  for (const w of all('SELECT start_at FROM workouts WHERE uid = ? AND start_at >= ? AND start_at < ?', uid, fromIso, toIso)) {
+    const d = dayIn(Date.parse(w.start_at), tz)
+    if (d >= from && d <= to) days.add(d)
+  }
+  return days
+}
+
+/** Consecutive Monday-weeks with at least one training, ending this week (an
+ * empty current week does not break the streak yet; it ends with the week). */
+function streakWeeksOf(uid, day, tz, st) {
+  const days = trainingDaySet(uid, addDays(day, -371), day, tz, st)
+  const mondayOf = d => {
+    const dow = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7
+    return addDays(d, -dow)
+  }
+  let monday = mondayOf(day)
+  const weekHas = m => {
+    for (let i = 0; i < 7; i++) if (days.has(addDays(m, i))) return true
+    return false
+  }
+  if (!weekHas(monday)) monday = addDays(monday, -7)
+  let streak = 0
+  while (weekHas(monday) && streak < 56) { streak++; monday = addDays(monday, -7) }
+  return streak
+}
+
+const levelOf = d => d.trainings <= 0 ? 0 : d.trainingMin >= 60 ? 3 : d.trainingMin >= 30 ? 2 : 1
+
+/** The latest non-null value per column over the last two weeks (each metric
+ * may arrive on its own day; a widget shows the freshest reading it has). */
+function latestHealth(uid, day) {
+  const rows = dailyRows(uid, addDays(day, -13), day).slice().reverse()
+  const pick = col => {
+    for (const r of rows) { const v = num(r[col]); if (v != null) return v }
+    return null
+  }
+  return {
+    heartRateBpm: pick('hr_avg'),
+    sleepMinutes: pick('sleep_min') == null ? null : Math.round(pick('sleep_min')),
+    spo2Pct: pick('spo2_avg'),
+    skinTempC: pick('skin_temp_c'),
+    weightKg: pick('weight_kg'),
+    stressScore: pick('stress_avg')
+  }
+}
+
+/**
+ * Everything the three phone widgets draw, in one small JSON:
+ * `{ heatmap, streakWeeks, trainings, stayFit, health, settings, range, day }`.
+ * `range` is 'week' (7 days) or 'month' (30 days); there is no year range.
+ * stayFit comes from the same day model as Stay Fit itself, so the widget and
+ * the page can never disagree.
+ */
+export function phoneWidgetSummary({ uid, day, st = null, tz = CONFIG.tz, range = 'week', settings = null } = {}) {
+  const w = widgetSummary({ uid, day, st, tz })
+  const days = (range === 'month' ? w.month : w.week).days
+  const heatmap = days.map(d => ({
+    date: d.day, level: levelOf(d), trainings: d.trainings, trainingMin: d.trainingMin || 0
+  }))
+  let stayFit = { intakeKcal: 0, burnKcal: 0, deficitKcal: 0, targetKcal: null, proteinG: 0 }
+  try {
+    const s = nutritionSummary({ uid, day, st, tz })
+    stayFit = {
+      intakeKcal: Math.round(Number(s?.totals?.kcal ?? s?.intake) || 0),
+      burnKcal: Math.round(Number(s?.consumption) || 0),
+      deficitKcal: Math.round(Number(s?.deficit) || 0),
+      targetKcal: s?.target?.kcal != null ? Math.round(Number(s.target.kcal)) : null,
+      proteinG: Math.round((Number(s?.totals?.protein_g) || 0) * 10) / 10
+    }
+  } catch { /* Stay Fit numbers stay at the zero shape; the widget shows 0 rather than failing */ }
+  return {
+    range: range === 'month' ? 'month' : 'week',
+    day,
+    generatedAt: nowIso(),
+    heatmap,
+    streakWeeks: streakWeeksOf(uid, day, tz, st),
+    trainings: heatmap.reduce((n, d) => n + (d.trainings || 0), 0),
+    stayFit,
+    health: latestHealth(uid, day),
+    settings
+  }
 }

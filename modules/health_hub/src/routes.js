@@ -14,7 +14,7 @@ import { sha256 } from './util/hash.js'
 import { ensureSources, sourceId, registerFile, importParsed, finishFile, insertManualSample } from './sync/importer.js'
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
-import { widgetSummary, activityHeatmap } from './health/widgets.js'
+import { widgetSummary, activityHeatmap, phoneWidgetSummary } from './health/widgets.js'
 import {
   listExercises, createExercise, updateExercise, deleteExercise, listSessions, saveSession,
   listTracks, createTrack, getTrack, deleteTrack, createPack, updatePack, listPacks, getPack,
@@ -44,7 +44,8 @@ import { generateProgram, applyProgram, rerollMealPlan, ensureCurrentMealPlan } 
 import { weekStartOf } from './nutrition/calc.js'
 import { stepsDiagnosis } from './sync/importer.js'
 import { planFeedIcs } from './calendar-feed.js'
-import { saveFeed, feedFor, feedByToken, deleteFeed } from './calendar-feed-store.js'
+import { saveFeed, feedFor, feedByToken, deleteFeed, feedTokenFor, feedUidByToken } from './calendar-feed-store.js'
+import { getWidgetSettings, saveWidgetSettings } from './widget-store.js'
 
 const PREFIX = '/health-hub/api'
 
@@ -210,6 +211,19 @@ export async function handle(req, res, url) {
     })
     res.end(text)
     return
+  }
+
+  // A home-screen widget (KWGT, Scriptable, a shortcut) fetches with the feed
+  // token and no cookie, like the calendar feed: the token reads only this one
+  // summary, nothing else.
+  if (method === 'GET' && route === '/widgets/summary' && params.get('token')) {
+    const wuid = feedUidByToken(params.get('token'))
+    if (!wuid) return fail(res, 401, 'invalid widget token')
+    const settings = getWidgetSettings(wuid)
+    const range = ['week', 'month'].includes(params.get('range')) ? params.get('range') : settings.range
+    let st = null
+    try { st = await state(req) } catch { st = null }
+    return json(res, 200, phoneWidgetSummary({ uid: wuid, day: today, st, tz: CONFIG.tz, range, settings }))
   }
 
   if (!csrfOk(req)) return fail(res, 403, 'origin not allowed')
@@ -590,6 +604,21 @@ export async function handle(req, res, url) {
         const day = dayParam(params.get('day'), today)
         const st = await state(req)
         return json(res, 200, widgetSummary({ uid, day, st, tz: CONFIG.tz }))
+      }
+      if (method === 'GET' && route === '/widgets/settings') {
+        return json(res, 200, { settings: getWidgetSettings(uid) })
+      }
+      if (method === 'PUT' && route === '/widgets/settings') {
+        return json(res, 200, { settings: saveWidgetSettings(uid, await readJson(req)) })
+      }
+      if (method === 'GET' && route === '/widgets/feed-link') {
+        return json(res, 200, { token: feedTokenFor(uid), path: '/health-hub/api/widgets/summary' })
+      }
+      if (method === 'GET' && route === '/widgets/summary') {
+        const settings = getWidgetSettings(uid)
+        const range = ['week', 'month'].includes(params.get('range')) ? params.get('range') : settings.range
+        const st = await state(req)
+        return json(res, 200, phoneWidgetSummary({ uid, day: today, st, tz: CONFIG.tz, range, settings }))
       }
       if (method === 'GET' && route === '/activity-heatmap') {
         const y = Number(params.get('year'))

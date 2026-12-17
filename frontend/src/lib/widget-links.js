@@ -89,3 +89,28 @@ export async function startWidgetLinks (deps) {
   try { const launch = await App.getLaunchUrl(); if (launch?.url) run(launch.url) } catch { /* no launch URL */ }
   return () => { try { h?.remove() } catch { /* gone already */ } }
 }
+
+/* The three Health Hub home-screen widgets (Konto → Handy-Widgets) and the two
+ * Stay Fit quick actions. Their links arrive as a plain web hash
+ * (#/health-hub?sub=nutrition&action=add|scan), so evaluation is a hash read:
+ * add opens the ingredient calculator, scan the photo scanner (StayFitView). */
+export const WIDGET_DEEP_LINKS = {
+  trainings: '#/statistik?tab=gym',
+  addFood: '#/health-hub?sub=nutrition&action=add',
+  photoScan: '#/health-hub?sub=nutrition&action=scan',
+  health: '#/health-hub'
+}
+
+/** The widget action named in a location hash ('add', 'scan') or null. */
+export function widgetActionOfHash(hash) {
+  const action = (/[?&]action=([a-z]+)/.exec(String(hash || '')) || [])[1] || ''
+  return action === 'add' || action === 'scan' ? action : null
+}
+
+/** The feed URL a widget app (KWGT, Scriptable, a shortcut) fetches: the token
+ * endpoint with the chosen range. `origin` is the app origin, no trailing slash. */
+export function widgetFeedUrl(origin, range, token) {
+  const base = String(origin || '').replace(/\/+$/, '')
+  const r = range === 'month' ? 'month' : 'week'
+  return `${base}/health-hub/api/widgets/summary?range=${r}&token=${encodeURIComponent(token || '')}`
+}

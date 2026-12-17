@@ -1007,7 +1007,7 @@ function AiCoach({ day, settings }) {
 
 /* --------------------------------------------------------------- the view */
 
-export function StayFitView({ day, onDay }) {
+export function StayFitView({ day, onDay, action = null }) {
   const [summary, setSummary] = useState(null)
   const [error, setError] = useState('')
   const [entry, setEntry] = useState(null)
@@ -1020,6 +1020,13 @@ export function StayFitView({ day, onDay }) {
     } catch (e) { setError(e.message) }
   }, [day])
   useEffect(() => { load() }, [load])
+
+  // A widget deep link (/#/health-hub?sub=nutrition&action=add|scan): scan opens
+  // the photo scanner panel at once, add opens the ingredient calculator.
+  useEffect(() => {
+    if (action === 'scan') setPanel('photo')
+    else if (action === 'add') setEntry({ slot: 'lunch' })
+  }, [action])
 
   const settings = summary?.settings || {}
   const totalKcal = Number(summary?.totals?.kcal) || 0

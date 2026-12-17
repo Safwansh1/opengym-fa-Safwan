@@ -20,6 +20,7 @@ import { startFlow } from '../../../frontend/src/sheets.jsx'
 import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
 import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
+import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl } from '../../../frontend/src/lib/widget-links.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -3339,6 +3340,160 @@ function StatistikView({ today, onOpenMetric, onOpenOnboarding }) {
 }
 
 
+/* ---- Handy-Widgets (KontoCenter sub-tab 'widgets') ------------------------
+ * The three home-screen widgets: each can be switched on or off, the heatmap
+ * range is the week (7) or the month (30), and every widget shows a live
+ * phone-format preview fed by GET /widgets/summary. The feed URL (with the
+ * feed token) is what a KWGT/Scriptable widget or a shortcut fetches; the deep
+ * links open the matching app view (lib/widget-links.js). Settings persist in
+ * the widget_settings table and mirror to localStorage. */
+
+const WIDGET_LEVEL_COLORS = ['#23262d', '#3f6212', '#65a30d', '#A3E635']
+
+function readWidgetSettingsLocal() {
+  try { return JSON.parse(localStorage.getItem('gym_widget_settings_v1') || 'null') } catch { return null }
+}
+
+function WidgetToggle({ on, onToggle, label }) {
+  return <button type="button" className={'hh-toggle' + (on ? ' on' : '')} aria-pressed={!!on}
+    aria-label={label} onClick={onToggle}><span /></button>
+}
+
+function PhoneWidgetsPanel() {
+  const [settings, setSettings] = useState(() => ({
+    trainings: true, stayFit: true, health: true, range: 'week', extraWeight: false, extraStress: false,
+    ...(readWidgetSettingsLocal() || {})
+  }))
+  const [data, setData] = useState(null)
+  const [feedUrl, setFeedUrl] = useState('')
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    getJson('widgets/settings')
+      .then(d => { if (alive && d.settings) setSettings(s => ({ ...s, ...d.settings })) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    Promise.all([getJson(`widgets/summary?range=${settings.range}`), getJson('widgets/feed-link')])
+      .then(([sum, link]) => {
+        if (!alive) return
+        setData(sum)
+        if (link.token) setFeedUrl(widgetFeedUrl(typeof location !== 'undefined' ? location.origin : '', settings.range, link.token))
+      })
+      .catch(e => { if (alive) setErr(e.message) })
+    return () => { alive = false }
+  }, [settings.range])
+
+  const save = patch => {
+    const next = { ...settings, ...patch }
+    setSettings(next)
+    try { localStorage.setItem('gym_widget_settings_v1', JSON.stringify(next)) } catch { /* private mode */ }
+    sendJson('widgets/settings', 'PUT', patch).catch(e => setErr(e.message))
+  }
+
+  const copyFeed = async () => {
+    setMsg('')
+    try {
+      await navigator.clipboard.writeText(feedUrl)
+      setMsg('Widget-Link kopiert. Füge ihn im Widget (KWGT, Scriptable oder Shortcut) als HTTP-GET-Adresse ein.')
+    } catch {
+      setMsg('Kopieren war nicht möglich. Markiere den Link oben und kopiere ihn von Hand.')
+    }
+  }
+
+  const heat = data?.heatmap || []
+  const sf = data?.stayFit || {}
+  const health = data?.health || {}
+  const arcLen = Math.PI * 34
+  const arcPct = sf.burnKcal > 0 ? Math.min(1, Math.max(0, (sf.intakeKcal || 0) / sf.burnKcal)) : 0
+  const rangeLabel = settings.range === 'month' ? 'letzte 30 Tage' : 'letzte 7 Tage'
+  const tile = (icon, label, value) => <div key={label} className="hh-phone-tile">
+    <div className="hh-phone-tile-top">{icon} {label}</div><b>{value}</b>
+  </div>
+
+  return <>
+    <Card title="📱 Handy-Widgets" sub="Drei Widgets für den Homescreen: einschalten, Zeitraum wählen, Link kopieren">
+      <div className="hh-row"><span>Ansicht</span>
+        <span className="hh-seg">
+          <button type="button" className={'hh-seg-btn' + (settings.range === 'week' ? ' on' : '')} onClick={() => save({ range: 'week' })}>Woche (7 Tage)</button>
+          <button type="button" className={'hh-seg-btn' + (settings.range === 'month' ? ' on' : '')} onClick={() => save({ range: 'month' })}>Monat (30 Tage)</button>
+        </span>
+      </div>
+      {err && <div className="hh-error small" role="alert">{err}</div>}
+      <div className="hh-callout" style={{ wordBreak: 'break-all' }}><code>{feedUrl || 'Feed-Link wird geladen…'}</code></div>
+      <div className="hh-actions">
+        <button type="button" className="hh-btn primary" onClick={copyFeed} disabled={!feedUrl}>🔗 Widget-Link / Feed kopieren</button>
+      </div>
+      {msg && <p className="hh-note" role="status">{msg}</p>}
+      <p className="hh-note">PWA: Im Browser-Menü „Zum Startbildschirm hinzufügen" wählen. KWGT/Android: Widget mit HTTP-GET auf den Feed-Link oben. iOS: Scriptable-Widget mit derselben Adresse.</p>
+    </Card>
+
+    <Card title="🟩 Trainings-Aktivitäten (GitHub-Heatmap)" sub={`Streak und Trainings der ${rangeLabel}`}
+      right={<WidgetToggle on={settings.trainings} label="Trainings-Widget ein- oder ausschalten" onToggle={() => save({ trainings: !settings.trainings })} />}>
+      {settings.trainings ? <>
+        <div className="hh-phone-widget">
+          <div className="hh-phone-head">
+            <span>🔥 {data?.streakWeeks ?? 0} Wochen Serie</span>
+            <span>{data?.trainings ?? 0} Trainings</span>
+          </div>
+          <div className="hh-heat-row">
+            {heat.map(d => <span key={d.date} className="hh-heat-cell" style={{ background: WIDGET_LEVEL_COLORS[d.level] || WIDGET_LEVEL_COLORS[0] }}
+              title={`${d.date} · ${d.trainings} ${d.trainings === 1 ? 'Training' : 'Trainings'}`} />)}
+            {!heat.length && <span className="hh-sub">Noch keine Daten.</span>}
+          </div>
+          <div className="hh-sub">{settings.range === 'month' ? 'Monat (30 Tage)' : 'Woche (7 Tage)'} · dunkel bis Limettengrün nach Trainingsintensität</div>
+        </div>
+        <a className="hh-link" href={WIDGET_DEEP_LINKS.trainings}>#/statistik?tab=gym öffnen</a>
+      </> : <p className="hh-note">Widget ist ausgeschaltet.</p>}
+    </Card>
+
+    <Card title="🥗 Stay Fit · Ernährung (Runder Tacho + Schnell-Aktionen)" sub="Kaloriendefizit, Aufnahme und Verbrauch heute"
+      right={<WidgetToggle on={settings.stayFit} label="Stay-Fit-Widget ein- oder ausschalten" onToggle={() => save({ stayFit: !settings.stayFit })} />}>
+      {settings.stayFit ? <>
+        <div className="hh-phone-widget">
+          <svg viewBox="0 0 84 50" className="hh-phone-gauge" role="img" aria-label={`Defizit ${fmt(sf.deficitKcal)} kcal`}>
+            <path d="M8 46 A34 34 0 0 1 76 46" fill="none" stroke="#23262d" strokeWidth="7" strokeLinecap="round" />
+            <path d="M8 46 A34 34 0 0 1 76 46" fill="none" stroke="#A3E635" strokeWidth="7" strokeLinecap="round"
+              strokeDasharray={`${arcLen * arcPct} ${arcLen}`} />
+            <text x="42" y="40" textAnchor="middle" className="hh-phone-gauge-t">{fmt(sf.deficitKcal)}</text>
+          </svg>
+          <div className="hh-sub">Defizit (kcal) · Aufnahme {fmt(sf.intakeKcal)} kcal · Verbrauch {fmt(sf.burnKcal)} kcal{sf.targetKcal != null ? ` · Ziel ${fmt(sf.targetKcal)} kcal` : ''}</div>
+          <div className="hh-actions">
+            <a className="hh-btn secondary hh-linkbtn" href={WIDGET_DEEP_LINKS.addFood}>+ Essen</a>
+            <a className="hh-btn secondary hh-linkbtn" href={WIDGET_DEEP_LINKS.photoScan}>📷 Foto-Scan</a>
+          </div>
+        </div>
+      </> : <p className="hh-note">Widget ist ausgeschaltet.</p>}
+    </Card>
+
+    <Card title="❤️ Health Kompakt-Box (4 Werte nebeneinander)" sub="Herzfrequenz, Schlaf, SpO₂ und Hauttemperatur"
+      right={<WidgetToggle on={settings.health} label="Health-Widget ein- oder ausschalten" onToggle={() => save({ health: !settings.health })} />}>
+      {settings.health ? <>
+        <div className="hh-phone-widget">
+          <div className="hh-phone-tiles">
+            {tile('❤️', 'Herzfrequenz', health.heartRateBpm == null ? '-' : `${fmt(health.heartRateBpm)} bpm`)}
+            {tile('🌙', 'Schlaf', health.sleepMinutes == null ? '-' : fmtDur(health.sleepMinutes))}
+            {tile('🫧', 'SpO₂', health.spo2Pct == null ? '-' : `${fmt(health.spo2Pct)} %`)}
+            {tile('🌡️', 'Hauttemperatur', health.skinTempC == null ? '-' : `${fmt(health.skinTempC, 1).replace('.', ',')} °C`)}
+            {settings.extraWeight && tile('⚖️', 'Gewicht', health.weightKg == null ? '-' : `${fmt(health.weightKg, 1)} kg`)}
+            {settings.extraStress && tile('😌', 'Stress', health.stressScore == null ? '-' : `${fmt(health.stressScore)}`)}
+          </div>
+        </div>
+        <div className="hh-row"><span>Gewicht zusätzlich anzeigen</span>
+          <WidgetToggle on={settings.extraWeight} label="Gewicht anzeigen" onToggle={() => save({ extraWeight: !settings.extraWeight })} /></div>
+        <div className="hh-row"><span>Stress zusätzlich anzeigen</span>
+          <WidgetToggle on={settings.extraStress} label="Stress anzeigen" onToggle={() => save({ extraStress: !settings.extraStress })} /></div>
+        <a className="hh-link" href={WIDGET_DEEP_LINKS.health}>#/health-hub öffnen</a>
+      </> : <p className="hh-note">Widget ist ausgeschaltet.</p>}
+    </Card>
+  </>
+}
+
 /* ---- Konto & Einstellungs-Center -------------------------------------------
  * Reached from the bottom TabBar's Konto tab (/health-hub/account). It is a
  * page of its own: no Health Hub header, no Health Hub tabs — just the title
@@ -3439,12 +3594,12 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
   const [sub, setSub] = useState(() => {
     const m = /[?&]sub=([a-z]+)/.exec(typeof location !== 'undefined' ? location.hash : '')
     const id = m ? m[1] : ''
-    return ['profil', 'app', 'ki', 'ernaehrung', 'einkauf', 'tagesablauf', 'daten', 'studio'].includes(id) ? id : 'profil'
+    return ['profil', 'app', 'ki', 'ernaehrung', 'einkauf', 'tagesablauf', 'daten', 'widgets', 'studio'].includes(id) ? id : 'profil'
   })
   const [showGuide, setShowGuide] = useState(false)
   const [calMsg, setCalMsg] = useState('')
   const coreS = useStore(s => s.S)
-  const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste'], ['tagesablauf', '⏰ Tagesablauf & Kalender'], ['daten', 'Health & Kalender'], ['studio', 'Übungen & Atem-Studio']]
+  const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste'], ['tagesablauf', '⏰ Tagesablauf & Kalender'], ['daten', 'Health & Kalender'], ['widgets', '📱 Handy-Widgets'], ['studio', 'Übungen & Atem-Studio']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
   const target = overview?.target
   return <div className="hh-konto">
@@ -3559,6 +3714,8 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
 
       {sub === 'tagesablauf' && <DayflowPanel today={today} />}
 
+      {sub === 'widgets' && <PhoneWidgetsPanel />}
+
       {sub === 'daten' && <>
       <Card title="Kalender" sub="Dein Trainingsplan als .ics – für Apple Kalender, Outlook oder Google.">
         <div className="hh-row"><span>Trainingsfenster</span><span>{windowLabel(planWindow(coreS)) || '-'}</span></div>
@@ -3620,7 +3777,10 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
 }
 
 export default function HealthHub({ initialTab, initialMetric, initialManual } = {}) {
+  // A widget quick action (?action=add|scan) lands on Stay Fit, not on Today.
+  const [widgetAction] = useState(() => widgetActionOfHash(typeof location !== 'undefined' ? location.hash : ''))
   const [tab, setTab] = useState(initialTab === 'account' ? 'account'
+    : widgetAction ? 'stayfit'
     : TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
   const [days, setDays] = useState(30)
   const [overview, setOverview] = useState(null)
@@ -3999,7 +4159,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         </Card>}
     </>}
 
-    {overview && tab === 'stayfit' && <StayFitView day={effDay} onDay={d => setSelDay(d)} />}
+    {overview && tab === 'stayfit' && <StayFitView day={effDay} onDay={d => setSelDay(d)} action={widgetAction} />}
 
     {overview && tab === 'kiplan' && <OnboardingWizard onDone={load} />}
 

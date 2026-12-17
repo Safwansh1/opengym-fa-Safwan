@@ -519,7 +519,13 @@ export function ExerciseTimeCard({ S }) {
 // part can be linked and comes back on reload); scrolling moves the highlight along. The address
 // is rewritten with replaceState, not a router navigation, so the app's own scroll restore for a
 // route change never fights the scroll the tap just started.
-const sectionOfHash = () => (/[?&]section=([a-z]+)/.exec(typeof window === 'undefined' ? '' : window.location.hash || '') || [])[1] || ''
+const sectionOfHash = () => {
+  const hash = typeof window === 'undefined' ? '' : window.location.hash || ''
+  const named = (/[?&]section=([a-z]+)/.exec(hash) || [])[1] || ''
+  if (named) return named
+  // The training home-screen widget links to #/statistik?tab=gym.
+  return /[?&]tab=gym/.test(hash) ? 'lifts' : ''
+}
 export function StatsIndex({ sections }) {
   const asked = sectionOfHash()
   const [cur, setCur] = useState(sections.some(x => x.value === asked) ? asked : 'overview')
