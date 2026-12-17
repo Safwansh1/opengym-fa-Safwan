@@ -1,7 +1,7 @@
 // The three Health Hub home-screen widgets' deep links: action=add opens the
 // ingredient calculator, action=scan the photo scanner (lib/widget-links.js).
 import { describe, expect, it } from 'vitest'
-import { WIDGET_DEEP_LINKS, widgetActionOfHash, widgetFeedUrl, widgetPageUrl } from './widget-links.js'
+import { WIDGET_DEEP_LINKS, widgetActionOfHash, widgetFeedUrl, widgetPageUrl, parseWidgetLink } from './widget-links.js'
 
 describe('widget deep links', () => {
   it('names the four targets the widget previews link to', () => {
@@ -31,5 +31,14 @@ describe('widget deep links', () => {
       .toBe('https://gym.example.com/health-hub/widgets?range=week&token=t')
     expect(widgetPageUrl('https://gym.example.com', 'month', 't'))
       .toContain('range=month')
+  })
+})
+
+describe("the native widgets' opengym:// links", () => {
+  it('land on the same screens as the web deep links', () => {
+    expect(parseWidgetLink('opengym://widget-stats')).toEqual({ to: '/statistik?tab=gym' })
+    expect(parseWidgetLink('opengym://widget-add')).toEqual({ to: '/health-hub?sub=nutrition&action=add' })
+    expect(parseWidgetLink('opengym://widget-scan')).toEqual({ to: '/health-hub?sub=nutrition&action=scan' })
+    expect(parseWidgetLink('opengym://widget-health')).toEqual({ to: '/health-hub' })
   })
 })

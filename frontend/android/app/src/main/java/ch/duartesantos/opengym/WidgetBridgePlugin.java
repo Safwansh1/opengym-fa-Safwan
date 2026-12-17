@@ -8,6 +8,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.HashSet;
 import java.util.Set;
+import ch.duartesantos.opengym.widgets.PhoneWidgetConfig;
+import ch.duartesantos.opengym.widgets.PhoneWidgetScheduler;
 import org.json.JSONArray;
 
 /**
@@ -51,6 +53,33 @@ public class WidgetBridgePlugin extends Plugin {
         } catch (Exception e) {
             call.reject("could not write the widget data");
         }
+    }
+
+    /**
+     * Konto -> Handy-Widgets hands the three phone widgets their server and feed token
+     * (and the heatmap range), once: stored on this phone, the half-hourly job and the
+     * widgets' own refresh buttons fetch from then on. An empty server URL keeps the
+     * stored one (inside the app the page origin is the app scheme, not the server).
+     */
+    @PluginMethod
+    public void setWidgetFeed(PluginCall call) {
+        try {
+            PhoneWidgetConfig.save(getContext(), call.getString("serverUrl"), call.getString("token"), call.getString("range"));
+            PhoneWidgetScheduler.schedule(getContext());
+            PhoneWidgetScheduler.refreshNow(getContext());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("could not store the widget feed");
+        }
+    }
+
+    @PluginMethod
+    public void getWidgetFeed(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("serverUrl", PhoneWidgetConfig.serverUrl(getContext()));
+        out.put("range", PhoneWidgetConfig.range(getContext()));
+        out.put("hasToken", PhoneWidgetConfig.configured(getContext()));
+        call.resolve(out);
     }
 
     @PluginMethod

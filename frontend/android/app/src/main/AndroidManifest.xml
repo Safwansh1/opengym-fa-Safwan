@@ -324,6 +324,48 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/opengym_widget_info" />
         </receiver>
+        <!-- The three phone widgets (widgets/): activities heatmap, Stay Fit gauge and the
+             health box. They fetch the server's widget summary with the feed token stored
+             in Konto -> Handy-Widgets (WidgetBridgePlugin.setWidgetFeed); the refresh
+             receiver queues their background fetch. Only the system (the widget host)
+             sends APPWIDGET_UPDATE. -->
+        <receiver
+            android:name=".widgets.ActivitiesWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_phone_activities_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/phone_widget_activities_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.StayfitWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_phone_stayfit_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/phone_widget_stayfit_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.HealthWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_phone_health_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/phone_widget_health_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.PhoneWidgetRefreshReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".OpenGymWidgetConfigure"
             android:exported="true"

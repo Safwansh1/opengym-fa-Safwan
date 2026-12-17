@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- openGym · Health 4er-Box (HealthWidgetProvider): heart rate, sleep, SpO2
+     and skin temperature. Refreshed by WorkManager every 30 minutes and by its
+     own refresh button. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="150dp"
+    android:minResizeHeight="90dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:maxResizeWidth="420dp"
+    android:maxResizeHeight="220dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_phone_health"
+    android:previewLayout="@layout/widget_phone_health"
+    android:previewImage="@mipmap/ic_launcher"
+    android:description="@string/widget_phone_health_desc"
+    android:widgetCategory="home_screen" />

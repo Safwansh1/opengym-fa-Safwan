@@ -2296,6 +2296,17 @@ function AtemStudio({ design, onDesign }) {
   }, [])
   useEffect(() => { load() }, [load])
 
+  // A widget quick action can also land while Stay Fit is already mounted
+  // (the app was open): re-read the hash and jump to the asked panel.
+  useEffect(() => {
+    const onHash = () => {
+      const action = widgetActionOfHash(typeof location !== 'undefined' ? location.hash : '')
+      if (action) { setWidgetAction(action); setTab('stayfit') }
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
   // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
   // closed and reopened, or another view took over), ask again so the newest
   // imported data shows without a manual reload.
@@ -3003,6 +3014,17 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
   }, [day])
   useEffect(() => { load() }, [load])
 
+  // A widget quick action can also land while Stay Fit is already mounted
+  // (the app was open): re-read the hash and jump to the asked panel.
+  useEffect(() => {
+    const onHash = () => {
+      const action = widgetActionOfHash(typeof location !== 'undefined' ? location.hash : '')
+      if (action) { setWidgetAction(action); setTab('stayfit') }
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
   // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
   // closed and reopened, or another view took over), ask again so the newest
   // imported data shows without a manual reload.
@@ -3390,6 +3412,16 @@ function PhoneWidgetsPanel() {
     return () => { alive = false }
   }, [settings.range])
 
+  useEffect(() => {
+    if (!feedToken || typeof window === 'undefined') return
+    const origin = typeof location !== 'undefined' ? location.origin : ''
+    const serverUrl = /^https?:\/\//.test(origin) && !/localhost|capacitor|file:/.test(origin) ? origin : undefined
+    try {
+      const bridge = window.Capacitor?.Plugins?.WidgetBridge
+      bridge?.setWidgetFeed?.({ serverUrl, token: feedToken, range: settings.range })?.catch?.(() => {})
+    } catch { /* no native bridge: the widgets keep their stored feed */ }
+  }, [feedToken, settings.range])
+
   const save = patch => {
     const next = { ...settings, ...patch }
     setSettings(next)
@@ -3529,6 +3561,17 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
     }
   }, [today])
   useEffect(() => { load() }, [load])
+
+  // A widget quick action can also land while Stay Fit is already mounted
+  // (the app was open): re-read the hash and jump to the asked panel.
+  useEffect(() => {
+    const onHash = () => {
+      const action = widgetActionOfHash(typeof location !== 'undefined' ? location.hash : '')
+      if (action) { setWidgetAction(action); setTab('stayfit') }
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
   // closed and reopened, or another view took over), ask again so the newest
@@ -3782,7 +3825,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
 
 export default function HealthHub({ initialTab, initialMetric, initialManual } = {}) {
   // A widget quick action (?action=add|scan) lands on Stay Fit, not on Today.
-  const [widgetAction] = useState(() => widgetActionOfHash(typeof location !== 'undefined' ? location.hash : ''))
+  const [widgetAction, setWidgetAction] = useState(() => widgetActionOfHash(typeof location !== 'undefined' ? location.hash : ''))
   const [tab, setTab] = useState(initialTab === 'account' ? 'account'
     : widgetAction ? 'stayfit'
     : TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
@@ -3838,6 +3881,17 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   }, [from, effDay])
 
   useEffect(() => { load() }, [load])
+
+  // A widget quick action can also land while Stay Fit is already mounted
+  // (the app was open): re-read the hash and jump to the asked panel.
+  useEffect(() => {
+    const onHash = () => {
+      const action = widgetActionOfHash(typeof location !== 'undefined' ? location.hash : '')
+      if (action) { setWidgetAction(action); setTab('stayfit') }
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
 
   // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
   // closed and reopened, or another view took over), ask again so the newest

@@ -33,6 +33,12 @@ export function parseWidgetLink (url) {
   switch (what) {
     case 'home': return { to: '/' }
     case 'stats': return { to: '/stats' }
+    // The three phone widgets' own links (Android widgets/): the web targets of
+    // WIDGET_DEEP_LINKS below, landed through the router so the same screens open.
+    case 'widget-stats': return { to: '/statistik?tab=gym' }
+    case 'widget-add': return { to: '/health-hub?sub=nutrition&action=add' }
+    case 'widget-scan': return { to: '/health-hub?sub=nutrition&action=scan' }
+    case 'widget-health': return { to: '/health-hub' }
     case 'weigh-in': {
       const w = parseSpokenWeight(q.get('w') || '')
       if (!w) return { action: 'weigh-in' }

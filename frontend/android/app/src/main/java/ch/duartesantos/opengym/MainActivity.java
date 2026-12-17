@@ -11,6 +11,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
+import ch.duartesantos.opengym.widgets.PhoneWidgetScheduler;
 
 public class MainActivity extends BridgeActivity {
     // How much of the status bar (or the camera cutout) and of the navigation bar lies over the
@@ -53,6 +54,8 @@ public class MainActivity extends BridgeActivity {
         // After super: BridgeActivity swaps the splash theme for the app's own there, and the
         // overlay has to go on top of that one (AccentTheme.java, #980).
         AccentTheme.apply(this);
+        // The phone widgets' half-hourly refresh (WorkManager, unique work: asking again is free).
+        PhoneWidgetScheduler.schedule(this);
         passSystemBarsToPage();
     }
 

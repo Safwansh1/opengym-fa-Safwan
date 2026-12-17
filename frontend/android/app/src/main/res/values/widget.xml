@@ -23,6 +23,12 @@
     <string name="widget_kind_volume">Volume</string>
     <string name="widget_kind_challenges">Challenges</string>
     <string name="widget_empty">Open openGym once to fill this in.</string>
+    <string name="widget_phone_activities_name">openGym · Aktivitäten &amp; Streak</string>
+    <string name="widget_phone_activities_desc">Week streak and the training heatmap (7 or 30 days).</string>
+    <string name="widget_phone_stayfit_name">openGym · Stay Fit Ernährung</string>
+    <string name="widget_phone_stayfit_desc">Calorie deficit for today with + Essen and Foto-Scan.</string>
+    <string name="widget_phone_health_name">openGym · Health 4er-Box</string>
+    <string name="widget_phone_health_desc">Heart rate, sleep, SpO2 and skin temperature.</string>
 
     <style name="WidgetConfigTheme" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
 </resources>
