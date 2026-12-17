@@ -226,7 +226,29 @@ const approxEqual = (a, b) => Math.abs(a - b) <= Math.max(2, Math.min(Math.abs(a
  * otherwise the sum of the intervals; rows without a kind (imported before
  * value_kind existed) fall back to: a row that matches the sum of the others is a
  * total of the same intervals, and a monotone run of snapshots is cumulative. */
-export function dedupeSumSamples(rows = []) {
+/** The primary stream inside one file's interval readings, when there is one.
+ * A Health Sync steps export can carry two recordings of the same walk: the
+ * watch's minute-aggregated readings (every timestamp on a whole minute) and
+ * the phone's own step events at arbitrary seconds. Summing both counted the
+ * day almost twice (19,425 for a real 10,493). When the minute-aligned
+ * readings are many and span the file's whole activity, they are the primary
+ * stream Huawei Health itself counts, so they alone are the file's day;
+ * otherwise (a phone-only file has no aligned stream to speak of) every
+ * reading belongs to the day. */
+function primaryStreamSum(rows) {
+  const aligned = rows.filter(r => new Date(r.start_at).getUTCSeconds() === 0)
+  // Null when there is no dominant minute-aligned stream to prefer.
+  if (aligned.length < 10 || aligned.length === rows.length) return null
+  const span = list => {
+    const times = list.map(r => new Date(r.start_at).getTime()).filter(Number.isFinite)
+    return times.length > 1 ? Math.max(...times) - Math.min(...times) : 0
+  }
+  const allSpan = span(rows)
+  if (!allSpan || span(aligned) < allSpan * 0.75) return null
+  return aligned.reduce((a, r) => a + Number(r.value), 0)
+}
+
+function dedupeOneSource(rows = []) {
   const totals = []
   const deltas = []
   const legacy = []
@@ -234,19 +256,64 @@ export function dedupeSumSamples(rows = []) {
     const v = Number(r.value)
     if (!Number.isFinite(v)) continue
     if (r.value_kind === 'total') totals.push(v)
-    else if (r.value_kind === 'delta') deltas.push(v)
-    else legacy.push(v)
+    else if (r.value_kind === 'delta') deltas.push(r)
+    else legacy.push(r)
   }
   if (totals.length) return Math.max(...totals)
   if (legacy.length) {
-    const sum = legacy.reduce((a, b) => a + b, 0)
-    const max = Math.max(...legacy)
+    const vals = legacy.map(r => Number(r.value))
+    const sum = vals.reduce((a, b) => a + b, 0)
+    const max = Math.max(...vals)
     // A row that already holds the sum of the others is a total of the same
     // intervals; otherwise the rows are intervals and sum them.
     if (approxEqual(max, sum - max)) return max
+    // Rows imported before value_kind existed carry no kind: the two-stream
+    // shape (watch minutes + phone events in one file) is read the same way.
+    const streamed = primaryStreamSum(legacy)
+    if (streamed != null) return streamed
+    // Cumulative snapshots (the phone re-sends today's running total at every
+    // sync): monotone readings whose sum far exceeds the last one are one
+    // day counted again and again, so the last reading is the day.
+    const monotone = vals.every((v, i) => i === 0 || v >= vals[i - 1])
+    if (vals.length >= 3 && monotone && sum > max * 1.4) return max
     return sum
   }
-  return deltas.reduce((a, b) => a + b, 0)
+  const streamed = primaryStreamSum(deltas)
+  return streamed != null ? streamed : deltas.reduce((a, r) => a + Number(r.value), 0)
+}
+
+/** Per-source day values, keyed by the sample's source ('' when a caller gives none).
+ * Sources never add up: Huawei Health (Drive/local export) and the phone's own
+ * sensor (Health Connect, manual readings) describe the same body on the same
+ * day, so summing them counted the day twice (10,493 real steps shown as
+ * 19,425). Within one source the total/interval rules above still apply. */
+export function dedupeBySource(rows = []) {
+  // Group by source and file first: one export file is one recording stream
+  // (a daily-summary file beside an hourly file of the same source must not
+  // add up either), then a source counts its fullest file, and the day counts
+  // its fullest source.
+  const bySource = new Map()
+  for (const r of rows) {
+    const source = String(r.source || '')
+    const file = r.file_id == null ? '' : String(r.file_id)
+    if (!bySource.has(source)) bySource.set(source, new Map())
+    const files = bySource.get(source)
+    if (!files.has(file)) files.set(file, [])
+    files.get(file).push(r)
+  }
+  const out = new Map()
+  for (const [source, files] of bySource) {
+    out.set(source, Math.max(...[...files.values()].map(dedupeOneSource)))
+  }
+  return out
+}
+
+export function dedupeSumSamples(rows = []) {
+  const bySource = dedupeBySource(rows)
+  if (!bySource.size) return 0
+  // One day, counted once: the fullest single source wins (the primary Huawei
+  // total beats a partial phone-sensor day), never the sum across sources.
+  return Math.max(...bySource.values())
 }
 
 /** Where the newest steps day came from, for the sync diagnosis line: the exact day
@@ -255,8 +322,14 @@ const SOURCE_LABEL = { drive: 'Google Drive (Health Sync)', local: 'Lokaler Ordn
 export function stepsDiagnosis(uid) {
   const dayRow = get('SELECT day, steps FROM daily_metrics WHERE uid = ? AND steps IS NOT NULL ORDER BY day DESC LIMIT 1', uid)
   if (!dayRow) return null
-  const sample = get(`SELECT source, start_at, updated_at FROM samples
-    WHERE uid = ? AND metric = 'steps' AND day = ? ORDER BY updated_at DESC, start_at DESC LIMIT 1`, uid, dayRow.day)
+  const rows = all(`SELECT source, value, value_kind, start_at, updated_at, file_id FROM samples
+    WHERE uid = ? AND metric = 'steps' AND day = ? ORDER BY start_at`, uid, dayRow.day)
+  // The source whose own day value won (see dedupeBySource); its newest sample
+  // stamps the line. Ties go to the most recently updated source.
+  const bySource = dedupeBySource(rows)
+  const winner = [...bySource.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+  const own = winner ? rows.filter(r => String(r.source || '') === winner) : rows
+  const sample = own.slice().sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0]
   return {
     day: dayRow.day,
     steps: Number(dayRow.steps),
@@ -268,7 +341,7 @@ export function stepsDiagnosis(uid) {
 
 /** Recompute the materialised daily row for one day from its samples. */
 export function rebuildDay(uid, day) {
-  const rows = all('SELECT metric, value, start_at, value_kind FROM samples WHERE uid = ? AND day = ? ORDER BY start_at', uid, day)
+  const rows = all('SELECT metric, value, start_at, value_kind, source, file_id FROM samples WHERE uid = ? AND day = ? ORDER BY start_at', uid, day)
   const acc = {}
   const avg = {}
   const byMetric = new Map()

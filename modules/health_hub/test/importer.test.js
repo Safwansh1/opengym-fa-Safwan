@@ -217,6 +217,112 @@ test('a manually entered reading lands in the day and survives a Drive re-import
   assert.equal(dm.weight_kg, 116.2)
 })
 
+test('two sources describing the same day are never summed (Huawei 10,493 + phone sensor)', () => {
+  // Huawei Health via Drive: the whole-day total. The phone sensor via manual
+  // readings: its own intervals for the same day, a little less complete.
+  const day = '2026-12-24'
+  importParsed({
+    uid: 'u1', source: 'drive',
+    parsed: {
+      samples: [
+        { metric: 'steps', startAt: Date.parse(day + 'T00:00:00Z'), endAt: Date.parse(day + 'T00:00:00Z'), day, value: 10493, unit: 'count', kind: 'total' }
+      ], workouts: []
+    }
+  })
+  importParsed({
+    uid: 'u1', source: 'manual',
+    parsed: {
+      samples: [
+        { metric: 'steps', startAt: Date.parse(day + 'T08:00:00Z'), endAt: Date.parse(day + 'T08:00:00Z'), day, value: 5000, unit: 'count', kind: 'delta' },
+        { metric: 'steps', startAt: Date.parse(day + 'T18:00:00Z'), endAt: Date.parse(day + 'T18:00:00Z'), day, value: 3932, unit: 'count', kind: 'delta' }
+      ], workouts: []
+    }
+  })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 10493, 'the primary Huawei day wins; the phone intervals are the same steps, not more')
+})
+
+test('two interval sources for one day count once, and re-syncing does not add again', () => {
+  const day = '2026-12-25'
+  const driveRows = [
+    { metric: 'steps', startAt: Date.parse(day + 'T09:00:00Z'), endAt: Date.parse(day + 'T09:00:00Z'), day, value: 6000, unit: 'count', kind: 'delta' },
+    { metric: 'steps', startAt: Date.parse(day + 'T20:00:00Z'), endAt: Date.parse(day + 'T20:00:00Z'), day, value: 4493, unit: 'count', kind: 'delta' }
+  ]
+  const manualRows = [
+    { metric: 'steps', startAt: Date.parse(day + 'T10:00:00Z'), endAt: Date.parse(day + 'T10:00:00Z'), day, value: 8932, unit: 'count', kind: 'delta' }
+  ]
+  importParsed({ uid: 'u1', source: 'drive', parsed: { samples: driveRows, workouts: [] } })
+  importParsed({ uid: 'u1', source: 'manual', parsed: { samples: manualRows, workouts: [] } })
+  // The same sync tapped again: identical readings upsert over themselves.
+  importParsed({ uid: 'u1', source: 'drive', parsed: { samples: driveRows, workouts: [] } })
+  importParsed({ uid: 'u1', source: 'manual', parsed: { samples: manualRows, workouts: [] } })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 10493)
+  const n = get('SELECT COUNT(*) AS n FROM samples WHERE uid = ? AND metric = ? AND day = ?', 'u1', 'steps', day).n
+  assert.equal(n, 3, 're-importing the same readings adds no rows')
+})
+
+test('cumulative phone snapshots of one day are that day, not their sum', () => {
+  const day = '2026-12-26'
+  const rows = [3000, 7000, 10493].map((value, i) => ({
+    metric: 'steps',
+    startAt: Date.parse(`${day}T${12 + i}:00:00Z`),
+    endAt: Date.parse(`${day}T${12 + i}:00:00Z`),
+    day, value, unit: 'count'
+  }))
+  importParsed({ uid: 'u1', source: 'manual', parsed: { samples: rows, workouts: [] } })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 10493)
+})
+
+test('one export file carrying watch minutes and phone events counts the minute stream once', () => {
+  // The reported day: Huawei Health showed 10,493 steps while the import
+  // summed 19,425. The file interleaves the watch's minute-aggregated
+  // readings (:00 seconds) with the phone's own step events (arbitrary
+  // seconds) for the same walks. The minute stream spans the day, so it is
+  // the primary stream and the phone events must not add on top.
+  const day = '2026-12-27'
+  const rows = []
+  for (let i = 0; i < 12; i++) {
+    rows.push({ metric: 'steps', startAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:00Z`), endAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:00Z`), day, value: 800, unit: 'count', kind: 'delta' })
+    rows.push({ metric: 'steps', startAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:27Z`), endAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:27Z`), day, value: 700, unit: 'count', kind: 'delta' })
+  }
+  importParsed({ uid: 'u1', source: 'drive', fileId: 771, parsed: { samples: rows, workouts: [] } })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 9600, 'only the minute-aligned primary stream counts, not 9600 + 8400')
+})
+
+test('a phone-only file without an aligned stream still sums all its readings', () => {
+  const day = '2026-12-28'
+  const rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((minute, i) => ({
+    metric: 'steps',
+    startAt: Date.parse(`${day}T10:${String(minute).padStart(2, '0')}:${String(10 + i * 3).padStart(2, '0')}Z`),
+    endAt: Date.parse(`${day}T10:${String(minute).padStart(2, '0')}:${String(10 + i * 3).padStart(2, '0')}Z`),
+    day, value: 100, unit: 'count', kind: 'delta'
+  }))
+  importParsed({ uid: 'u1', source: 'drive', fileId: 772, parsed: { samples: rows, workouts: [] } })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 1200)
+})
+
+test('the two-stream shape is also read from rows imported before value_kind existed', () => {
+  const day = '2026-12-29'
+  const rows = []
+  for (let i = 0; i < 12; i++) {
+    rows.push({ metric: 'steps', startAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:00Z`), endAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:00Z`), day, value: 500, unit: 'count' })
+    rows.push({ metric: 'steps', startAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:41Z`), endAt: Date.parse(`${day}T${String(8 + i).padStart(2, '0')}:00:41Z`), day, value: 450, unit: 'count' })
+  }
+  importParsed({ uid: 'u1', source: 'drive', fileId: 773, parsed: { samples: rows, workouts: [] } })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 6000, 'kind-less rows: the minute stream alone, not 6000 + 5400')
+})
+
 test('the database is keyed by uid, so a second account sees its own rows', () => {
   const n = all('SELECT day FROM daily_metrics WHERE uid = ?', 'someone-else').length
   assert.equal(n, 0)

@@ -3,7 +3,8 @@
  * timer starts after a short delay so a fresh container is answering before it works. */
 import { CONFIG, schedulerConfigured } from '../config.js'
 import { get, run, nowIso } from '../db.js'
-import { ensureSources, sourceId } from './importer.js'
+import { ensureSources, sourceId, rebuildDays } from './importer.js'
+import { dayIn, addDays } from '../util/time.js'
 import { syncLocal } from './local.js'
 import { syncDrive } from './drive.js'
 import { ensureCurrentMealPlan } from '../nutrition/program.js'
@@ -73,6 +74,14 @@ function startMealPlanTurnover() {
 export function startScheduler() {
   ensureSources()
   startMealPlanTurnover()
+  // Repair already-materialised days under today's rules (a dedupe change must
+  // fix the stored totals, not only future imports). Cheap: seven daily rows.
+  if (CONFIG.uid) {
+    try {
+      const today = dayIn(Date.now(), CONFIG.tz)
+      rebuildDays(CONFIG.uid, Array.from({ length: 7 }, (_, i) => addDays(today, -i)))
+    } catch (err) { CONFIG.warn(`daily rebuild on boot failed: ${err.message}`) }
+  }
   if (CONFIG.syncMinutes <= 0) {
     CONFIG.log('scheduler off (HEALTH_SYNC_MINUTES=0)')
     return
