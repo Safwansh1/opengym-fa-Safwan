@@ -114,3 +114,11 @@ export function widgetFeedUrl(origin, range, token) {
   const r = range === 'month' ? 'month' : 'week'
   return `${base}/health-hub/api/widgets/summary?range=${r}&token=${encodeURIComponent(token || '')}`
 }
+
+/** The finished HTML widget page a phone browser or WebView opens directly:
+ * the three dark widgets rendered, instead of the raw summary JSON. */
+export function widgetPageUrl(origin, range, token) {
+  const base = String(origin || '').replace(/\/+$/, '')
+  const r = range === 'month' ? 'month' : 'week'
+  return `${base}/health-hub/widgets?range=${r}&token=${encodeURIComponent(token || '')}`
+}

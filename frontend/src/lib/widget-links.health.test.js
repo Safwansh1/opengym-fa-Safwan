@@ -1,7 +1,7 @@
 // The three Health Hub home-screen widgets' deep links: action=add opens the
 // ingredient calculator, action=scan the photo scanner (lib/widget-links.js).
 import { describe, expect, it } from 'vitest'
-import { WIDGET_DEEP_LINKS, widgetActionOfHash, widgetFeedUrl } from './widget-links.js'
+import { WIDGET_DEEP_LINKS, widgetActionOfHash, widgetFeedUrl, widgetPageUrl } from './widget-links.js'
 
 describe('widget deep links', () => {
   it('names the four targets the widget previews link to', () => {
@@ -24,5 +24,12 @@ describe('widget deep links', () => {
       .toBe('https://gym.example.com/health-hub/api/widgets/summary?range=month&token=tok%20en')
     expect(widgetFeedUrl('https://gym.example.com', 'year', 't'))
       .toContain('range=week')
+  })
+
+  it('builds the HTML widget page URL beside the JSON feed', () => {
+    expect(widgetPageUrl('https://gym.example.com/', 'week', 't'))
+      .toBe('https://gym.example.com/health-hub/widgets?range=week&token=t')
+    expect(widgetPageUrl('https://gym.example.com', 'month', 't'))
+      .toContain('range=month')
   })
 })

@@ -15,6 +15,7 @@ import { ensureSources, sourceId, registerFile, importParsed, finishFile, insert
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
 import { widgetSummary, activityHeatmap, phoneWidgetSummary } from './health/widgets.js'
+import { renderWidgetPage } from './widget-page.js'
 import {
   listExercises, createExercise, updateExercise, deleteExercise, listSessions, saveSession,
   listTracks, createTrack, getTrack, deleteTrack, createPack, updatePack, listPacks, getPack,
@@ -191,12 +192,38 @@ function sourceStatus() {
 export async function handle(req, res, url) {
   const pathname = url.pathname
   if (pathname === `${PREFIX}/health`) return json(res, 200, { ok: true, service: 'health-hub' })
+  const today = dayIn(Date.now(), CONFIG.tz)
+
+  // The finished HTML widget page (/health-hub/widgets, proxied by the web
+  // container): the three dark widgets rendered for a phone browser or
+  // WebView, instead of the raw summary JSON. Token-secured like the feed
+  // (a signed-in browser without a token may open it too).
+  if (pathname === '/health-hub/widgets') {
+    if (req.method !== 'GET') return fail(res, 404, 'not found')
+    const params = url.searchParams
+    const token = params.get('token') || ''
+    let huid = token ? feedUidByToken(token) : null
+    if (token && !huid) return fail(res, 401, 'invalid widget token')
+    if (!huid) {
+      const u = await user(req).catch(() => null)
+      if (u) huid = dataUid(u)
+    }
+    if (!huid) return fail(res, 401, 'invalid widget token')
+    const settings = getWidgetSettings(huid)
+    const range = ['week', 'month'].includes(params.get('range')) ? params.get('range') : settings.range
+    let st = null
+    try { st = await state(req) } catch { st = null }
+    const summary = phoneWidgetSummary({ uid: huid, day: today, st, tz: CONFIG.tz, range, settings })
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+    res.end(renderWidgetPage({ summary, settings, range, token }))
+    return
+  }
+
   if (!pathname.startsWith(PREFIX + '/')) return fail(res, 404, 'not found')
 
   const route = pathname.slice(PREFIX.length) || '/'
   const method = req.method
   const params = url.searchParams
-  const today = dayIn(Date.now(), CONFIG.tz)
 
   // A calendar app subscribes with a URL of its own and sends no cookie: the token replaces the
   // session for this one feed, and it can read nothing else.

@@ -20,7 +20,7 @@ import { startFlow } from '../../../frontend/src/sheets.jsx'
 import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
 import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
-import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl } from '../../../frontend/src/lib/widget-links.js'
+import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl } from '../../../frontend/src/lib/widget-links.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -3366,6 +3366,7 @@ function PhoneWidgetsPanel() {
   }))
   const [data, setData] = useState(null)
   const [feedUrl, setFeedUrl] = useState('')
+  const [feedToken, setFeedToken] = useState('')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
@@ -3383,7 +3384,7 @@ function PhoneWidgetsPanel() {
       .then(([sum, link]) => {
         if (!alive) return
         setData(sum)
-        if (link.token) setFeedUrl(widgetFeedUrl(typeof location !== 'undefined' ? location.origin : '', settings.range, link.token))
+        if (link.token) { setFeedToken(link.token); setFeedUrl(widgetFeedUrl(typeof location !== 'undefined' ? location.origin : '', settings.range, link.token)) }
       })
       .catch(e => { if (alive) setErr(e.message) })
     return () => { alive = false }
@@ -3431,6 +3432,9 @@ function PhoneWidgetsPanel() {
       </div>
       {msg && <p className="hh-note" role="status">{msg}</p>}
       <p className="hh-note">PWA: Im Browser-Menü „Zum Startbildschirm hinzufügen" wählen. KWGT/Android: Widget mit HTTP-GET auf den Feed-Link oben. iOS: Scriptable-Widget mit derselben Adresse.</p>
+      {feedUrl && <div className="hh-actions">
+        <a className="hh-btn secondary hh-linkbtn" href={widgetPageUrl(typeof location !== 'undefined' ? location.origin : '', settings.range, feedToken)} target="_blank" rel="noreferrer">Widget-Ansicht im Browser öffnen</a>
+      </div>}
     </Card>
 
     <Card title="🟩 Trainings-Aktivitäten (GitHub-Heatmap)" sub={`Streak und Trainings der ${rangeLabel}`}
