@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { passkeyError, PasskeysRow, PasskeysSheet, DeviceLinkSheet, DeviceLinkRedeemSheet, PairSheet } from './Passkeys.jsx'
+import { passkeyError, PasskeysRow, PasskeysSheet, DeviceLinkSheet, DeviceLinkRedeemSheet, CodeLoginSheet, PairSheet } from './Passkeys.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -552,5 +552,30 @@ describe('the other device: redeeming a code', () => {
     await settle()
     expect(host.textContent).toMatch(/cannot create passkeys/)
     expect(mocks.calls).toHaveLength(0)
+  })
+})
+
+describe('code login without a passkey (the Android WebView)', () => {
+  it('a pasted whole device link signs this device in by code alone', async () => {
+    mocks.webauthn = false
+    mocks.answers['POST /api/device-link/session'] = { user: { id: 'u1', name: 'Ana' } }
+    const host = mount(<CodeLoginSheet close={() => {}} />)
+    expect(host.textContent).toContain('Sign in with feed token / code')
+    type(host.querySelector('input[placeholder="Code or link"]'), 'http://localhost:8080/?link=ABCD-EFGH-JKLM')
+    await submit(host)
+    const call = mocks.calls.find(c => c.path === '/api/device-link/session')
+    expect(call.body).toEqual({ code: 'ABCD-EFGH-JKLM' })
+    expect(mocks.setUser.mock.calls.length).toBe(1)
+    expect(mocks.setUser.mock.calls[0][0].id).toBe('u1')
+  })
+
+  it('a wrong code shows the server answer and signs nobody in', async () => {
+    mocks.webauthn = false
+    mocks.answers['POST /api/device-link/session'] = fail(400, { error: 'that code is wrong, used or expired', code: 'link-invalid' })
+    const host = mount(<CodeLoginSheet close={() => {}} />)
+    type(host.querySelector('input[placeholder="Code or link"]'), 'XXXX-XXXX-XXXX')
+    await submit(host)
+    expect(mocks.setUser.mock.calls.length).toBe(0)
+    expect(alertText(host)).toMatch(/wrong, used or expired/)
   })
 })

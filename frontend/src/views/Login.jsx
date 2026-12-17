@@ -12,7 +12,7 @@ import BrandLogo from '../components/BrandLogo.jsx'
 import { Button, Segmented } from '../components/ui.jsx'
 import { askAddDeviceData } from '../sheets.jsx'
 import { passwordOn, PasswordRegisterForm, openPasswordSignIn } from '../components/PasswordAuth.jsx'
-import { openDeviceLinkRedeem } from '../components/Passkeys.jsx'
+import { openDeviceLinkRedeem, openCodeLogin } from '../components/Passkeys.jsx'
 import { openLostAccess } from '../components/LostAccess.jsx'
 import { oidcOn, oidcOnly, oidcLabel, startWebSignIn, oidcArrival, clearOidcArrival, oidcErrorText } from '../lib/oidc.js'
 
@@ -162,14 +162,23 @@ export default function Login() {
         <div className="card small muted" style={{ textAlign: 'start', marginBottom: 14 }}>{t("This browser doesn't support passkeys. Sign in with your name and password instead.")}</div>
         <Button variant="primary" icon="key" onClick={() => openPasswordSignIn()}>{t('Sign in with password')}</Button>
         <div style={{ height: 10 }} />
+        {/* The Android app's WebView has no WebAuthn: the one-time code from a signed-in
+            browser signs this device in without a passkey ceremony. */}
+        <Button icon="qr" onClick={openCodeLogin}>{t('Sign in with feed token / code')}</Button>
+        <div style={{ height: 10 }} />
         <Button icon="plusCircle" onClick={register}>{t('Create new profile')}</Button>
         <Button variant="ghost" className="dim" onClick={openLostAccess}>{t('Lost access?')}</Button>
         {canGuest && <div style={{ height: 10 }} />}
-      </> : sso ? null : <div className="card small muted" style={{ textAlign: 'start' }}>{canGuest
-        ? t("This browser doesn't do passkeys, but you can still use openGym locally on this device.")
-        // Without passkeys and without the guest entrance there is no way in from this browser,
-        // so say that plainly instead of offering a local profile that cannot be created.
-        : t("This browser doesn't support passkeys, and this instance requires an account. Try a browser or device with passkey support.")}</div>}
+      </> : sso ? null : <>
+        <div className="card small muted" style={{ textAlign: 'start', marginBottom: 14 }}>{canGuest
+          ? t("This browser doesn't do passkeys, but you can still use openGym locally on this device.")
+          // Without passkeys and without the guest entrance there is no way in from this browser,
+          // so say that plainly instead of offering a local profile that cannot be created.
+          : t("This browser doesn't support passkeys, and this instance requires an account. Try a browser or device with passkey support.")}</div>
+        {/* No WebAuthn in this WebView (the Android app): a one-time code from a signed-in
+            browser is the way in, and it sets the normal session cookie. */}
+        <Button variant="primary" icon="qr" onClick={openCodeLogin}>{t('Sign in with feed token / code')}</Button>
+      </>}
       {canGuest && <Button variant="ghost" className="dim" onClick={() => setGuest(true)}>{t('Continue without account')}</Button>}
       <div className="dim small" style={{ marginTop: 26, lineHeight: 1.5 }}>{pwOn ? t('Passkeys use {0}. A password works too, where passkeys do not.', bio()) : t('Passkeys use {0}. No passwords to remember.', bio())}<br />{t('Each profile keeps its own plan, workouts & body weight.')}</div>
     </div>

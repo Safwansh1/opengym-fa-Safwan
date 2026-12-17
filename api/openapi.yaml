@@ -2253,6 +2253,44 @@ paths:
               example: { error: "credential already registered", code: "credential-exists" }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/device-link/session:
+    post:
+      tags: [passkeys]
+      operationId: deviceLinkSession
+      summary: 'Redeem a device-link code for a session alone (no passkey made)'
+      description: |
+        For devices that cannot do WebAuthn at all (the Android app's WebView): the
+        one-time code from `POST /api/account/device-link` is burned and the session
+        cookie is set directly, without a passkey ceremony. Same ten-minute, single-use
+        code and the same `link` throttle as the options/verify pair; audited as
+        `auth.link.session` (a recovery code as `auth.recovery.ok`). The code in the body
+        is the credential. **CSRF-exempt.**
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: 'The one-time code (dashes and case do not matter), or a whole device-link carrying it.' }
+      responses:
+        '200':
+          description: Signed in; the session cookie is set.
+          headers:
+            Set-Cookie:
+              description: Session cookie (see /api/register/verify).
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/SessionUser' }
+        '400': { $ref: '#/components/responses/LinkInvalid' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /api/data:
     get:
       tags: [data]

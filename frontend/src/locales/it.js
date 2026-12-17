@@ -5919,4 +5919,7 @@ export default {
   "Calendar file saved.": "File calendario salvato.",
   "Start now": "Inizia ora",
   "Train later (+2 h)": "Allenati più tardi (+2 h)",
+  "Sign in with feed token / code": "Sign in with feed token / code",
+  "Enter the one-time code (or the whole link) from your signed-in browser under Settings → Account → Add another device. This device stays signed in, no passkey needed.": "Enter the one-time code (or the whole link) from your signed-in browser under Settings → Account → Add another device. This device stays signed in, no passkey needed.",
+  "Code or link": "Code or link",
 }

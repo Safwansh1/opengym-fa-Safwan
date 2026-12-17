@@ -854,7 +854,7 @@ const clearCookie = COOKIE === LEGACY_COOKIE
 // Authorization header is the only credential the route reads, and no browser attaches one.
 // The connector's OAuth registration and token exchange (oauth.js) are called by the assistant's
 // own server: the code and verifier in the body are the credential, and no cookie is read.
-const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data']);
+const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/device-link/session']);
 // The routes that answer to the credential in the body and never to a Bearer. No Bearer is the
 // credential that acts there, so none buys the shortcut below: any valid token would do, the
 // attacker's own included.
@@ -866,7 +866,7 @@ const PASSKEY_ROUTES = new Set([
 // device code in the body is the credential, never a Bearer.
 const SIGN_IN_ROUTES = new Set([
   'POST /api/login/password', 'POST /api/register/password', 'POST /api/login/password-reset',
-  'POST /api/device-link/options', 'POST /api/device-link/verify'
+  'POST /api/device-link/options', 'POST /api/device-link/verify', 'POST /api/device-link/session'
 ]);
 // A verify error as the answer's body: a passkey made at an address that is not ORIGIN/RP_ID gets
 // the same `code` as the origin check's 403, so the app explains both alike.
@@ -1216,7 +1216,7 @@ const THROTTLED = {
   'POST /api/account/email': 'email', 'DELETE /api/account/email': null,
   // Redeeming a device link (#95). Adding or removing a passkey and making a link only spend the
   // budget: the password that may prove them counts its own failures (passwordAttempt).
-  'POST /api/device-link/options': 'link', 'POST /api/device-link/verify': 'link',
+  'POST /api/device-link/options': 'link', 'POST /api/device-link/verify': 'link', 'POST /api/device-link/session': 'link',
   'POST /api/account/passkeys/options': null, 'POST /api/account/device-link': null,
   // Pairing a phone: the same, for the password that may prove it.
   'POST /api/pair/create': null,
@@ -2164,6 +2164,37 @@ const passkeyRoutes = {
     burnDeviceLink(db, link);
     saveDb();
     audit(req, recovery ? 'auth.recovery.ok' : 'auth.link.ok', { user, msg: [added.row.name, dropped && `replaced ${dropped.name || 'a passkey'}`].filter(Boolean).join(', ') || null });
+    json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
+  },
+
+  // The same one-time code, redeemed for a session alone, with no passkey made: the Android
+  // app's WebView has no WebAuthn at all, so the ceremony above always ends at "this browser
+  // can't do passkeys" there. The code was minted only after the owner's proof (the route
+  // above), lives ten minutes, is single-use and throttled like the other link routes, and
+  // the code in the body is the credential (CSRF-exempt, like pair/redeem); burning it and
+  // auditing the sign-in is the whole difference from verify. No passkey is left behind, so
+  // the owner sees this sign-in only in the audit log until they sign out everywhere.
+  'POST /api/device-link/session': async (req, res) => {
+    const body = await readBody(req);
+    if (addressPaused(req, res, 'link')) return;
+    const rawCode = text(body.code || body.token);
+    // A whole device link (origin + ?link=CODE) is accepted too, not just the bare code.
+    const code = (/[?&]link=([^&\s]+)/.exec(rawCode) || [])[1] || rawCode;
+    const link = findDeviceLink(db, code);
+    if (!link) {
+      strikeAddress(req, 'link');
+      audit(req, 'auth.link.fail', { ok: false, msg: 'link-invalid' });
+      return json(res, 400, LINK_INVALID);
+    }
+    const user = db.users.find(u => u.id === link.userId);
+    if (!user || user.disabled) {
+      audit(req, 'auth.link.fail', { ok: false, uid: link.userId, msg: 'user-unavailable' });
+      return json(res, 400, LINK_INVALID);
+    }
+    if (oidcOnlyRefused(res, user)) return;
+    burnDeviceLink(db, link);
+    saveDb();
+    audit(req, link.kind === 'recovery' ? 'auth.recovery.ok' : 'auth.link.session', { user, msg: 'code-session' });
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   }
 };

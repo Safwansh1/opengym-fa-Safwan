@@ -5929,4 +5929,7 @@ export default {
   "Calendar file saved.": "Kalenderdatei gespeichert.",
   "Start now": "Jetzt starten",
   "Train later (+2 h)": "Später trainieren (+2 Std.)",
+  "Sign in with feed token / code": "Mit Feed-Token / Code anmelden",
+  "Enter the one-time code (or the whole link) from your signed-in browser under Settings → Account → Add another device. This device stays signed in, no passkey needed.": "Gib den Einmal-Code (oder den ganzen Link) aus deinem eingelogten Browser unter Einstellungen → Account → Anderes Gerät hinzufügen ein. Dieses Gerät bleibt angemeldet, kein Passkey nötig.",
+  "Code or link": "Code oder Link",
 }

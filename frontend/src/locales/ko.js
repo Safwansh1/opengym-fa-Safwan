@@ -5909,4 +5909,7 @@ export default {
   "Calendar file saved.": "Calendar file saved.",
   "Start now": "지금 시작",
   "Train later (+2 h)": "Train later (+2 h)",
+  "Sign in with feed token / code": "Sign in with feed token / code",
+  "Enter the one-time code (or the whole link) from your signed-in browser under Settings → Account → Add another device. This device stays signed in, no passkey needed.": "Enter the one-time code (or the whole link) from your signed-in browser under Settings → Account → Add another device. This device stays signed in, no passkey needed.",
+  "Code or link": "Code or link",
 }

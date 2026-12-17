@@ -393,3 +393,48 @@ export function DeviceLinkRedeemSheet({ close }) {
   </>
 }
 export const openDeviceLinkRedeem = () => ui().openSheet(close => <DeviceLinkRedeemSheet close={close} />)
+
+/** The code-only sign-in for devices without WebAuthn (the Android app's WebView): the
+ * one-time code from the signed-in browser is redeemed for a session cookie alone
+ * (POST /api/device-link/session), so this device stays signed in like any browser.
+ * A whole device link pasted instead of the bare code gives up its ?link= code. */
+export function CodeLoginSheet({ close }) {
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  const ref = useRef(null)
+  useEffect(() => { setTimeout(() => ref.current?.focus(), 250) }, [])
+  const submit = async ev => {
+    ev.preventDefault()
+    if (busy) return
+    const raw = code.trim()
+    if (!raw) { setErr(t('Enter the code from your other device.')); return }
+    const linked = (/[?&]link=([^&\s]+)/.exec(raw) || [])[1]
+    const clean = linked ? (() => { try { return decodeURIComponent(linked) } catch { return linked } })() : raw
+    setBusy(true); setErr(null)
+    try {
+      const r = await post('/api/device-link/session', { code: clean })
+      const st = useStore.getState()
+      const same = st.user?.id === r.user.id
+      st.setUser(r.user, same ? undefined : { adopt: { alwaysAsk: true } })
+      close()
+      if (!same) await st.adoptProfile(askAddDeviceData, { alwaysAsk: true }).catch(() => {})
+      toast(t('Signed in as {0}', r.user.name))
+    } catch (e) {
+      setErr(e?.message || String(e))
+    } finally { setBusy(false) }
+  }
+  return <>
+    <h3>{t('Sign in with feed token / code')}</h3>
+    <div className="muted small" style={{ marginBottom: 14 }}>{t('Enter the one-time code (or the whole link) from your signed-in browser under Settings → Account → Add another device. This device stays signed in, no passkey needed.')}</div>
+    <form onSubmit={submit} noValidate>
+      <input ref={ref} className="input" name="login-code" autoComplete="one-time-code" placeholder={t('Code or link')}
+        value={code} onChange={e => setCode(e.target.value)} autoCapitalize="characters" autoCorrect="off" spellCheck={false}
+        dir="ltr" style={{ textAlign: 'center' }} />
+      {err && <div className="small" role="alert" style={errStyle}>{err}</div>}
+      <div style={{ height: 12 }} />
+      <Button type="submit" variant="primary" disabled={busy}>{t('Sign in')}</Button>
+    </form>
+  </>
+}
+export const openCodeLogin = () => ui().openSheet(close => <CodeLoginSheet close={close} />)

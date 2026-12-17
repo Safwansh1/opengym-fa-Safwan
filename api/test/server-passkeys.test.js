@@ -757,3 +757,34 @@ test('deleting the account: a passkey of its own proves it, someone else’s doe
   // Bea's session, with Ana's spent assertion: no proof for anyone.
   assert.equal((await del(proof, 'u2')).status, 403);
 });
+
+test('a device link redeemed for a session alone signs this device in without a passkey (Android WebView)', async t => {
+  const key = softPasskey();
+  const h = await startServer(t, { users: [user('u1', 'Ana')], creds: [key.row('u1')] });
+  const ip = '198.51.100.95';
+  const { code } = (await makeLink(h, key, 'u1', ip)).body;
+
+  // A wrong code is refused like the other link routes, and the real one still works after.
+  assert.equal((await h.req('POST', '/api/device-link/session', { body: { code: 'XXXX-XXXX-XXXX' }, ip })).status, 400);
+
+  // No cookie, no passkey ceremony: the code alone opens the session, once.
+  const signed = await h.req('POST', '/api/device-link/session', { body: { code }, ip });
+  assert.equal(signed.status, 200);
+  assert.equal(signed.body.user.id, 'u1');
+  assert.ok(signed.cookie && signed.cookie.startsWith('gymsid='), 'the session cookie is set');
+  assert.equal(h.db().deviceLinks.length, 0, 'the code is burned');
+  assert.equal(h.db().creds.length, 1, 'no passkey was added');
+  assert.ok(h.audit().some(e => e.ev === 'auth.link.session' && e.uid === 'u1'));
+
+  // Reusing the burned code fails, and the cookie it minted really is a session.
+  assert.equal((await h.req('POST', '/api/device-link/session', { body: { code }, ip })).status, 400);
+  const me = await h.req('GET', '/api/me', { cookie: signed.cookie, ip });
+  assert.equal(me.status, 200);
+  assert.equal(me.body.user.id, 'u1');
+
+  // A whole device link pasted instead of the bare code works too.
+  const second = (await makeLink(h, key, 'u1', ip)).body.code;
+  const viaLink = await h.req('POST', '/api/device-link/session', { body: { code: `http://localhost:8080/?link=${second}` }, ip });
+  assert.equal(viaLink.status, 200);
+  assert.equal(viaLink.body.user.id, 'u1');
+});

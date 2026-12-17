@@ -3525,6 +3525,7 @@ export function PhoneWidgetsPanel() {
       </div>
       {msg && <p className="hh-note" role="status">{msg}</p>}
       <p className="hh-note">Standard-Server: {DEFAULT_WIDGET_SERVER}. Der Token steht im Feed-Link in der Karte darunter und wird nur für die Widget-Daten gebraucht. Auch im Gastmodus speicherbar – die Werte bleiben auf diesem Gerät und werden an die nativen Widgets übergeben.</p>
+      <p className="hh-note">Login-Code für die Android-App: im eingelogten Browser unter <a className="hh-link" href="#/settings">Einstellungen → Account → Anderes Gerät hinzufügen</a> einen Code erstellen und in der App auf der Login-Seite über „Mit Feed-Token / Code anmelden“ eingeben.</p>
     </Card>
 
     <Card title="📱 Handy-Widgets" sub="Drei Widgets für den Homescreen: einschalten, Zeitraum wählen, Link kopieren">
