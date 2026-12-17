@@ -71,6 +71,31 @@ test('repeated step samples for a day are summed, point metrics take the latest'
   assert.equal(dm.weight_kg, 80.1)
 })
 
+test('a daily total and its interval rows are not summed together', () => {
+  const at0 = Date.parse('2026-12-04T08:00:00Z')
+  const at1 = Date.parse('2026-12-04T18:00:00Z')
+  const rows = [
+    { metric: 'steps', startAt: Date.parse('2026-12-04T00:00:00Z'), endAt: Date.parse('2026-12-04T00:00:00Z'), day: '2026-12-04', value: 5000, unit: 'count', kind: 'total' },
+    { metric: 'steps', startAt: at0, endAt: at0, day: '2026-12-04', value: 3000, unit: 'count', kind: 'delta' },
+    { metric: 'steps', startAt: at1, endAt: at1, day: '2026-12-04', value: 2000, unit: 'count', kind: 'delta' }
+  ]
+  importParsed({ uid: 'u1', parsed: { samples: rows, workouts: [] }, source: 'local' })
+  rebuildDay('u1', '2026-12-04')
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-04')
+  assert.equal(dm.steps, 5000, 'the daily total already contains the intervals')
+})
+
+test('interval-only step rows are summed once', () => {
+  const rows = [
+    { metric: 'steps', startAt: Date.parse('2026-12-05T08:00:00Z'), endAt: Date.parse('2026-12-05T08:00:00Z'), day: '2026-12-05', value: 3000, unit: 'count', kind: 'delta' },
+    { metric: 'steps', startAt: Date.parse('2026-12-05T18:00:00Z'), endAt: Date.parse('2026-12-05T18:00:00Z'), day: '2026-12-05', value: 2000, unit: 'count', kind: 'delta' }
+  ]
+  importParsed({ uid: 'u1', parsed: { samples: rows, workouts: [] }, source: 'local' })
+  rebuildDay('u1', '2026-12-05')
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-05')
+  assert.equal(dm.steps, 5000)
+})
+
 test('the same day from two sources is not counted twice', () => {
   const parsed = parseHealthCsv(DAILY, { tz: 'Europe/Berlin' })
   importParsed({ uid: 'u1', parsed, source: 'local' })

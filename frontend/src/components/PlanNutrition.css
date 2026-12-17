@@ -30,3 +30,12 @@
 .plan-ai-detail-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .plan-ai-weblink { font-size: var(--fs-caption); color: var(--label-3); text-decoration: none; }
 .plan-ai-weblink:hover { color: var(--label); text-decoration: underline; }
+
+/* The Schritt-für-Schritt cook assistant (Plan → Ernährungsplan). */
+.cook-assistant { border-top: 1px dashed var(--sep); padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.cook-assistant h3 { margin: 0; font-size: var(--fs-body); }
+.cook-assistant .plan-ai-ing input { margin-right: 4px; }
+.cook-step-img { max-width: 100%; max-height: 140px; border-radius: 8px; }
+.plan-ai-step { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
+.plan-ai-step-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.plan-ai-step-head b { font-size: var(--fs-footnote); }

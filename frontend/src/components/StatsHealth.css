@@ -71,3 +71,8 @@
 .ah-plan-btn { white-space: normal; text-align: start; height: auto; padding: 10px 14px; }
 .ah-applied { margin: 0; padding-inline-start: 18px; font-size: var(--fs-caption, .72rem); color: var(--green, #34D399); }
 .ah-disclaimer { margin: 0; font-size: var(--fs-caption, .7rem); color: var(--label-3); }
+
+/* The nutrition report comparison (total and average per window). */
+.sh-compare { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-caption); color: var(--label-2); }
+.sh-compare-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.sh-compare-head { font-weight: 600; color: var(--label); }

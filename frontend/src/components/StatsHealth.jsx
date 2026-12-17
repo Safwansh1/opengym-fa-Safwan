@@ -29,7 +29,11 @@ const weekdayOf = day => WEEKDAYS[new Date(day + 'T12:00:00Z').getUTCDay()] || '
 const dayShort = day => `${Number(day.slice(8))}.${Number(day.slice(5, 7))}.`
 const hourMin = min => (num(min) == null ? '-' : `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')}`)
 
-const PERIODS = [{ value: 7, label: 'Woche' }, { value: 30, label: 'Monat' }, { value: 365, label: 'Jahr' }]
+const PERIODS = [{ value: 1, label: 'Heute' }, { value: 7, label: '1 Woche' }, { value: 30, label: '1 Monat' }, { value: 365, label: '1 Jahr' }]
+// The nutrition report windows and the single values they show (kcal, Eiweiß, Kohlenhydrate,
+// Fett, Ballaststoffe).
+const WINDOWS = [1, 7, 30, 365]
+const METRICS = [['intake', 'Kalorien'], ['protein_g', 'Eiweiß'], ['carbs_g', 'Kohlenhydrate'], ['fat_g', 'Fett'], ['fiber_g', 'Ballaststoffe']]
 
 function PeriodBar({ days, onChange }) {
   return <div className="sh-period">
@@ -287,6 +291,7 @@ export function HealthStatsSection({ birthYear = null }) {
           ? 'Mehrere Krankentage im Zeitraum: zusammen mit Schlaf und Trainingslast lohnt eine ruhigere Woche und ggf. ein Arztbesuch.'
           : 'Einzelne Krankentage sind normal. Achte auf Schlaf, Flüssigkeit und die Rückkehr ins Training erst nach der Erholung.'}</p>}
       </Card>
+
     </>}
   </>
 }
@@ -382,7 +387,7 @@ export function NutritionStatsSection() {
 
       <Card title="🥩 Makro-Verteilung & KI-Prognose" sub={`Ø pro Tag · ${series.filter(r => (r.intake || 0) > 0).length} protokollierte Tage`}>
         <div className="sh-macros">
-          {[['Eiweiß', avgMacro('protein_g'), '#60A5FA'], ['Kohlenhydrate', avgMacro('carbs_g'), '#34D399'], ['Fett', avgMacro('fat_g'), '#FBBF24']].map(([label, value, color]) =>
+          {[['Eiweiß', avgMacro('protein_g'), '#60A5FA'], ['Kohlenhydrate', avgMacro('carbs_g'), '#34D399'], ['Fett', avgMacro('fat_g'), '#FBBF24'], ['Ballaststoffe', avgMacro('fiber_g'), '#A78BFA']].map(([label, value, color]) =>
             <div key={label} className="sh-macro">
               <div className="sh-macro-head"><span><i style={{ background: color }} />{label}</span><b>{fmt(value, 1)} g</b></div>
               <div className="sh-macro-track"><span style={{ width: Math.min(100, ((value || 0) / 250) * 100) + '%', background: color }} /></div>
@@ -399,6 +404,33 @@ export function NutritionStatsSection() {
             <div className="muted small">Noch kein KI-Prognose-Bericht. Der 5-Schritte-Assistent schätzt deine Entwicklung und speichert sie hier.</div>
             <a className="sh-link" href="#/health-hub/onboarding">✨ KI-Plan &amp; Onboarding starten</a>
           </div>}
+      </Card>
+
+      <Card title="🥗 Ernährung & Berichte" sub="Gesamt und Durchschnitt pro Fenster (Heute, 1 Woche, 1 Monat, 1 Jahr)">
+        <div className="sh-compare">
+          <div className="sh-compare-row sh-compare-head">
+            <span>Fenster</span>
+            <span>Heute</span><span>1 Woche</span><span>1 Monat</span><span>1 Jahr</span>
+          </div>
+          {WINDOWS.map(w => <div key={w} className="sh-compare-row">
+            <span>{w === 1 ? 'Heute' : w === 7 ? '1 Woche' : w === 30 ? '1 Monat' : '1 Jahr'}</span>
+            {METRICS.map(([key]) => {
+              const rows = series.slice(-w)
+              const vals = rows.map(r => Number(r[key]) || 0)
+              const sum = vals.reduce((a, b) => a + b, 0)
+              const avg = rows.length ? sum / rows.length : 0
+              return <span key={key}>{fmt(sum)} ({fmt(avg, 1)})</span>
+            })}
+          </div>)}
+        </div>
+        <div className="sh-kpis" style={{ marginTop: 8 }}>
+          {METRICS.map(([key, label]) => {
+            const rows = series.slice(-(days || 1))
+            const vals = rows.map(r => Number(r[key]) || 0)
+            const sum = vals.reduce((a, b) => a + b, 0)
+            return <Kpi key={key} label={`${label} gesamt`} value={fmt(sum)} sub={`Durchschnitt ${fmt(rows.length ? sum / rows.length : 0, 1)}`} />
+          })}
+        </div>
       </Card>
     </>}
   </>

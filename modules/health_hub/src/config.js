@@ -14,7 +14,7 @@ export const CONFIG = {
   origin: String(process.env.ORIGIN || '').replace(/\/+$/, ''),
   uid: String(process.env.HEALTH_HUB_UID || '').trim(),
   tz: String(process.env.HEALTH_TZ || 'Europe/Berlin').trim() || 'Europe/Berlin',
-  syncMinutes: Math.max(0, int(process.env.HEALTH_SYNC_MINUTES, 15)),
+  syncMinutes: Math.max(0, int(process.env.HEALTH_SYNC_MINUTES, 30)),
   localDir: String(process.env.HEALTH_LOCAL_DIR || '').trim(),
   drive: {
     folderId: String(process.env.GDRIVE_FOLDER_ID || '').trim(),

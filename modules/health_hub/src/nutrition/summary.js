@@ -173,7 +173,7 @@ export function nutritionSummary({ uid, day, st, tz = CONFIG.tz, from: seriesFro
     series.push({
       day: d, intake: m.intake, rest: m.rest, activity: m.activity, training: m.training,
       budget: m.budget, deficit: m.deficit.value, free: m.free,
-      protein_g: eaten.protein_g, carbs_g: eaten.carbs_g, fat_g: eaten.fat_g
+      protein_g: eaten.protein_g, carbs_g: eaten.carbs_g, fat_g: eaten.fat_g, fiber_g: eaten.fiber_g || 0
     })
   }
 

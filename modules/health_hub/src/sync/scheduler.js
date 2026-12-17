@@ -46,6 +46,9 @@ async function execute(uid, trigger) {
   }
 }
 
+/** The configured background interval in milliseconds (30 minutes unless HEALTH_SYNC_MINUTES says otherwise). */
+export const syncIntervalMs = () => Math.max(0, CONFIG.syncMinutes) * 60_000
+
 /** Run once. Concurrent callers wait for the run already in flight. */
 export async function runSync(uid, trigger = 'manual') {
   if (!uid) throw new Error('no account is configured for the sync')

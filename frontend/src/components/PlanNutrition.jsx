@@ -6,6 +6,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { todayISO } from '../lib/format.js'
 import { ShoppingList } from '../../../modules/health_hub/ui/StayFit.jsx'
+import { CookAssistant } from './CookAssistant.jsx'
 import { aiProgramSheet } from './AiProgramStudio.jsx'
 import './PlanNutrition.css'
 
@@ -38,7 +39,7 @@ const webRecipeUrl = title => `https://duckduckgo.com/?q=${encodeURIComponent(`E
  * ingredients are kept); an AI-written meal is saved with its own numbers. */
 export async function logPlannedMeal(meal, day = todayISO()) {
   if (meal?.recipeId) {
-    return sendJson(`nutrition/recipes/${encodeURIComponent(meal.recipeId)}/log`, 'POST', { day, slot: meal.slot, portions: 1 })
+    return sendJson(`nutrition/recipes/${encodeURIComponent(meal.recipeId)}/log`, 'POST', { day, slot: meal.slot, portions: meal.portions || 1 })
   }
   return sendJson('nutrition/meals', 'POST', {
     day, slot: meal?.slot || 'lunch', name: meal?.title || 'Mahlzeit', source: 'coach',
@@ -51,6 +52,7 @@ export function NutritionPlanView() {
   const plan = useStore(s => s.S.aiMealPlan)
   const toast = useUI(s => s.toast)
   const [open, setOpen] = useState(null)
+  const [cookMeal, setCookMeal] = useState(null)
   const [busy, setBusy] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -96,6 +98,13 @@ export function NutritionPlanView() {
   const dayProtein = d => (d.meals || []).reduce((a, m) => a + (Number(m.protein_g) || 0), 0)
   const avgKcal = Math.round(days.reduce((a, d) => a + dayKcal(d), 0) / days.length)
 
+  const addMissing = async ingredients => {
+    for (const i of ingredients) {
+      await sendJson('nutrition/shopping', 'POST', {
+        week: todayISO(), name: i.name, amount: i.qty, unit: i.unit
+      })
+    }
+  }
   const log = async (meal, key) => {
     setBusy(key)
     try {
@@ -134,16 +143,21 @@ export function NutritionPlanView() {
               <span aria-hidden="true">{open === key ? '▾' : '›'}</span>
             </button>
             {open === key && <div className="plan-ai-detail">
-              <div className="muted small">P {fmt(m.protein_g, 1)} g · KH {fmt(m.carbs_g, 1)} g · F {fmt(m.fat_g, 1)} g</div>
+              {m.imageUrl ? <div className="plan-ai-meal-img"><img src={m.imageUrl} alt={m.title} /></div> : null}
+              <div className="muted small">P {fmt(m.protein_g, 1)} g · KH {fmt(m.carbs_g, 1)} g · F {fmt(m.fat_g, 1)} g{typeof m.fiber_g === 'number' ? ` · Ballaststoffe ${fmt(m.fiber_g, 1)} g` : ''}</div>
               {(m.ingredients || []).length > 0 && <ul className="plan-ai-ing">
                 {m.ingredients.map((i, k) => <li key={k}><span>{i.name}</span><span>{fmt(i.qty, 1)} {i.unit}</span></li>)}
               </ul>}
               {m.timeMin ? <div className="plan-ai-time">⏱️ Zubereitungszeit: {fmt(m.timeMin)} Min.</div> : null}
               {(m.steps || []).length > 0 && <div className="plan-ai-recipe">
                 <b>👨‍🍳 So kochst du es</b>
-                <ol className="plan-ai-steps">{m.steps.map((step, k) => <li key={k}><span>Schritt {k + 1}</span>{step}</li>)}</ol>
+                <ol className="plan-ai-steps">{m.steps.map((step, k) => <li key={k}>
+                  <span>Schritt {k + 1}</span>
+                  {typeof step === 'string' ? step : (step.title ? `${step.title}${step.desc ? ' — ' + step.desc : ''}` : '')}
+                </li>)}</ol>
               </div>}
               <div className="plan-ai-detail-actions">
+                <button type="button" className="btn" onClick={() => setCookMeal(open === key ? null : m)}>👨‍🍳 Schritt-für-Schritt Zubereitung starten</button>
                 <button type="button" className="btn primary" disabled={!!busy} onClick={() => log(m, key)}>
                   {busy === key ? 'Eintragen…' : '+ In Stay Fit für heute eintragen'}
                 </button>
@@ -156,6 +170,18 @@ export function NutritionPlanView() {
         })}
       </div>
     })}
+    {cookMeal && <CookAssistant
+      meal={cookMeal}
+      onClose={() => setCookMeal(null)}
+      onAddMissing={addMissing}
+      onEnter={async portion => {
+        try {
+          await logPlannedMeal({ ...cookMeal, portions: portion })
+          setCook(null)
+          toast('Gericht in Stay Fit eingetragen')
+        } catch (e) { toast(e.message) }
+      }}
+    />}
   </div>
 }
 

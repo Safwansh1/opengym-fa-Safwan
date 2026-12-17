@@ -13,7 +13,7 @@ const MEAL_PLAN = {
   days: Array.from({ length: 7 }, (_, i) => ({
     weekday: i + 1,
     meals: [
-      { slot: 'breakfast', recipeId: 'r_egg_oats', title: 'Protein-Haferbrei', kcal: 520, protein_g: 32, carbs_g: 60, fat_g: 12, timeMin: 10, ingredients: [{ name: 'Haferflocken', qty: 60, unit: 'g' }], steps: ['Haferflocken mit Milch aufkochen.', 'Whey einrühren und mit Beeren toppen.'] },
+      { slot: 'breakfast', recipeId: 'r_egg_oats', title: 'Protein-Haferbrei', kcal: 520, protein_g: 32, carbs_g: 60, fat_g: 12, timeMin: 10, ingredients: [{ name: 'Haferflocken', qty: 60, unit: 'g' }], imageUrl: 'https://example.com/dish.jpg', steps: [{ title: 'Haferflocken vorbereiten', desc: 'Den Haferflocken vorbereiten.', img: 'https://example.com/step1.jpg' }] },
       { slot: 'lunch', title: 'Hähnchen-Bowl', kcal: 640, protein_g: 42, carbs_g: 70, fat_g: 14, timeMin: 25, ingredients: [{ name: 'Hähnchenbrust', qty: 150, unit: 'g' }], steps: ['Reis kochen.', 'Hähnchen braten und alles in eine Schale füllen.'] },
       { slot: 'dinner', title: 'Linsen-Curry', kcal: 700, protein_g: 30, carbs_g: 80, fat_g: 20, timeMin: 30, ingredients: [{ name: 'Linsen', qty: 200, unit: 'g' }], steps: ['Zwiebel anbraten.', 'Linsen und Kokosmilch köcheln lassen.'] }
     ]
@@ -74,7 +74,8 @@ describe('Plan → Ernährungsplan', () => {
     expect(host.textContent).toContain('10 Min.')
     expect(host.textContent).toContain('So kochst du es')
     expect(host.textContent).toContain('Schritt 1')
-    expect(host.textContent).toContain('Schritt 2')
+    expect(host.textContent).toContain('Haferflocken vorbereiten')
+    expect(host.textContent).toContain('👨‍🍳 Schritt-für-Schritt Zubereitung starten')
     const link = host.querySelector('a.plan-ai-weblink')
     expect(link.getAttribute('href')).toContain('Ern%C3%A4hrungs-Docs')
     expect(link.getAttribute('target')).toBe('_blank')

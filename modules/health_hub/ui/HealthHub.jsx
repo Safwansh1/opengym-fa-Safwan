@@ -2295,6 +2295,15 @@ function AtemStudio({ design, onDesign }) {
   }, [])
   useEffect(() => { load() }, [load])
 
+  // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
+  // closed and reopened, or another view took over), ask again so the newest
+  // imported data shows without a manual reload.
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [load])
+
   useEffect(() => () => {
     try { prevRef.current.stop?.() } catch {}
     if (prevRef.current.ctx) { try { prevRef.current.ctx.close() } catch {} }
@@ -2598,6 +2607,18 @@ function ConnectionsPage({ status, busy, onSync }) {
         <li>Activities: CSV, FIT, TCX, GPX, KML.</li>
         <li>Files are deduplicated by timestamp and workout id across devices.</li>
       </ul>
+    </Card>
+
+    <Card title="Health Sync Android app" sub="So the phone pushes to the cloud and openGym picks it up">
+      <ol className="hh-notes">
+        <li>Health Sync App: Automatisch synchronisieren auf 1 Stunde stellen.</li>
+        <li>Im Schritt-Beleg nur Schritte, Schlaf, Herzfrequenz und Gewicht aktivieren.</li>
+        <li>Unterwegs am Handy openGym öffnen (Tailscale-URL /health-hub); die Sync-Daten landen auf dem Server.</li>
+      </ol>
+      <div className="hh-callout">
+        <b>Schritte: {fmt(status?.steps?.steps ?? 0)} · Quelle {status?.steps?.source || 'noch kein Sync'}</b>
+        <div className="hh-sub">zuletzt importiert am {timeLabel(status?.steps?.updatedAt || status?.steps?.sampleAt) || '-'}.</div>
+      </div>
     </Card>
   </>
 }
@@ -2981,6 +3002,15 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
   }, [day])
   useEffect(() => { load() }, [load])
 
+  // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
+  // closed and reopened, or another view took over), ask again so the newest
+  // imported data shows without a manual reload.
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [load])
+
   const toggle = async (task, slot) => {
     const done = !(task.checks || {})[slot]
     setTasks(ts => (ts || []).map(t => t.id === task.id
@@ -3340,6 +3370,15 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
     }
   }, [today])
   useEffect(() => { load() }, [load])
+
+  // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
+  // closed and reopened, or another view took over), ask again so the newest
+  // imported data shows without a manual reload.
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [load])
   const remove = async ex => {
     if (typeof window !== 'undefined' && !window.confirm(`„${ex.name}“ wirklich löschen?`)) return
     try {
@@ -3636,6 +3675,15 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
 
   useEffect(() => { load() }, [load])
 
+  // Auto-refresh: when the Health Hub tab becomes visible again (the phone was
+  // closed and reopened, or another view took over), ask again so the newest
+  // imported data shows without a manual reload.
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [load])
+
   // The Stay Fit tile's numbers: the same buffer Start shows, refreshed when the day changes.
   useEffect(() => {
     let alive = true
@@ -3813,6 +3861,9 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         </div>
       </div>
       <div className="hh-head-actions">
+        <button type="button" className="hh-btn primary hh-entry-btn" onClick={syncNow}
+          disabled={!!busy || !status?.canSync}
+          title="Sync jetzt ausführen">🔄 Jetzt synchronisieren</button>
         <button type="button" className="hh-iconbtn" aria-label="Datum auswählen" onClick={() => setCalOpen(true)}>📅</button>
         <button type="button" className="hh-iconbtn" aria-label={heroMode === 'clover' ? 'Zu den Aktivitätsringen wechseln' : 'Zum Kleeblatt wechseln'}
           aria-pressed={heroMode === 'rings'} onClick={() => setHeroMode(m => (m === 'clover' ? 'rings' : 'clover'))}>{heroMode === 'clover' ? '🍀' : '⭕'}</button>
@@ -4095,6 +4146,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         <div className="hh-row"><span>Account ID</span><code>{status?.account || '-'}</code></div>
         <div className="hh-row"><span>Timezone</span><span>{status?.tz}</span></div>
         <div className="hh-row"><span>Background sync</span><span>{status?.scheduler?.on ? `every ${status.scheduler.minutes} min` : 'off'}</span></div>
+        {status?.steps && <div className="hh-row"><span>Letzte Schritte</span><span>{fmt(status.steps.steps)} · {status.steps.source} · {timeLabel(status.steps.updatedAt || status.steps.sampleAt)}</span></div>}
       </Card>
     </>}
 

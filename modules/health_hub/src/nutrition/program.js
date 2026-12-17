@@ -10,7 +10,7 @@
 import { get, run, nowIso } from '../db.js'
 import { weekStartOf } from './calc.js'
 import { callProvider, parseAiJson, AI_TIMEOUT_MS } from './ai.js'
-import { getSettings, saveSettings, getMealPlan, saveMealPlan } from './store.js'
+import { getSettings, saveSettings, getMealPlan, saveMealPlan, cleanSteps } from './store.js'
 import { saveHealthGoals } from '../health/planning.js'
 import { RECIPES } from './data.js'
 import { filterRecipes, recipeNutrition, scaledIngredients } from './calc.js'
@@ -231,10 +231,13 @@ function shuffle(list, seed) {
   return out
 }
 
-const cleanSteps = value => (Array.isArray(value) ? value : [])
-  .filter(x => typeof x === 'string' && x.trim())
-  .slice(0, 12)
-  .map(x => x.trim().slice(0, 300))
+
+/** A recipe's steps as the step objects the plan UI cooks through: strings
+ * become a step with the string as title; imported steps ({ title, desc, img })
+ * keep their picture. */
+function recipeSteps(recipe) {
+  return cleanSteps(recipe?.steps).map(x => typeof x === 'string' ? { title: x, desc: '', img: null } : x)
+}
 
 /** Seven days of breakfast, lunch and dinner from the allowed recipes, each with its serving
  * numbers, preparation time, steps and one person's ingredients. Every slot draws from its own
@@ -264,7 +267,8 @@ export function buildMealPlan({ recipes = [], kcal = 0, protein = 0, week = '', 
         kcal: nutrition.perServing.kcal, protein_g: nutrition.perServing.protein_g,
         carbs_g: nutrition.perServing.carbs_g, fat_g: nutrition.perServing.fat_g,
         ingredients: scaledIngredients(recipe, 1).map(l => ({ name: l.name, qty: l.qty, unit: l.unit })),
-        steps: cleanSteps(recipe.steps)
+        steps: recipeSteps(recipe),
+        imageUrl: recipe.imageUrl || null
       })
     })
     days.push({ weekday, meals, targetKcal: kcal, targetProteinG: protein })
@@ -395,7 +399,7 @@ export function shapeProgram(raw, rules) {
       ingredients: (Array.isArray(m?.ingredients) ? m.ingredients : []).slice(0, 20).map(i => ({
         name: String(i?.name || '').slice(0, 120), qty: clampNum(i?.qty, 0, 100000, 0), unit: String(i?.unit || 'g').slice(0, 10)
       })).filter(i => i.name),
-      steps: cleanSteps(m?.steps ?? m?.instructions)
+      steps: (cleanSteps(m?.steps ?? m?.instructions) || []).map(x => typeof x === 'string' ? { title: x, desc: '', img: null } : x)
     })).filter(m => m.title)
   })).filter(d => d.weekday && d.meals.length)
   if (mealDays.length >= 3) {

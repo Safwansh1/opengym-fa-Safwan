@@ -344,11 +344,12 @@ export function deleteMeal(uid, id) {
 /** Intake per day for a range, one row per day that has meals. */
 export function intakeByDay(uid, from, to) {
   const rows = all(`SELECT day, SUM(kcal) AS kcal, SUM(protein_g) AS protein_g,
-       SUM(carbs_g) AS carbs_g, SUM(fat_g) AS fat_g, COUNT(*) AS meals
+       SUM(carbs_g) AS carbs_g, SUM(fat_g) AS fat_g, SUM(fiber_g) AS fiber_g, COUNT(*) AS meals
        FROM meals WHERE uid = ? AND day BETWEEN ? AND ? GROUP BY day ORDER BY day`, uid, from, to)
   return rows.map(r => ({
     day: r.day, kcal: Math.round(Number(r.kcal) || 0), protein_g: Math.round(Number(r.protein_g) || 0),
     carbs_g: Math.round(Number(r.carbs_g) || 0), fat_g: Math.round(Number(r.fat_g) || 0),
+    fiber_g: Math.round(Number(r.fiber_g) || 0),
     meals: Number(r.meals) || 0
   }))
 }
@@ -359,7 +360,8 @@ const shapeRecipe = r => ({
   id: r.id, title: r.title, goals: parseJson(r.goals, []), contains: parseJson(r.contains, []),
   tags: parseJson(r.tags, []), servings: Number(r.servings) || 2,
   ingredients: parseJson(r.ingredients, []), steps: parseJson(r.steps, []),
-  timeMin: r.time_min == null ? null : Number(r.time_min), custom: true
+  timeMin: r.time_min == null ? null : Number(r.time_min), custom: true,
+  imageUrl: r.image_url || null, source: r.source || 'import'
 })
 
 const allRecipes = uid => [...RECIPES, ...all('SELECT * FROM recipes WHERE uid = ? ORDER BY id', uid).map(shapeRecipe)]
@@ -391,7 +393,7 @@ export function getRecipe(uid, id) {
 export function createRecipe(uid, body = {}) {
   const title = String(body.title || '').trim().slice(0, 160)
   if (!title) throw bad('title is required')
-  const servings = Math.max(1, Math.min(20, Number(body.servings) || 2))
+  const servings = Math.max(1, Math.min(20, Number(body.servions) || 2))
   const ingredients = (Array.isArray(body.ingredients) ? body.ingredients : []).slice(0, 40).map(i => {
     const qty = numOrNull(i.qty ?? i.amount, 0.01, 100000)
     if (qty == null) throw bad('each ingredient needs an amount')
@@ -407,14 +409,55 @@ export function createRecipe(uid, body = {}) {
     }
   })
   if (!ingredients.length) throw bad('a recipe needs ingredients')
-  const res = run(`INSERT INTO recipes (uid, title, goals, contains, tags, servings, ingredients, steps, time_min, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  const res = run(`INSERT INTO recipes (uid, title, goals, contains, tags, servings, ingredients, steps, time_min, image_url, source, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   uid, title, JSON.stringify(cleanList(body.goals, ['cut', 'bulk', 'recomp', 'wellbeing'], 4)),
     JSON.stringify(cleanList(body.contains, EXCLUSIONS.map(e => e.id), 20)),
     JSON.stringify(cleanList(body.tags, null, 12)), servings,
-    JSON.stringify(ingredients), JSON.stringify(cleanList(body.steps, null, 40)),
-    numOrNull(body.timeMin, 1, 600), nowIso())
+    JSON.stringify(ingredients), JSON.stringify(cleanSteps(body.steps)),
+    numOrNull(body.timeMin, 1, 600),
+    String(body.imageUrl || '').trim().slice(0, 500) || null,
+    ['gemini', 'openai', 'anthropic', 'custom', 'import'].includes(String(body.source || '')) ? String(body.source) : 'import',
+    nowIso())
   return getRecipe(uid, Number(res.lastInsertRowid))
+}
+
+/** A step is a string (a short instruction) or an object with a title, a desc and
+ * an optional img: recipes from external sources (Ernaehrungs-Docs, TK, an API)
+ * and from the AI carry the photos per step. Both shapes are kept; strings have no
+ * img, objects keep it. */
+export function cleanSteps(value) {
+  if (!Array.isArray(value)) return []
+  return value.slice(0, 40).map(x => {
+    if (typeof x === 'string') return x.trim().slice(0, 300)
+    if (!x || typeof x !== 'object') return null
+    const title = String(x.title || '').trim().slice(0, 120)
+    if (!title) return null
+    return { title, desc: String(x.desc || '').trim().slice(0, 300), img: String(x.img || '').trim().slice(0, 500) || null }
+  }).filter(Boolean)
+}
+
+/** Create recipes from an external payload (Ernaehrungs-Docs, TK Rezepte, a recipe
+ * API, an Open Food Facts style response or an AI answer): the dish photo
+ * (imageUrl) and the step photos ({ title, desc, img }) come along. Ingredients
+ * are optional here; without them the recipe keeps no line data but the
+ * pictures. Returns the created recipes. */
+export function importRecipes(uid, list = []) {
+  const out = []
+  for (const raw of Array.isArray(list) ? list : []) {
+    if (!raw || typeof raw !== 'object') continue
+    const title = String(raw.title || '').trim().slice(0, 160)
+    if (!title) continue
+    const res = run(`INSERT INTO recipes (uid, title, goals, contains, tags, servings, ingredients, steps, time_min, image_url, source, created_at)
+         VALUES (?, ?, '[]', '[]', '[]', 1, '[]', ?, NULL, ?, ?, ?)`,
+    uid, title,
+    JSON.stringify(cleanSteps(raw.steps)),
+    String(raw.imageUrl || '').trim().slice(0, 500) || null,
+    ['gemini', 'openai', 'anthropic', 'custom', 'import'].includes(String(raw.source || '')) ? String(raw.source) : 'import',
+    nowIso())
+    out.push(getRecipe(uid, Number(res.lastInsertRowid)))
+  }
+  return out
 }
 
 /** Book a recipe portion into the diary. The saved meal carries its own ingredient lines so a

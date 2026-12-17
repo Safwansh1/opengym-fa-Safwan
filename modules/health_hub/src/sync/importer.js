@@ -153,16 +153,18 @@ const COLUMNS = ['steps', 'distance_m', 'active_kcal', 'sleep_min', 'sleep_deep'
 function upsertSample(uid, source, s, fileId = null) {
   if (s.value == null || !Number.isFinite(s.startAt) || !Number.isFinite(s.endAt)) return 0
   run(`INSERT INTO samples
-      (uid, metric, start_at, end_at, day, value, value2, value3, unit, source, external_id, file_id, raw_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (uid, metric, start_at, end_at, day, value, value2, value3, unit, source, external_id, file_id, raw_json, value_kind, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (uid, metric, start_at, end_at) DO UPDATE SET
         day = excluded.day,
         value = excluded.value, value2 = excluded.value2, value3 = excluded.value3,
         unit = excluded.unit, source = excluded.source, file_id = excluded.file_id,
-        raw_json = excluded.raw_json, updated_at = excluded.updated_at`,
+        raw_json = excluded.raw_json, value_kind = COALESCE(excluded.value_kind, samples.value_kind),
+        updated_at = excluded.updated_at`,
   uid, s.metric, new Date(s.startAt).toISOString(), new Date(s.endAt).toISOString(), s.day,
   s.value, s.value2 ?? null, s.value3 ?? null, s.unit || null, source,
   s.externalId ?? null, fileId, s.raw ? JSON.stringify(s.raw).slice(0, 20000) : null,
+  s.kind === 'total' || s.kind === 'delta' ? s.kind : null,
   nowIso(), nowIso())
   return 1
 }
@@ -209,15 +211,78 @@ function writePoints(workoutId, points) {
   return n
 }
 
+/* Metrics whose samples can arrive twice for the same day in two shapes: a whole-day
+ * total (Huawei's daily summary row) and per-hour interval blocks. Adding both counts
+ * the day twice (the reported 9,000 steps for a real 5,000-step day). For these the
+ * day value is the higher of the highest daily total and the summed intervals, once.
+ * Sleep keeps plain summing: a nap is a second total for the same day. */
+const DEDUPE_SUM = new Set(['steps', 'distance', 'active_kcal', 'kcal_in', 'water', 'protein', 'carbs', 'fat'])
+
+const approxEqual = (a, b) => Math.abs(a - b) <= Math.max(2, Math.min(Math.abs(a), Math.abs(b)) * 0.01)
+
+/** One day of a deduped metric, from rows ({ value, value_kind }) in start order.
+ * A whole-day total (value_kind 'total') already contains its intervals; rows with
+ * 'delta' are the intervals. The day value is the highest total when one exists,
+ * otherwise the sum of the intervals; rows without a kind (imported before
+ * value_kind existed) fall back to: a row that matches the sum of the others is a
+ * total of the same intervals, and a monotone run of snapshots is cumulative. */
+export function dedupeSumSamples(rows = []) {
+  const totals = []
+  const deltas = []
+  const legacy = []
+  for (const r of rows) {
+    const v = Number(r.value)
+    if (!Number.isFinite(v)) continue
+    if (r.value_kind === 'total') totals.push(v)
+    else if (r.value_kind === 'delta') deltas.push(v)
+    else legacy.push(v)
+  }
+  if (totals.length) return Math.max(...totals)
+  if (legacy.length) {
+    const sum = legacy.reduce((a, b) => a + b, 0)
+    const max = Math.max(...legacy)
+    // A row that already holds the sum of the others is a total of the same
+    // intervals; otherwise the rows are intervals and sum them.
+    if (approxEqual(max, sum - max)) return max
+    return sum
+  }
+  return deltas.reduce((a, b) => a + b, 0)
+}
+
+/** Where the newest steps day came from, for the sync diagnosis line: the exact day
+ * value, its source and when that reading last arrived. No sample data, no guesses. */
+const SOURCE_LABEL = { drive: 'Google Drive (Health Sync)', local: 'Lokaler Ordner (Health Sync)', upload: 'Upload', manual: 'Manuell eingetragen' }
+export function stepsDiagnosis(uid) {
+  const dayRow = get('SELECT day, steps FROM daily_metrics WHERE uid = ? AND steps IS NOT NULL ORDER BY day DESC LIMIT 1', uid)
+  if (!dayRow) return null
+  const sample = get(`SELECT source, start_at, updated_at FROM samples
+    WHERE uid = ? AND metric = 'steps' AND day = ? ORDER BY updated_at DESC, start_at DESC LIMIT 1`, uid, dayRow.day)
+  return {
+    day: dayRow.day,
+    steps: Number(dayRow.steps),
+    source: SOURCE_LABEL[sample?.source] || sample?.source || 'Import',
+    sampleAt: sample?.start_at || null,
+    updatedAt: sample?.updated_at || null
+  }
+}
+
 /** Recompute the materialised daily row for one day from its samples. */
 export function rebuildDay(uid, day) {
-  const rows = all('SELECT metric, value, start_at FROM samples WHERE uid = ? AND day = ? ORDER BY start_at', uid, day)
+  const rows = all('SELECT metric, value, start_at, value_kind FROM samples WHERE uid = ? AND day = ? ORDER BY start_at', uid, day)
   const acc = {}
   const avg = {}
+  const byMetric = new Map()
+  for (const row of rows) {
+    if (!byMetric.has(row.metric)) byMetric.set(row.metric, [])
+    byMetric.get(row.metric).push(row)
+  }
   for (const row of rows) {
     const col = COLUMN[row.metric]
     if (!col || row.value == null) continue
-    if (SUM.has(row.metric)) acc[col] = (acc[col] || 0) + Number(row.value)
+    if (DEDUPE_SUM.has(row.metric)) {
+      if (acc[col] === undefined) acc[col] = dedupeSumSamples(byMetric.get(row.metric))
+    }
+    else if (SUM.has(row.metric)) acc[col] = (acc[col] || 0) + Number(row.value)
     else if (AVG.has(row.metric)) {
       const a = avg[col] || (avg[col] = { sum: 0, n: 0 })
       a.sum += Number(row.value); a.n++

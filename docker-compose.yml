@@ -57,7 +57,7 @@ services:
       - ORIGIN=${ORIGIN:-}
       - HEALTH_HUB_UID=${HEALTH_HUB_UID:-}
       - HEALTH_TZ=${HEALTH_TZ:-Europe/Berlin}
-      - HEALTH_SYNC_MINUTES=${HEALTH_SYNC_MINUTES:-15}
+      - HEALTH_SYNC_MINUTES=${HEALTH_SYNC_MINUTES:-30}
       # Empty by default; set HEALTH_LOCAL_DIR=/inbox in .env to read the mounted folder.
       - HEALTH_LOCAL_DIR=${HEALTH_LOCAL_DIR:-}
       - HEALTH_UPLOAD_MAX_MB=${HEALTH_UPLOAD_MAX_MB:-32}

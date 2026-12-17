@@ -334,9 +334,30 @@ export function parseHealthCsv(text, { tz = 'UTC', fileName = '', modifiedAt = n
       continue
     }
 
+    // A row with an end time, or a clock time, is one interval of the day ('delta'):
+    // its value adds to the others. A date-only row is the whole-day total Huawei
+    // writes ('total'): it already contains the intervals, so the daily rebuild must
+    // never add the two together (see importer.js dedupeSumSamples).
+    const hasEnd = endAt != null && endAt > startAt
+    const timeText = time ? String(valueOf(row, time) || '').trim() : ''
+    const dateTimeText = datetime ? String(valueOf(row, datetime) || '') : ''
+    const midnightOnly = text => /^(0?\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*(am|pm)?)$/i.test(text.trim()) && /^0{1,2}:00/.test(text.trim())
+    const hasClock = hasEnd
+      || (timeText !== '' && !midnightOnly(timeText))
+      || (/\d{1,2}:\d{2}/.test(dateTimeText) && !/(T|\s)0{1,2}:00(:00)?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?\s*$/.test(dateTimeText.trim()))
+    const rowKind = hasClock ? 'delta' : 'total'
+    const rowEnd = hasEnd ? endAt : startAt
+
+    // Only the deduped metrics (steps, distance, water, kcal_in, protein, carbs, fat,
+    // active_kcal) carry a row kind: their end time is the interval end. Other metrics
+    // keep their own end (start, or the sleep's end when the row has one).
+    const DEDUP_METRICS = new Set(['steps', 'distance', 'water', 'kcal_in', 'protein', 'carbs', 'fat', 'active_kcal'])
     const emit = (metric, value, unit, extra = {}) => {
       if (value == null) return
-      samples.push({ metric, startAt, endAt: startAt, day, value: num(value), unit, ...extra, raw })
+      const sample = { metric, startAt, endAt: DEDUP_METRICS.has(metric) ? rowEnd : startAt,
+        day, value: num(value), unit, kind: DEDUP_METRICS.has(metric) ? rowKind : null, raw }
+      Object.assign(sample, extra)
+      samples.push(sample)
     }
 
     // A sleep session belongs to its wake-up day: with an Endzeit column the night

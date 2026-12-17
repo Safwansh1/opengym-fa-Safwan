@@ -121,7 +121,7 @@ describe('Stats → Health', () => {
 
   it('the week/month/year filter re-asks the API for a shorter window', async () => {
     const host = await render(<HealthStatsSection />)
-    const week = [...host.querySelectorAll('button')].find(b => b.textContent === 'Woche')
+    const week = [...host.querySelectorAll('button')].find(b => b.textContent === '1 Woche')
     expect(week).toBeTruthy()
     await act(async () => week.click())
     await act(async () => {})
@@ -146,6 +146,11 @@ describe('Stats → Ernährung', () => {
     expect(text).toContain('6 bis 10 kg')
     expect(text).toContain('Ruhezustand')
     expect(text).toContain('Aktivität')
+    // The nutrition report: the four windows and the single values.
+    for (const label of ['🥗 Ernährung & Berichte', 'Fenster', '1 Woche', '1 Monat', '1 Jahr', 'Kalorien gesamt', 'Ballaststoffe gesamt']) expect(text).toContain(label)
+    expect(text).toContain('Ballaststoffe')
+    // The period bar offers Heute too.
+    expect([...host.querySelectorAll('.sh-period button')].map(b => b.textContent)).toContain('Heute')
     // A protein hit rate exists because some days carry protein.
     expect(text).toMatch(/\d+ %/)
   })

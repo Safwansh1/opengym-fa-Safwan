@@ -32,7 +32,7 @@ import {
   listMeals, createMeal, deleteMeal, listRecipes, getRecipe, createRecipe, logRecipe,
   listShopping, addShoppingItem, updateShoppingItem, deleteShoppingItem, clearCheckedShopping,
   addRecipeToShopping, addPlanToShopping, getPhotoProof, savePhotoProof, deletePhotoProof,
-  saveCoachRun, latestCoachRun, importFoods
+  saveCoachRun, latestCoachRun, importFoods, importRecipes
 } from './nutrition/store.js'
 import { searchOpenFoodFacts, fetchOpenFoodFactsBarcode, exclusionWarnings } from './nutrition/openfoodfacts.js'
 import { nutritionSummary, nutritionBuffer } from './nutrition/summary.js'
@@ -42,6 +42,7 @@ import { generateHealthAnalysis, saveHealthReport, latestHealthReport, listHealt
 import { buildAiContext, normaliseProgramChoices } from './nutrition/context.js'
 import { generateProgram, applyProgram, rerollMealPlan, ensureCurrentMealPlan } from './nutrition/program.js'
 import { weekStartOf } from './nutrition/calc.js'
+import { stepsDiagnosis } from './sync/importer.js'
 import { planFeedIcs } from './calendar-feed.js'
 import { saveFeed, feedFor, feedByToken, deleteFeed } from './calendar-feed-store.js'
 
@@ -235,7 +236,10 @@ export async function handle(req, res, url) {
         account: uid, tz: CONFIG.tz, avatar,
         scheduler: { minutes: CONFIG.syncMinutes, on: schedulerConfigured() && CONFIG.syncMinutes > 0 },
         sources: sourceStatus(), counts, lastRun: lastRun(),
-        canSync: !!CONFIG.uid && (localConfigured() || driveConfigured())
+        canSync: !!CONFIG.uid && (localConfigured() || driveConfigured()),
+        // The newest imported steps day: its exact value, the source and the
+        // reading's own timestamp, so the step tile can say where the number came from.
+        steps: stepsDiagnosis(uid)
       })
     }
 
@@ -742,6 +746,12 @@ export async function handle(req, res, url) {
       }
       if (method === 'POST' && route === '/nutrition/recipes') {
         return json(res, 200, { recipe: createRecipe(uid, await readJson(req)) })
+      }
+      if (method === 'POST' && route === '/nutrition/recipes/import') {
+        const body = await readJson(req)
+        const list = Array.isArray(body?.recipes) ? body.recipes : []
+        if (!list.length) return fail(res, 400, 'no recipes')
+        return json(res, 200, { recipes: importRecipes(uid, list) })
       }
       const recipeLog = /^\/nutrition\/recipes\/([^/]+)\/log$/.exec(route)
       if (method === 'POST' && recipeLog) {
