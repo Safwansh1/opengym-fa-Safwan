@@ -15,6 +15,38 @@ export const DEFAULT_GOALS = {
   focus: 'maintain', targetRateKgWeek: null, proteinPerKg: null, tdeeOverride: null, targetWeightKg: null
 }
 
+/** The wake-up time (HH:MM in the profile's timezone) per day, derived from the
+ * sleep samples themselves: the end of the night's last sleep segment wins;
+ * without segments, the main sleep sample's own end (its stored end when the
+ * source gave one, otherwise start + slept minutes). A night crossing midnight
+ * belongs to the day it ends on. Days without sleep stay absent. */
+export function wakeTimesByDay(uid, from, to, tz = CONFIG.tz) {
+  const fmt = ms => new Intl.DateTimeFormat('de-DE', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms))
+  const out = new Map()
+  const segs = all(`SELECT start_at, value2 FROM samples WHERE uid = ? AND metric = 'sleep_segment'
+    AND day BETWEEN ? AND ? ORDER BY start_at`, uid, addDays(from, -1), to)
+  for (const s of segs) {
+    const start = Date.parse(s.start_at)
+    if (!Number.isFinite(start)) continue
+    const end = start + (Number(s.value2) > 0 ? Number(s.value2) * 60000 : 0)
+    const day = dayIn(end, tz)
+    if (day < from || day > to) continue
+    if (!out.has(day) || end > out.get(day).end) out.set(day, { end, text: fmt(end) })
+  }
+  const sleeps = all(`SELECT start_at, end_at, value, day FROM samples WHERE uid = ? AND metric = 'sleep'
+    AND day BETWEEN ? AND ?`, uid, from, to)
+  for (const s of sleeps) {
+    if (out.has(s.day)) continue
+    const start = Date.parse(s.start_at)
+    if (!Number.isFinite(start)) continue
+    const explicit = Date.parse(s.end_at)
+    const end = Number.isFinite(explicit) && explicit > start ? explicit
+      : start + (Number(s.value) > 0 ? Number(s.value) * 60000 : 0)
+    if (end > start) out.set(s.day, { end, text: fmt(end) })
+  }
+  return new Map([...out].map(([day, v]) => [day, v.text]))
+}
+
 export function ensureProfile(uid) {
   if (!get('SELECT uid FROM profiles WHERE uid = ?', uid)) {
     run(`INSERT INTO profiles (uid, focus, created_at, updated_at) VALUES (?, 'maintain', ?, ?)`,
@@ -118,6 +150,8 @@ export function overview({ uid, from, to, st, today = dayIn(Date.now(), CONFIG.t
   const goals = goalsOf(uid)
   const tz = profile.tz || CONFIG.tz
   const daily = dailyRows(uid, from, to)
+  const wakeByDay = wakeTimesByDay(uid, from, to, tz)
+  for (const row of daily) row.wakeTime = wakeByDay.get(row.day) || null
   const weight = currentWeight(st, daily)
 
   const fromIso = dayStartIso(from, tz)
@@ -165,7 +199,7 @@ export function overview({ uid, from, to, st, today = dayIn(Date.now(), CONFIG.t
     JSON.stringify(r.components), nowIso())
   }
 
-  const todayRow = dailyByDay.get(today) || { day: today }
+  const todayRow = dailyByDay.get(today) || { day: today, wakeTime: wakeByDay.get(today) || null }
   const todayStrength = strength.filter(s => s.day === today)
   const todayEnergy = energyModel({
     profile, weightKg, daily: todayRow, importedWorkouts: imported.filter(w => dayIn(Date.parse(w.start_at), tz) === today),

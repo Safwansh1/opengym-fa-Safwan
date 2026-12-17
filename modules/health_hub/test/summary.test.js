@@ -9,7 +9,8 @@ process.env.DATA_DIR = dir
 process.env.HEALTH_HUB_UID = 'u1'
 process.env.HEALTH_TZ = 'Europe/Berlin'
 
-const { overview } = await import('../src/health/summary.js')
+const { overview, wakeTimesByDay } = await import('../src/health/summary.js')
+const { run: runSql } = await import('../src/db.js')
 const { db } = await import('../src/db.js')
 
 // The core document names sex `body` (the app's profile), not `sex`.
@@ -34,6 +35,36 @@ test('a profile synced from the core survives a second overview', () => {
   const out = overview({ uid: 'u1', from: '2026-12-09', to: '2026-12-09', st, today: '2026-12-09' })
   assert.equal(out.profile.sex, 'male')
   assert.equal(out.profile.heightCm, 180)
+})
+
+test('wakeTime comes from the last sleep segment end, else the main sleep sample', () => {
+  const sample = (metric, start, end, day, value, value2 = null) => runSql(
+    `INSERT INTO samples (uid, metric, start_at, end_at, day, value, value2, unit, source, created_at, updated_at)
+     VALUES ('u1', ?, ?, ?, ?, ?, ?, ?, 'drive', '2026-12-10T00:00:00.000Z', '2026-12-10T00:00:00.000Z')`,
+    metric, start, end, day, value, value2, metric === 'sleep_segment' ? 'stage' : 'min')
+  // Night of 9->10 Dec: last segment starts 04:12Z and runs 6 min, so the
+  // wake time is 04:18Z = 05:18 Berlin (CET, UTC+1 in December).
+  sample('sleep_segment', '2026-12-10T03:40:00.000Z', '2026-12-10T03:40:00.000Z', '2026-12-10', 1, 32)
+  sample('sleep_segment', '2026-12-10T04:12:00.000Z', '2026-12-10T04:12:00.000Z', '2026-12-10', 0, 6)
+  // The aggregated sleep sample of the same night must not override the segments.
+  sample('sleep', '2026-12-09T23:02:00.000Z', '2026-12-09T23:02:00.000Z', '2026-12-10', 376)
+  // Night of 10->11 Dec without segments: main sleep 01:00Z (=02:00 Berlin) + 420 min = 09:00 Berlin.
+  sample('sleep', '2026-12-11T01:00:00.000Z', '2026-12-11T01:00:00.000Z', '2026-12-11', 420)
+  // Night of 11->12 Dec with an explicit session end stored on the sample.
+  sample('sleep', '2026-12-11T22:30:00.000Z', '2026-12-12T05:45:00.000Z', '2026-12-12', 400)
+
+  const wake = wakeTimesByDay('u1', '2026-12-10', '2026-12-12', 'Europe/Berlin')
+  assert.equal(wake.get('2026-12-10'), '05:18')
+  assert.equal(wake.get('2026-12-11'), '09:00')
+  assert.equal(wake.get('2026-12-12'), '06:45')
+  assert.equal(wake.has('2026-12-09'), false)
+
+  // And the overview carries it onto the daily rows the clover tile reads.
+  runSql(`INSERT INTO daily_metrics (uid, day, steps, sleep_min, updated_at)
+          VALUES ('u1', '2026-12-10', 100, 376, '2026-12-10T00:00:00.000Z')
+          ON CONFLICT (uid, day) DO UPDATE SET sleep_min = excluded.sleep_min, updated_at = excluded.updated_at`)
+  const out = overview({ uid: 'u1', from: '2026-12-10', to: '2026-12-10', st, today: '2026-12-10' })
+  assert.equal(out.daily.find(r => r.day === '2026-12-10').wakeTime, '05:18')
 })
 
 test.after(() => db.close())

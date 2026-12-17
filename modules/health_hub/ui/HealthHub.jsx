@@ -2775,7 +2775,7 @@ function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, calories
     { label: 'Stehen', pct: standGoal ? (heartHours || 0) / standGoal : 0 }
   ]
   const cloverTiles = [
-    { label: 'Aufstehen', value: wakeTime || '-', sub: 'Ziel 06:00', onClick: () => onOpenMetric('sleep') },
+    { label: 'Aufstehen', value: row?.wakeTime || wakeTime || '-', sub: 'Ziel 06:00', onClick: () => onOpenMetric('sleep') },
     { label: 'Trainieren', value: `${fmt(trainingMin)} Min.`, sub: `Ziel ${fmt(trainGoal)} Min.`, onClick: onOpenActivities },
     { label: 'Aufnahme', value: `${fmt(row?.kcal_in)} kcal`, sub: caloriesTarget ? `≤ ${fmt(caloriesTarget)} kcal` : 'Kalorien heute', onClick: () => onOpenMetric('weight') },
     { label: 'Entspannung', value: `${breathCount} / 2`, sub: breathCount >= 2 ? 'Im Zeitplan' : 'Atemübungen heute', onClick: onOpenBreathing }
