@@ -3381,7 +3381,12 @@ function WidgetToggle({ on, onToggle, label }) {
     aria-label={label} onClick={onToggle}><span /></button>
 }
 
-function PhoneWidgetsPanel() {
+const DEFAULT_WIDGET_SERVER = 'https://pop-os.tail94eb9d.ts.net'
+const readWidgetLocal = (key, fallback) => {
+  try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
+}
+
+export function PhoneWidgetsPanel() {
   const [settings, setSettings] = useState(() => ({
     trainings: true, stayFit: true, health: true, range: 'week', extraWeight: false, extraStress: false,
     ...(readWidgetSettingsLocal() || {})
@@ -3391,6 +3396,11 @@ function PhoneWidgetsPanel() {
   const [feedToken, setFeedToken] = useState('')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  // The manually entered feed (Konto -> Handy-Widgets card below): stored on this
+  // device and handed to the native widgets, so they also work in guest mode,
+  // where no signed-in session loads the feed link from the server.
+  const [serverUrlInput, setServerUrlInput] = useState(() => readWidgetLocal('gym_widget_server_url', DEFAULT_WIDGET_SERVER))
+  const [tokenInput, setTokenInput] = useState(() => readWidgetLocal('gym_widget_token', ''))
 
   useEffect(() => {
     let alive = true
@@ -3400,17 +3410,38 @@ function PhoneWidgetsPanel() {
     return () => { alive = false }
   }, [])
 
+  const fetchDirect = async (server, token, range) => {
+    const base = String(server || DEFAULT_WIDGET_SERVER).replace(/\/+$/, '')
+    const res = await fetch(`${base}/health-hub/api/widgets/summary?range=${range}&token=${encodeURIComponent(token)}`, { headers: { accept: 'application/json' } })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`)
+    return body
+  }
+
   useEffect(() => {
     let alive = true
-    Promise.all([getJson(`widgets/summary?range=${settings.range}`), getJson('widgets/feed-link')])
-      .then(([sum, link]) => {
+    ;(async () => {
+      try {
+        const savedToken = readWidgetLocal('gym_widget_token', '')
+        if (savedToken) {
+          const savedServer = readWidgetLocal('gym_widget_server_url', DEFAULT_WIDGET_SERVER)
+          const sum = await fetchDirect(savedServer, savedToken, settings.range)
+          if (!alive) return
+          setData(sum); setFeedToken(savedToken)
+          setFeedUrl(widgetFeedUrl(savedServer, settings.range, savedToken))
+          return
+        }
+        const [sum, link] = await Promise.all([getJson(`widgets/summary?range=${settings.range}`), getJson('widgets/feed-link')])
         if (!alive) return
         setData(sum)
         if (link.token) { setFeedToken(link.token); setFeedUrl(widgetFeedUrl(typeof location !== 'undefined' ? location.origin : '', settings.range, link.token)) }
-      })
-      .catch(e => { if (alive) setErr(e.message) })
+      } catch (e) { if (alive) setErr(e.message) }
+    })()
     return () => { alive = false }
   }, [settings.range])
+
+  // A signed-in session's feed token pre-fills the token field (once).
+  useEffect(() => { if (feedToken && !tokenInput) setTokenInput(feedToken) }, [feedToken]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!feedToken || typeof window === 'undefined') return
@@ -3427,6 +3458,36 @@ function PhoneWidgetsPanel() {
     setSettings(next)
     try { localStorage.setItem('gym_widget_settings_v1', JSON.stringify(next)) } catch { /* private mode */ }
     sendJson('widgets/settings', 'PUT', patch).catch(e => setErr(e.message))
+  }
+
+  const saveFeedSettings = async () => {
+    const server = (serverUrlInput || DEFAULT_WIDGET_SERVER).trim().replace(/\/+$/, '')
+    const token = tokenInput.trim()
+    setServerUrlInput(server)
+    try {
+      localStorage.setItem('gym_widget_server_url', server)
+      localStorage.setItem('gym_widget_token', token)
+    } catch { /* private mode: the values still go to the widgets now */ }
+    sendJson('widgets/settings', 'PUT', { range: settings.range }).catch(() => {})
+    let note = 'Gespeichert. '
+    try {
+      const bridge = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.WidgetBridge : null
+      if (bridge?.setWidgetFeed) {
+        await bridge.setWidgetFeed({ serverUrl: server, token, range: settings.range })
+        note += 'Die nativen Android-Widgets werden jetzt aktualisiert.'
+      } else {
+        note += 'In der Android-App werden die Widgets mit diesen Werten versorgt.'
+      }
+    } catch {
+      note += 'Die Übergabe an die nativen Widgets war nicht möglich (keine Android-App oder kein Bridge-Plugin).'
+    }
+    setMsg(note)
+    if (token) {
+      setFeedToken(token)
+      setFeedUrl(widgetFeedUrl(server, settings.range, token))
+      try { setData(await fetchDirect(server, token, settings.range)); setErr('') }
+      catch (e) { setErr(e.message) }
+    }
   }
 
   const copyFeed = async () => {
@@ -3450,6 +3511,20 @@ function PhoneWidgetsPanel() {
   </div>
 
   return <>
+    <Card title="Server &amp; Feed-Token" sub="Einmal hinterlegen – die 3 nativen Android-Widgets holen ihre Daten damit">
+      <label className="hh-field"><span>Server-URL</span>
+        <input value={serverUrlInput} onChange={e => setServerUrlInput(e.target.value)} placeholder={DEFAULT_WIDGET_SERVER} inputMode="url" />
+      </label>
+      <label className="hh-field"><span>Feed-Token</span>
+        <input value={tokenInput} onChange={e => setTokenInput(e.target.value)} placeholder="Token aus dem Feed-Link unten" />
+      </label>
+      <div className="hh-actions">
+        <button type="button" className="hh-btn primary" onClick={saveFeedSettings}>Speichern &amp; Widgets aktualisieren</button>
+      </div>
+      {msg && <p className="hh-note" role="status">{msg}</p>}
+      <p className="hh-note">Standard-Server: {DEFAULT_WIDGET_SERVER}. Der Token steht im Feed-Link in der Karte darunter und wird nur für die Widget-Daten gebraucht. Auch im Gastmodus speicherbar – die Werte bleiben auf diesem Gerät und werden an die nativen Widgets übergeben.</p>
+    </Card>
+
     <Card title="📱 Handy-Widgets" sub="Drei Widgets für den Homescreen: einschalten, Zeitraum wählen, Link kopieren">
       <div className="hh-row"><span>Ansicht</span>
         <span className="hh-seg">
@@ -3665,7 +3740,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
     </div>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
-    {!overview || !goalForm ? <div className="hh-loading">Laden…</div> : <>
+    {sub === 'widgets' ? <PhoneWidgetsPanel /> : !overview || !goalForm ? <div className="hh-loading">Laden…</div> : <>
       {sub === 'profil' && <>
         <AvatarSection name={coreUser?.name || goalForm.displayName || null} signedIn={!!coreUser} />
         <Card title="Profil" sub="Dein openGym-Konto und dein Health-Profil">
@@ -3760,8 +3835,6 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
       {sub === 'einkauf' && <ShoppingList day={today} />}
 
       {sub === 'tagesablauf' && <DayflowPanel today={today} />}
-
-      {sub === 'widgets' && <PhoneWidgetsPanel />}
 
       {sub === 'daten' && <>
       <Card title="Kalender" sub="Dein Trainingsplan als .ics – für Apple Kalender, Outlook oder Google.">
