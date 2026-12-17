@@ -128,3 +128,17 @@ export function widgetPageUrl(origin, range, token) {
   const r = range === 'month' ? 'month' : 'week'
   return `${base}/health-hub/widgets?range=${r}&token=${encodeURIComponent(token || '')}`
 }
+
+/** The pure feed token from whatever was pasted into the token field: a bare
+ * token stays as it is, a whole summary or widget-page link gives up its
+ * token= parameter (surrounding quotes, brackets and whitespace are dropped). */
+export function extractWidgetToken(input) {
+  const raw = String(input || '').trim().replace(/^["'<>\[\]()]+\s*|\s*["'<>\[\]()]+$/g, '')
+  if (!raw) return ''
+  const m = /[?&]token=([^&\s"'<>]+)/.exec(raw)
+  if (!m) {
+    const bare = raw.split(/\s+/)[0].replace(/^token=/i, '')
+    return bare
+  }
+  try { return decodeURIComponent(m[1]) } catch { return m[1] }
+}

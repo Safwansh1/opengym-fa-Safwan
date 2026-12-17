@@ -20,7 +20,7 @@ import { startFlow } from '../../../frontend/src/sheets.jsx'
 import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
 import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
-import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl } from '../../../frontend/src/lib/widget-links.js'
+import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl, extractWidgetToken } from '../../../frontend/src/lib/widget-links.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -3462,7 +3462,9 @@ export function PhoneWidgetsPanel() {
 
   const saveFeedSettings = async () => {
     const server = (serverUrlInput || DEFAULT_WIDGET_SERVER).trim().replace(/\/+$/, '')
-    const token = tokenInput.trim()
+    // A pasted whole summary/widget link gives up its pure token here.
+    const token = extractWidgetToken(tokenInput)
+    setTokenInput(token)
     setServerUrlInput(server)
     try {
       localStorage.setItem('gym_widget_server_url', server)

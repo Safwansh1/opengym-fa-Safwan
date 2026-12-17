@@ -76,4 +76,17 @@ describe('Konto → Handy-Widgets (Gastmodus)', () => {
       serverUrl: 'https://gym.example.com', token: 'tok2'
     }))
   })
+  it('extracts the pure token when a whole feed link is pasted into the token field', async () => {
+    await act(async () => { root.render(<PhoneWidgetsPanel />) })
+    await act(async () => {})
+    const [, tokenInput] = host.querySelectorAll('input')
+    setInputValue(tokenInput, 'https://pop-os.tail94eb9d.ts.net/health-hub/api/widgets/summary?range=month&token=tok-pasted')
+    const saveButton = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Speichern & Widgets aktualisieren'))
+    await act(async () => { saveButton.click() })
+    await act(async () => {})
+    expect(localStorage.getItem('gym_widget_token')).toBe('tok-pasted')
+    expect(setWidgetFeed).toHaveBeenCalledWith(expect.objectContaining({ token: 'tok-pasted' }))
+    expect(tokenInput.value).toBe('tok-pasted')
+  })
+
 })

@@ -1,7 +1,7 @@
 // The three Health Hub home-screen widgets' deep links: action=add opens the
 // ingredient calculator, action=scan the photo scanner (lib/widget-links.js).
 import { describe, expect, it } from 'vitest'
-import { WIDGET_DEEP_LINKS, widgetActionOfHash, widgetFeedUrl, widgetPageUrl, parseWidgetLink } from './widget-links.js'
+import { WIDGET_DEEP_LINKS, widgetActionOfHash, widgetFeedUrl, widgetPageUrl, parseWidgetLink, extractWidgetToken } from './widget-links.js'
 
 describe('widget deep links', () => {
   it('names the four targets the widget previews link to', () => {
@@ -40,5 +40,21 @@ describe("the native widgets' opengym:// links", () => {
     expect(parseWidgetLink('opengym://widget-add')).toEqual({ to: '/health-hub?sub=nutrition&action=add' })
     expect(parseWidgetLink('opengym://widget-scan')).toEqual({ to: '/health-hub?sub=nutrition&action=scan' })
     expect(parseWidgetLink('opengym://widget-health')).toEqual({ to: '/health-hub' })
+  })
+})
+
+describe('extractWidgetToken (pasted links)', () => {
+  it('keeps a bare token as it is', () => {
+    expect(extractWidgetToken('tok-abc_123')).toBe('tok-abc_123')
+    expect(extractWidgetToken('  tok-abc_123  ')).toBe('tok-abc_123')
+    expect(extractWidgetToken('')).toBe('')
+  })
+
+  it('extracts the pure token from a whole summary or widget link', () => {
+    expect(extractWidgetToken('https://pop-os.tail94eb9d.ts.net/health-hub/api/widgets/summary?range=week&token=tok99'))
+      .toBe('tok99')
+    expect(extractWidgetToken('https://pop-os.tail94eb9d.ts.net/health-hub/widgets?range=month&token=tok99')).toBe('tok99')
+    expect(extractWidgetToken('"https://x.example.com/health-hub/widgets?token=a%20b"')).toBe('a b')
+    expect(extractWidgetToken('token=tok7')).toBe('tok7')
   })
 })
