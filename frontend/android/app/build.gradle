@@ -106,12 +106,6 @@ repositories {
     }
 }
 
-configurations.all {
-    // Worker's ListenableFuture: a plugin pulls the empty 9999 stub in, which leaves the
-    // class missing at compile time; the real (tiny) 1.0 jar carries it.
-    resolutionStrategy { force 'com.google.guava:listenablefuture:1.0' }
-}
-
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -120,6 +114,13 @@ dependencies {
     // The phone widgets' half-hourly refresh (widgets/PhoneWidgetWorker): one small
     // dependency so the three home-screen widgets stay current with the app closed.
     implementation "androidx.work:work-runtime:2.9.1"
+    // ListenableFuture, which Worker's ListenableWorker implements: the transitive
+    // listenablefuture artifacts resolve to the empty 9999 stub, so guava (already
+    // pulled in by plugins at 31.1-android) carries the class at runtime, pinned
+    // here directly. The 1.0 listenablefuture is compile-only: javac sees the class,
+    // the APK contains it once (from guava), no duplicate-class failure.
+    implementation 'com.google.guava:guava:31.1-android'
+    compileOnly 'com.google.guava:listenablefuture:1.0'
     // Writing workouts and weigh-ins to Health Connect (#200, HealthConnectPlugin). Off until the
     // user turns it on.
     implementation "androidx.health.connect:connect-client:$healthConnectVersion"
