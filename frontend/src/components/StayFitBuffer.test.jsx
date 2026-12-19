@@ -110,6 +110,16 @@ describe('Stay Fit studio on Start', () => {
     }
     // The dark track behind them is there too.
     expect(host.querySelector('path[stroke="rgba(255,255,255,0.14)"]')).toBeTruthy()
+    // The scale sits clear of the big centre number (its `0` was on top of
+    // the 1,605): the middle labels ride above the number's band, the end
+    // labels stay low under the arc ends, outside the centre.
+    for (const t of host.querySelectorAll('text')) {
+      const y = Number(t.getAttribute('y'))
+      if (['−600', '0', '600'].includes(t.textContent)) expect(y).toBeLessThan(140)
+      expect(y).toBeGreaterThan(20)
+      expect(Number(t.getAttribute('x'))).toBeGreaterThan(30)
+      expect(Number(t.getAttribute('x'))).toBeLessThan(280)
+    }
     // The scale is coloured like the arc.
     const labels = [...host.querySelectorAll('text')].map(t => [t.textContent, t.getAttribute('fill')])
     expect(labels).toContainEqual(['−1200', '#EF4444'])

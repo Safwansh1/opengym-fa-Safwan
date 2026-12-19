@@ -40,7 +40,7 @@
 /* ---- gauge ---- */
 .sf-gauge { position: relative; max-width: 320px; width: 100%; margin: 2px auto 0; }
 .sf-gauge svg { width: 100%; height: auto; display: block; }
-.sf-gauge-center { margin-top: -46px; text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
+.sf-gauge-center { margin-top: -34px; text-align: center; position: relative; display: flex; flex-direction: column; align-items: center; }
 .sf-gauge-center span { font-size: .72rem; color: var(--sf-label-2); }
 .sf-gauge-center strong { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .sf-gauge-center small { font-size: .66rem; color: var(--sf-label-3); }

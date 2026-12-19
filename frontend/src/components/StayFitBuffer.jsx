@@ -161,18 +161,21 @@ export function ampelOf({ consumption = 0, intake = 0, rest = 0 } = {}) {
 /* The five arc segments, drawn with direct hex colours and no gradient or url(#...) at all:
  * a gradient reference silently failed in this CSS setup and left the arc invisible. The
  * geometry is the one from the design (viewBox 310 x 160, centre 155/136, radius 108). */
-const GAUGE_C = { cx: 155, cy: 136, r: 108 }
+const GAUGE_C = { cx: 155, cy: 132, r: 108 }
 const GAUGE_SEGMENTS = [
-  { from: [47, 136], to: [67.6, 72.5], color: '#EF4444', round: true },
-  { from: [71.5, 67.5], to: [118.5, 34.4], color: '#F97316', round: false },
-  { from: [124.5, 32.2], to: [185.5, 32.2], color: '#FACC15', round: false },
-  { from: [191.5, 34.4], to: [238.5, 67.5], color: '#A3E635', round: false },
-  { from: [242.4, 72.5], to: [263, 136], color: '#10B981', round: true }
+  { from: [47, 132], to: [67.6, 68.5], color: '#EF4444', round: true },
+  { from: [71.5, 63.5], to: [118.5, 30.4], color: '#F97316', round: false },
+  { from: [124.5, 28.2], to: [185.5, 28.2], color: '#FACC15', round: false },
+  { from: [191.5, 30.4], to: [238.5, 63.5], color: '#A3E635', round: false },
+  { from: [242.4, 68.5], to: [263, 132], color: '#10B981', round: true }
 ]
+// The scale labels sit just below the arc ends, clear of the centre number
+// (the HTML overlay under the SVG): at the ends they stay inside, in the
+// middle they clear the big value with room to breathe.
 const GAUGE_SCALE = [
-  { x: 47, label: '−1200', color: '#EF4444' }, { x: 101, label: '−600', color: '#F97316' },
-  { x: 155, label: '0', color: '#FACC15' }, { x: 209, label: '600', color: '#A3E635' },
-  { x: 263, label: '+1200', color: '#10B981' }
+  { x: 47, y: 150, label: '−1200', color: '#EF4444' }, { x: 101, y: 80, label: '−600', color: '#F97316' },
+  { x: 155, y: 40, label: '0', color: '#FACC15' }, { x: 209, y: 80, label: '600', color: '#A3E635' },
+  { x: 263, y: 150, label: '+1200', color: '#10B981' }
 ]
 
 export function StayFitGauge({ gauge }) {
@@ -193,7 +196,7 @@ export function StayFitGauge({ gauge }) {
   const toneColor = tone === 'surplus' ? '#EF4444' : tone === 'under' ? '#FDE68A' : '#6EE7B7'
   return <div className={'sf-gauge tone-' + tone} role="img" aria-label={`Kalorienbilanz ${fmt(value)} kcal`}>
     <svg viewBox="0 0 310 160" aria-hidden="true">
-      <path d="M 47 136 A 108 108 0 0 1 263 136" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={14} strokeLinecap="round"
+      <path d="M 47 132 A 108 108 0 0 1 263 132" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={14} strokeLinecap="round"
         style={{ fill: 'none', stroke: 'rgba(255,255,255,0.14)', strokeWidth: 14, opacity: 1 }} />
       <g className="sf-gauge-arcs">
         {GAUGE_SEGMENTS.map((seg, i) => <path key={i}
@@ -203,7 +206,7 @@ export function StayFitGauge({ gauge }) {
       </g>
       <line x1={targetA[0]} y1={targetA[1]} x2={targetB[0]} y2={targetB[1]} stroke="#34D399" strokeWidth="4" strokeLinecap="round" />
       <line x1={needleA[0]} y1={needleA[1]} x2={needleB[0]} y2={needleB[1]} stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-      {GAUGE_SCALE.map(t => <text key={t.label} x={t.x} y={156} textAnchor="middle" fontSize="9.5" fontWeight="600"
+      {GAUGE_SCALE.map(t => <text key={t.label} x={t.x} y={t.y} textAnchor="middle" fontSize="9.5" fontWeight="600"
         fill={t.color} style={{ fill: t.color }}>{t.label}</text>)}
     </svg>
     <div className="sf-gauge-center">
