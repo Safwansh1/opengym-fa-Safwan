@@ -19,6 +19,23 @@ public final class PhoneWidgetText {
     /** Heatmap cell colours by training level 0..3, dark to limettengruen. */
     public static final int[] LEVEL_COLORS = {0xFF23262D, 0xFF3F6212, 0xFF65A30D, 0xFFA3E635};
 
+    /** Where a deficit sits on the semicircle: -1200 kcal (over eating) at 0,
+     * +1200 (a deep deficit) at 1, clamped. The same scale the in-app Stay Fit
+     * gauge uses (deficitGauge in nutrition/calc.js), so widget and app agree. */
+    public static double gaugePct(double deficitKcal) {
+        double clamped = Math.max(-1200, Math.min(1200, deficitKcal));
+        return (clamped + 1200) / 2400;
+    }
+
+    /** The five arc segments of the gauge, red to green left to right. */
+    public static final int[] GAUGE_SEGMENT_COLORS = {0xFFEF4444, 0xFFF97316, 0xFFFACC15, 0xFFA3E635, 0xFF10B981};
+
+    public static int gaugeSegmentColor(double pct) {
+        double p = Math.max(0, Math.min(1, pct));
+        int index = Math.min(GAUGE_SEGMENT_COLORS.length - 1, (int) (p * GAUGE_SEGMENT_COLORS.length));
+        return GAUGE_SEGMENT_COLORS[index];
+    }
+
     public static int levelColor(int level) {
         int l = Math.max(0, Math.min(3, level));
         return LEVEL_COLORS[l];

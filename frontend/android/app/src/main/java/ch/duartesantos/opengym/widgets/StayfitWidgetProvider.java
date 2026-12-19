@@ -26,8 +26,8 @@ public class StayfitWidgetProvider extends PhoneWidgetBase {
                     Double.isNaN(intake) ? 0 : intake,
                     Double.isNaN(burn) ? 0 : burn,
                     num(stayFit, "targetKcal")));
-            views.setImageViewBitmap(R.id.pw_gauge, gaugeBitmap(context,
-                    Double.isNaN(intake) ? 0 : intake, Double.isNaN(burn) ? 0 : burn));
+            double deficit = num(stayFit, "deficitKcal");
+            views.setImageViewBitmap(R.id.pw_gauge, gaugeBitmap(context, Double.isNaN(deficit) ? 0 : deficit));
             views.setViewVisibility(R.id.pw_gauge, View.VISIBLE);
         } else {
             views.setTextViewText(R.id.pw_deficit, "– kcal");

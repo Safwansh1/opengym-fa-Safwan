@@ -1,6 +1,7 @@
 package ch.duartesantos.opengym;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import ch.duartesantos.opengym.widgets.PhoneWidgetText;
 import org.junit.Test;
@@ -42,6 +43,31 @@ public class PhoneWidgetTextTest {
         assertEquals("31,2 °C", PhoneWidgetText.tempText(31.2));
         assertEquals("–", PhoneWidgetText.sleepText(0));
         assertEquals("–", PhoneWidgetText.tempText(Double.NaN));
+    }
+
+    @Test
+    public void gaugePctMapsTheDeficitScale() {
+        // The Huawei semicircle scale: -1200 (over eating) left, +1200 right.
+        assertEquals(0.0, PhoneWidgetText.gaugePct(-1200), 0.001);
+        assertEquals(0.5, PhoneWidgetText.gaugePct(0), 0.001);
+        assertEquals(1.0, PhoneWidgetText.gaugePct(1200), 0.001);
+        // Beyond the ends it clamps, like the in-app gauge.
+        assertEquals(0.0, PhoneWidgetText.gaugePct(-9999), 0.001);
+        assertEquals(1.0, PhoneWidgetText.gaugePct(9999), 0.001);
+        // A healthy 2713-scale day: 913 deficit sits in the green right half.
+        assertTrue(PhoneWidgetText.gaugePct(913) > 0.85);
+    }
+
+    @Test
+    public void gaugeSegmentColorsMatchTheSystemGauge() {
+        assertEquals(0xFFEF4444, PhoneWidgetText.gaugeSegmentColor(0.1));
+        assertEquals(0xFFF97316, PhoneWidgetText.gaugeSegmentColor(0.3));
+        assertEquals(0xFFFACC15, PhoneWidgetText.gaugeSegmentColor(0.5));
+        assertEquals(0xFFA3E635, PhoneWidgetText.gaugeSegmentColor(0.7));
+        assertEquals(0xFF10B981, PhoneWidgetText.gaugeSegmentColor(0.95));
+        // Edges clamp into the nearest segment.
+        assertEquals(0xFFEF4444, PhoneWidgetText.gaugeSegmentColor(-1));
+        assertEquals(0xFF10B981, PhoneWidgetText.gaugeSegmentColor(2));
     }
 
     @Test

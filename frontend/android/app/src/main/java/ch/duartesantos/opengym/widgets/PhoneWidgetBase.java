@@ -129,8 +129,11 @@ public abstract class PhoneWidgetBase extends AppWidgetProvider {
         return bitmap;
     }
 
-    /** The Stay Fit semicircle: the share of today's burn already eaten, in lime on the dark track. */
-    static Bitmap gaugeBitmap(Context context, double intakeKcal, double burnKcal) {
+    /** The Stay Fit semicircle like the in-app gauge: five coloured segments
+     * (red to green over the deficit scale) on the dark track, a white needle
+     * at the day's deficit and the green target tick at +900 kcal (pct 0.875).
+     * The needle rides the rim, so the centre stays free for the number. */
+    static Bitmap gaugeBitmap(Context context, double deficitKcal) {
         float density = context.getResources().getDisplayMetrics().density;
         int width = Math.round(150 * density);
         int height = Math.round(84 * density);
@@ -142,13 +145,41 @@ public abstract class PhoneWidgetBase extends AppWidgetProvider {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(stroke);
         paint.setStrokeCap(Paint.Cap.ROUND);
+        // The dark track under everything.
         paint.setColor(CELL_EMPTY);
         canvas.drawArc(box, 180, 180, false, paint);
-        double share = burnKcal > 0 ? Math.max(0, Math.min(1, intakeKcal / burnKcal)) : 0;
-        if (share > 0) {
-            paint.setColor(LIME);
-            canvas.drawArc(box, 180, (float) (180 * share), false, paint);
+        // Five segments with small gaps, so the scale reads as steps of colour.
+        int segments = PhoneWidgetText.GAUGE_SEGMENT_COLORS.length;
+        float gap = 1.6f;
+        float each = 180f / segments;
+        for (int i = 0; i < segments; i++) {
+            paint.setColor(PhoneWidgetText.GAUGE_SEGMENT_COLORS[i]);
+            paint.setStrokeCap(i == 0 || i == segments - 1 ? Paint.Cap.ROUND : Paint.Cap.BUTT);
+            canvas.drawArc(box, 180f + i * each + (i == 0 ? 0 : gap / 2), each - gap, false, paint);
         }
+        double pct = PhoneWidgetText.gaugePct(deficitKcal);
+        float cx = width / 2f;
+        float cy = height - stroke / 2f;
+        float radius = (width - 2 * stroke) / 2f;
+        // The green target tick at +900 kcal.
+        drawTick(canvas, cx, cy, radius, 0.875, 0xFF34D399, stroke * 0.45f, density);
+        // The white needle at today's deficit, on the rim.
+        drawTick(canvas, cx, cy, radius, pct, 0xFFFFFFFF, stroke * 0.45f, density);
         return bitmap;
+    }
+
+    /** One radial tick on the arc at `pct` (0 = left end, 1 = right end). */
+    private static void drawTick(Canvas canvas, float cx, float cy, float radius, double pct, int color, float stroke, float density) {
+        double angle = Math.PI * (1 - Math.max(0, Math.min(1, pct)));
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(color);
+        float inner = radius - stroke * 1.4f;
+        float outer = radius + stroke * 0.9f;
+        canvas.drawLine(
+                cx + (float) (inner * Math.cos(angle)), cy - (float) (inner * Math.sin(angle)),
+                cx + (float) (outer * Math.cos(angle)), cy - (float) (outer * Math.sin(angle)), paint);
     }
 }
