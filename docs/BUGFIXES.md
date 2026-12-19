@@ -1,0 +1,51 @@
+# BUGFIXES — behobene Bugs mit Ursache und Fix-Commit
+
+Jeder Eintrag: Symptom → Ursache → Fix (mit Commit). Neueste zuerst.
+
+## Doppelte Schritte: 19.425 statt 10.493 (Huawei) — `250c08432` (Basis `ad0ce786f`)
+
+- **Symptom:** Heute 19.425 Schritte im Health Hub, Huawei Health zeigte 10.493. Schlaf stimmte, nur Schritte/Laufdaten waren fast verdoppelt.
+- **Ursache:** Zwei Ebenen. Erstens summierte der Tages-Rebuild Quellen (Huawei-Export + Handy-Sensor), die denselben Tag beschreiben. Zweitens enthielt eine einzige Health-Sync-Datei zwei Aufzeichnungen desselben Tages: die minutengenauen Lesungen der Uhr (Sekunden `:00`, Summe 10.528) und die Handy-Schritt-Events (krumme Sekunden, Summe 8.967). Huawei zählt davon nur einen Stream.
+- **Fix:** Gruppierung pro Quelle und Datei; die Tages-Summe schlägt Intervalle innerhalb einer Datei; dominiert ein Minuten-Stream die Datei, zählt nur er; über Quellen wird nie summiert (vollste Quelle gewinnt). Der Scheduler rechnet beim Boot die letzten 7 Tage neu, sodass gespeicherte Werte per Deploy repariert werden. Basis-Fix `ad0ce786f` führte `value_kind` (total/delta) ein und verhinderte die Summierung von Tages-Summe + Stundenblöcken (5.000 blieb 5.000); `250c08432` ergänzte die Stream- und Quellen-Regel.
+
+## `wakeTime` stand auf „-“ trotz voller Schlafaufzeichnung — `1eef7a9ec`
+
+- **Symptom:** Im 4-Blatt-Kleeblatt zeigte „Aufstehen“ ein „-“ (Ziel 06:00), obwohl unter Sleep heute 6h 16m mit Phasen vorhanden waren.
+- **Ursache:** Die Kachel holte die Aufstehzeit nur über einen zweiten Fetch der Schlafsegmente (`day-samples?metric=sleep_segment`) und blieb leer, wenn dieser Weg nichts lieferte, obwohl aggregierte Schlaf-Samples vorlagen.
+- **Fix:** Die Overview leitet `wakeTime` serverseitig ab: Ende des letzten Schlafsegments der Nacht zuerst, sonst das Session-Ende bzw. Start + Schlafdauer des Hauptschlaf-Samples, in der Profil-Zeitzone. Die Kachel liest den Overview-Wert; der Segment-Fetch bleibt Fallback.
+
+## Android-WebView konnte sich nicht einloggen („keine Passkeys“) — `29b827f7a`, `9b894ac8c`
+
+- **Symptom:** Die APK lädt den Server korrekt, aber die Login-Seite sagt „Dieser Browser kann keine Passkeys“, weil die Android-WebView kein WebAuthn unterstützt. Der bestehende Device-Link legte beim Einlösen einen neuen Passkey an, was in der WebView ebenfalls scheitert.
+- **Ursache:** WebAuthn steht in der eingebetteten WebView schlicht nicht zur Verfügung; es fehlte ein Weg, der ohne Passkey-Zeremonie eine Session ausstellt.
+- **Fix:** Neuer Endpunkt `POST /api/device-link/session`: Der Einmal-Code (gleiche Erzeugung mit Owner-Beweis wie beim Passkey-Link) wird verbrannt und gegen das normale Session-Cookie getauscht, ohne einen Passkey anzulegen. Die Login-Seite zeigt „Mit Feed-Token / Code anmelden“; das Sheet akzeptiert Code oder ganzen Link. Dazu lädt die APK per `server.url` direkt den Server (`9b894ac8c`), statt gebündelt zu starten.
+
+## Ganzer Feed-Link als Token eingefügt — `9b894ac8c`
+
+- **Symptom:** Wer den kompletten Widget-Link (`https://…/summary?range=week&token=…`) in das Feld „Feed-Token“ einfügte, speicherte die URL als Token; die Widgets blieben leer.
+- **Ursache:** Das Feld nahm die Eingabe ungeprüft als Token.
+- **Fix:** `extractWidgetToken` (`lib/widget-links.js`) zieht beim Speichern den `token=`-Parameter aus einer URL heraus (auch mit Anführungszeichen/Leerzeichen drumherum); ein nackter Token bleibt unverändert. Der bereinigte Wert wird lokal gespeichert, an die nativen Widgets übergeben und im Feld angezeigt.
+
+## Gradle: `ListenableFuture` fehlend bzw. Duplicate Class — `cbe54baba`
+
+- **Symptom:** `PhoneWidgetWorker extends Worker` kompilierte nicht (`ListenableFuture` nicht gefunden); ein `force` auf `listenablefuture:1.0` kollidierte später mit der Duplicate-Class-Prüfung.
+- **Ursache:** Die transitiven `listenablefuture`-Artefakte lösen sich überall auf den leeren 9999.0-Stub auf („empty to avoid conflict with guava“), der die Klasse nicht enthält. Ein globales `exclude` im `configurations.all`-Block entfernte sie dann vollständig.
+- **Fix:** `configurations.all`-Block entfernt; `guava:31.1-android` als direkte `implementation`-Abhängigkeit (trägt die Klasse zur Laufzeit exakt einmal, war bereits transitiv über Plugins da) und `listenablefuture:1.0` nur `compileOnly`, damit javac die Klasse sieht, die APK sie aber nicht doppelt enthält. `assembleSideloadDebug` und `checkSideloadDebugDuplicateClasses` laufen grün.
+
+## Handy-Widgets-Panel hing auf „Laden…“ (Gastmodus) — `327223a5c`
+
+- **Symptom:** `Konto → Handy-Widgets` blieb auf „Laden…“ stehen, wenn keine Health-Hub-Session geladen war (Gastmodus).
+- **Ursache:** Der Konto-Bereich gate-te den gesamten Inhalt hinter `!overview || !goalForm`; ohne Overview wurde der Widgets-Tab nie gerendert, obwohl er keine Overview-Daten braucht.
+- **Fix:** Der `widgets`-Unterbereich rendert unabhängig von Overview/Removal-Form sofort; die Server-URL/Token-Eingabe funktioniert mit lokal gespeicherten Werten auch ohne Session.
+
+## Nachmittag: Schritte verdoppelt durch Tages-Summe + Stundenblöcke — `ad0ce786f`
+
+- **Symptom:** Etwa 9.000 Schritte angezeigt statt echter 5.000.
+- **Ursache:** Sync-Dateien enthalten Huawei-Tages-Summen **und** stündliche Intervalle; beides wurde addiert.
+- **Fix:** `value_kind` (`total`/`delta`) in Migration `018_sample_value_kind.sql`; der Rebuild nimmt pro Tag den höchsten Tageswert oder die summierten Intervalle, nie beides. Für Alt-Daten ohne Kind: Eine Zeile, die der Summe der anderen entspricht, gilt als Total.
+
+## Widget-WebView: natives Widget blieb leer ohne Token — `cbe0b4d23`
+
+- **Symptom:** Die Konto-Vorschau lief, aber ein WebView-/Scriptable-Widget ohne Session-Cookie bekam 401.
+- **Ursache:** Der Widget-Feed lag nur session-geschützt unter `/widgets/settings`-Route; ein Widget-App hat kein Cookie.
+- **Fix:** Token-geschützter Endpunkt `GET /health-hub/api/widgets/summary?range=week|month&token=...` (gleicher Feed-Token wie der Kalender-Feed, nur lesend) plus fertige HTML-Seite unter `/health-hub/widgets`; der Web-Container proxyt den exakten Pfad, damit der SPA-Fallback ihn nicht schluckt.

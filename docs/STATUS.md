@@ -1,0 +1,65 @@
+# STATUS — was aktiv drin ist, was bewusst ersetzt wurde, was hakt
+
+Kurzfassung des aktuellen Zustands von `main` (Stand 19.12.2026, letzter Commit `1eef7a9ec`).
+Jede Aussage ist an einen Commit oder eine Config-Stelle gebunden; die Bug-Verläufe stehen in [BUGFIXES.md](BUGFIXES.md), der Übergabestand in [../PROGRESS.md](../PROGRESS.md).
+
+## Aktiv drin
+
+### Health Sync (Server läuft ohne Browser)
+
+- Server-seitiger Hintergrund-Job alle 30 Minuten (`HEALTH_SYNC_MINUTES`, Default 30 in `docker-compose.yml` und `.env.example`; `modules/health_hub/src/sync/scheduler.js`).
+- Quellen: Google-Drive-Ordner (Service-Account, read-only) und lokaler Ordner (`HEALTH_LOCAL_DIR`). Beide sind nur aktiv, wenn in `.env` gesetzt; der Scheduler loggt sonst „idle“.
+- Fingerzeige in der UI: `GET /wear`-Status plus Sync-Diagnose (Quelle + Zeitstempel des letzten Imports) in den Verbindungen; „Jetzt synchronisieren“ im Health Hub und Auto-Refresh beim Sichtbarwerden.
+
+### Schritte & Aktivität (korrekt, 1× pro Tag)
+
+- `value_kind` unterscheidet Tages-Summe (`total`) vom Intervall (`delta`); der Tages-Rebuild zählt pro Quelle und Datei (`modules/health_hub/src/sync/importer.js`, Migration `018_sample_value_kind.sql`).
+- Innerhalb einer Datei schlägt die Tages-Summe die Intervalle; bei zwei Streams (Uhr-Minuten + Handy-Events) zählt nur der dominierende Minuten-Stream.
+- Über Quellen wird nie summiert: die vollste einzelne Quelle gewinnt. Beim Boot werden die letzten 7 Tage unter den aktuellen Regeln neu gerechnet (`scheduler.js`), sodass Deployments Alt-Tage reparieren.
+- Die Diagnose-Zeile in den Verbindungen zeigt die Quelle, die den Tag gewonnen hat.
+
+### Schlaf & Aufstehzeit
+
+- `wakeTime` wird in der Overview abgeleitet: Ende des letzten Schlafsegments der Nacht, sonst Session-Ende, sonst Start + Schlafdauer (`wakeTimesByDay` in `modules/health_hub/src/health/summary.js`).
+- Die „Aufstehen“-Kachel des 4-Blatt-Kleeblatts liest diesen Wert; die Segment-Abfrage des Frontends bleibt Fallback.
+
+### Handy-Widgets (drei Wege, ein Feed)
+
+- Konto → Handy-Widgets: Server-URL (Default `https://pop-os.tail94eb9d.ts.net`) und Feed-Token eingebbar, Schalter pro Widget, Zeitraum Woche (7) / Monat (30), Speichern übergibt die Werte an die nativen Widgets.
+- JSON-Feed `GET /health-hub/api/widgets/summary?range=week|month&token=...`, token-gesichert (gleiches Token wie der Kalender-Feed, nur lesend).
+- Fertige HTML-Seite `GET /health-hub/widgets?range=week|month&token=...` rendert dieselben drei dunklen Widgets (Heatmap, Stay-Fit-Tacho mit `+ Essen` / `📷 Foto-Scan`, Health-4er-Box) im Handy-Browser.
+- Drei native Android-Widgets (`frontend/android/app/src/main/java/ch/duartesantos/opengym/widgets/`): Aktivitäten & Streak, Stay Fit Ernährung, Health 4er-Box. Refresh per WorkManager alle 30 Minuten plus `↻`-Button im Widget; Server-URL/Token einmal in den Einstellungen hinterlegt.
+
+### Android-App lädt den Server direkt
+
+- `server: { url: "https://pop-os.tail94eb9d.ts.net", cleartext: false }` in `frontend/capacitor.config.json` — die APK öffnet dieselbe Origin und denselben Login wie der Browser.
+- Login ohne Passkey: Die Login-Seite zeigt „Mit Feed-Token / Code anmelden“; die Eingabe wird per `POST /api/device-link/session` gegen das normale Session-Cookie getauscht (Einmal-Code wie beim Passkey-Link, ohne Zeremonie). Die gleiche Extraktion gilt für einen versehentlich eingefügten Gesamtlink im Token-Feld (`extractWidgetToken`).
+- Sideload-APK: `frontend/android/app/build/outputs/apk/sideload/debug/app-sideload-debug.apk` (Debug, wird auf der Release-Maschine signiert neu gebaut).
+
+### Ernährung & Bericht
+
+- Rezept-Import übernimmt Hauptfoto (`imageUrl`) und Schritt-Fotos (`steps: [{title, desc, img}]`) von externen Quellen, APIs und der KI; neuer Endpunkt `POST /nutrition/recipes/import`.
+- Plan → Ernährungsplan mit Foto je Gericht und geführtem Kochassistenten (Zutaten-Check mit „Alles einchecken“, fehlende Zutaten auf die Einkaufsliste, Schritte mit Bildern, Abschluss mit eigenen Werten in Stay Fit).
+- Statistik: Tab „Ernährung & Berichte“ mit Heute / 1 Woche / 1 Monat / 1 Jahr, Gesamt- und Durchschnittswerte für kcal, Eiweiß, Kohlenhydrate, Fett und Ballaststoffe.
+- Ballaststoffe sind als `fiber_g` an Mahlzeiten gespeichert (Migration `016_meal_fiber.sql`, rückwirkend aus den Zeilen gefüllt).
+
+### Plan & Kalender
+
+- Indoor-Routinen (Morgen `07:15`, Abend `22:15`) als eigene Kategorie `🏠 Routine · Indoor`; Zeiten im Plan änderbar, Erinnerungs-Schalter im selben Bereich.
+- Kalender-Import verschiebt blockierte Trainingstage automatisch auf den nächsten freien Tag der Woche, mit German-Hinweis im Plan und Handy-Benachrichtigung für die Verschiebung.
+
+## Bewusst entfernt / ersetzt / deaktiviert
+
+- **Gebündelter Start der APK ohne Server** wurde durch `server.url` ersetzt (`9b894ac8c`). Die App ist damit immer auf dem eigenen Server; offline startet sie nicht mehr in einen Gast-Stand.
+- **Passkey-Zeremonie beim Code-Einlösen** ist für WebView-Geräte durch den reinen Session-Tausch ersetzt (`29b827f7a`), weil die Android-WebView kein WebAuthn kann. Der Passkey-Weg (`device-link/options` + `verify`) bleibt für Browser unverändert bestehen.
+- **`force('listenablefuture')` im Gradle-Build** wurde durch eine direkte `guava:31.1-android`-Abhängigkeit plus `compileOnly listenablefuture:1.0` ersetzt (`cbe54baba`); der globale Exclude-Block ist raus. Die Runtime trägt die Klasse exakt einmal (aus Guava).
+- **Demo-/Seed-Schritte** wurden geprüft und nicht gefunden; es gibt keine statischen Beispiel-Schrittwerte im Importer. (Der frühere Verdacht „Demo-Reste“ war damit gegenstandslos.)
+- **Quellensummierung** (Huawei + Handy) ist entfernt; Quellen werden nicht mehr addiert, siehe oben.
+- Die zwei generierten Dateien `frontend/android/app/capacitor.build.gradle` und `frontend/android/capacitor.settings.gradle` werden bewusst nicht committet (Sync-Artefakte aus dem lokalen `node_modules`).
+
+## Bekannte Baustellen
+
+- Die vollständige Frontend-Suite meldet vorbestehende, unrelated Fehler (zuletzt 14): `color-mix` (2), `Glyph` (1), `StartSheets` (1), `rest-alert.native` (1), `History.grow` (2), `settings-pages` (5, Advent-Suche) sowie 2 datumsabhängige `StreakCalendar`-Fälle. Keine davon stammt aus den letzten Commits; die betroffenen Suites der letzten Features sind grün.
+- Release-Pakete (APK/Play/IPA) entstehen weiterhin auf der Release-Maschine, nicht in CI; die hier gebaute Debug-APK ist eine Dev-/Test-Artefakt.
+- Health-Sync-Quellen sind nur aktiv, wenn in `.env` eingetragen (`GDRIVE_*`, `HEALTH_LOCAL_DIR`, `HEALTH_HUB_UID`). Der Scheduler läuft sonst idle und loggt das.
+- Im Arbeitsbaum liegen die zwei Capacitor-Artefakte als uncommitted Änderungen; beim nächsten Commit gezielt auslassen.
