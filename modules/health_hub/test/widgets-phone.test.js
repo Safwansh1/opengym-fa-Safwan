@@ -23,6 +23,13 @@ const shifted = n => {
 }
 
 function seed() {
+  // A body profile, like the signed-in account has: without sex/birth year/
+  // height the day model's BMR (and with it the whole burn) is null.
+  run(`INSERT INTO profiles (uid, sex, birth_year, height_cm, focus, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (uid) DO UPDATE SET sex = excluded.sex, birth_year = excluded.birth_year,
+         height_cm = excluded.height_cm, updated_at = excluded.updated_at`,
+    UID, 'male', 1996, 180, 'cut', new Date().toISOString(), new Date().toISOString())
   // One training day with a long session (from the core document side) is
   // covered by an imported workout row below; metrics on the newest day.
   for (let i = 0; i < 30; i++) {
@@ -54,9 +61,18 @@ test('stayFit carries intake, burn, deficit and target from the day model', () =
   const w = phoneWidgetSummary({ uid: UID, day: DAY, st: { workouts: [] }, range: 'week' })
   assert.equal(w.stayFit.intakeKcal, 700)
   assert.equal(w.stayFit.proteinG, 42)
-  assert.ok(typeof w.stayFit.burnKcal === 'number')
-  assert.ok(typeof w.stayFit.deficitKcal === 'number')
+  // The real burn/deficit, not the zero shape: the day model reports
+  // deficit as a gauge object ({value, clamped, pct, tone}); reading it as
+  // a number used to yield 0 while the app showed the real balance.
+  assert.ok(w.stayFit.burnKcal > 700, `burn ${w.stayFit.burnKcal} should exceed the 700 kcal eaten`)
+  assert.equal(w.stayFit.deficitKcal, w.stayFit.burnKcal - 700)
   assert.ok('targetKcal' in w.stayFit)
+})
+
+test('stayFit without a core document still burns from the day model', () => {
+  const w = phoneWidgetSummary({ uid: UID, day: DAY, st: null, range: 'week' })
+  assert.ok(w.stayFit.burnKcal > 0)
+  assert.equal(w.stayFit.deficitKcal, w.stayFit.burnKcal - w.stayFit.intakeKcal)
 })
 
 test('health carries the latest readings of the last two weeks', () => {

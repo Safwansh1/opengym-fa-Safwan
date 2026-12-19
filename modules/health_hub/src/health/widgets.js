@@ -194,7 +194,9 @@ export function phoneWidgetSummary({ uid, day, st = null, tz = CONFIG.tz, range 
     stayFit = {
       intakeKcal: Math.round(Number(s?.totals?.kcal ?? s?.intake) || 0),
       burnKcal: Math.round(Number(s?.consumption) || 0),
-      deficitKcal: Math.round(Number(s?.deficit) || 0),
+      // nutritionSummary reports deficit as the gauge object {value, clamped, pct,
+      // tone}; Number(object) is NaN, which read the widget's deficit as 0.
+      deficitKcal: Math.round(Number(s?.deficit?.value ?? s?.deficit) || 0),
       targetKcal: s?.target?.kcal != null ? Math.round(Number(s.target.kcal)) : null,
       proteinG: Math.round((Number(s?.totals?.protein_g) || 0) * 10) / 10
     }
