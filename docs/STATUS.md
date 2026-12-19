@@ -29,6 +29,8 @@ Jede Aussage ist an einen Commit oder eine Config-Stelle gebunden; die Bug-Verl�
 - JSON-Feed `GET /health-hub/api/widgets/summary?range=week|month&token=...`, token-gesichert (gleiches Token wie der Kalender-Feed, nur lesend).
 - Fertige HTML-Seite `GET /health-hub/widgets?range=week|month&token=...` rendert dieselben drei dunklen Widgets (Heatmap, Stay-Fit-Tacho mit `+ Essen` / `📷 Foto-Scan`, Health-4er-Box) im Handy-Browser.
 - Drei native Android-Widgets (`frontend/android/app/src/main/java/ch/duartesantos/opengym/widgets/`): Aktivitäten & Streak, Stay Fit Ernährung, Health 4er-Box. Refresh per WorkManager alle 30 Minuten plus `↻`-Button im Widget; Server-URL/Token einmal in den Einstellungen hinterlegt.
+- Der native Stay-Fit-Tacho zeichnet denselben 5-Farb-Bogen mit Zeiger wie in-app (Skala −1200…+1200, Zielstrich bei +900); die Widget-Summary liefert dazu echten Verbrauch/Defizit (live heute 2.795 kcal statt 0).
+- In-app der Stay-Fit-Tacho: Skalen-Labels folgen dem Bogen und liegen außerhalb der Mittelzahl; die drei Widget-Layouts sind vertikal zentriert und kompakter (kein Leerraum unten).
 
 ### Android-App lädt den Server direkt
 

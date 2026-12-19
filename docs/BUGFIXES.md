@@ -2,6 +2,12 @@
 
 Jeder Eintrag: Symptom → Ursache → Fix (mit Commit). Neueste zuerst.
 
+## Widget-Verbrauch/Defizit immer 0 — `27e960095` + `64c91c8a2`
+
+- **Symptom:** Stay-Fit-Widget (und HTML-Seite) zeigten `Verbrauch 0` / `Defizit 0`, während die In-App-Ansicht den echten Verbrauch (Ruhe + Aktivität, z. B. 2.713 kcal) anzeigte.
+- **Ursache:** Zwei Stellen. Erstens las `phoneWidgetSummary` `Number(s.deficit)` — das Tagesmodell liefert aber das Gauge-Objekt `{value, clamped, pct, tone}`, also `NaN` → 0. Zweitens läuft der Token-Fetch ohne Session: Der Core-State ist leer, und `weightFor` fand dann nur Gewichte bis zum gewählten Tag; an einem Tag ohne Wiegen war der BMR (und damit der ganze Verbrauch) null.
+- **Fix:** `deficit.value` lesen (mit Fallback auf eine Zahl); im Token-Pfad die Gewichtshistorie aus den eigenen `daily_metrics` seeden, wenn kein Core-Gewicht vorliegt (ein echtes Core-Dokument gewinnt weiterhin per Aktualität). Live verifiziert: heute `burnKcal`/`deficitKcal` 2.795 statt 0.
+
 ## Doppelte Schritte: 19.425 statt 10.493 (Huawei) — `250c08432` (Basis `ad0ce786f`)
 
 - **Symptom:** Heute 19.425 Schritte im Health Hub, Huawei Health zeigte 10.493. Schlaf stimmte, nur Schritte/Laufdaten waren fast verdoppelt.

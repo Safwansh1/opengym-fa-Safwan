@@ -5,7 +5,7 @@
 
 ## Stand heute
 
-- Datum: 19.12.2026. Branch `main`, letzter Commit `1eef7a9ec`.
+- Datum: 19.12.2026. Branch `main`, letzter Code-Commit `64c91c8a2` (davor Doku-Commit `030a842e9`), alles lokal, Push auf `fork main` steht aus (nur auf ausdrückliche Anweisung).
 - Push-Ziel ist `fork` (`Safwansh1/opengym-fa-Safwan`); `origin` ist der Upstream (`DuarteSantos8/openGym`) und wird nicht beschrieben.
 - Laufende Container: `api`, `web`, `health-hub` (alle healthy). Web auf Port 8080.
 - `HEALTH_SYNC_MINUTES=30` steht in der lokalen `.env` (gitignored; im Repo ist der Default inzwischen ebenfalls 30: `docker-compose.yml`, `.env.example`).
@@ -19,6 +19,11 @@
 - `29b827f7a` — Login ohne Passkey für die Android-WebView: Einmal-Code per `POST /api/device-link/session` wird gegen das normale Session-Cookie getauscht.
 - `250c08432` — Schritte werden pro Tag einmal gezählt: Primär-Stream pro Datei, vollste Quelle gewinnt, keine Summierung über Quellen.
 - `1eef7a9ec` — `wakeTime` wird in der Overview aus den Schlaf-Samples abgeleitet statt „-“ in der Aufstehen-Kachel.
+- `27e960095` + `64c91c8a2` — Widget-Summary liefert echten Verbrauch/Defizit (Defizit war das Gauge-Objekt; Token-Pfad seedet jetzt die Gewichtshistorie aus den eigenen `daily_metrics`, live verifiziert: 2.795 kcal Verbrauch heute statt 0).
+- `51a6ae5f9` — Nativer Stay-Fit-Tacho als 5-Farb-Bogen mit Zeiger (dieselbe Skala −1200…+1200 wie in-app).
+- `16c48f0fe` — In-App-Tacho: Skalen-Labels folgen dem Bogen, die `0` liegt nicht mehr auf der großen Zahl.
+- `883bc9687` — Alle 3 nativen Widget-Layouts kompakter und vertikal zentriert (kein Leerraum unten).
+- `030a842e9` — Diese Doku (PROGRESS/STATUS/BUGFIXES + README-Index), ein Commit, nicht gepusht.
 
 ## Offene Punkte
 
