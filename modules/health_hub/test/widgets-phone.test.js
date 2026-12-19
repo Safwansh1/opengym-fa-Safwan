@@ -75,6 +75,14 @@ test('stayFit without a core document still burns from the day model', () => {
   assert.equal(w.stayFit.deficitKcal, w.stayFit.burnKcal - w.stayFit.intakeKcal)
 })
 
+test('the token path (no session) seeds the weight from the module rows', () => {
+  // Like the widget token fetch: no core document at all. The weight history
+  // in daily_metrics (81.5 kg seeded above, latest on DAY) must still feed
+  // the burn; before this it read 0 because only rows up to the day counted.
+  const w = phoneWidgetSummary({ uid: UID, day: DAY, st: { workouts: [] }, range: 'week' })
+  assert.ok(w.stayFit.burnKcal > 1500, `burn ${w.stayFit.burnKcal} from BMR+activity, not the zero shape`)
+})
+
 test('health carries the latest readings of the last two weeks', () => {
   const w = phoneWidgetSummary({ uid: UID, day: DAY, st: { workouts: [] }, range: 'week' })
   assert.equal(w.health.heartRateBpm, 74)

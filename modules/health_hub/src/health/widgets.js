@@ -190,7 +190,15 @@ export function phoneWidgetSummary({ uid, day, st = null, tz = CONFIG.tz, range 
   }))
   let stayFit = { intakeKcal: 0, burnKcal: 0, deficitKcal: 0, targetKcal: null, proteinG: 0 }
   try {
-    const s = nutritionSummary({ uid, day, st, tz })
+    // The token fetch runs without a session, so the core document (st) is often
+    // empty: the day model's weight then comes only from daily rows up to the
+    // day, and a day without one reads burn 0. Seed the weight history from
+    // this module's own daily rows so the burn is right in both paths; a real
+    // core document still wins inside weightFor by recency.
+    const withWeights = st && Array.isArray(st.bodyweight) && st.bodyweight.length ? st
+      : { ...(st || {}), bodyweight: dailyRows(uid, addDays(day, -400), day)
+          .filter(r => Number(r.weight_kg) > 0).map(r => ({ d: r.day, w: Number(r.weight_kg) })) }
+    const s = nutritionSummary({ uid, day, st: withWeights, tz })
     stayFit = {
       intakeKcal: Math.round(Number(s?.totals?.kcal ?? s?.intake) || 0),
       burnKcal: Math.round(Number(s?.consumption) || 0),
