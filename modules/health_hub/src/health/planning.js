@@ -187,6 +187,99 @@ export function deleteIllnessDay(uid, id) {
   return Number(res.changes || 0) > 0
 }
 
+/* The medication chronicle: name, dose, time/frequency, period and a note per medication.
+ * Dose and schedule are free text on purpose ("10 mg", "08:00 morgens"); the frequency is the
+ * coarse rhythm. An empty start/end day means open-ended. Like the illness diary this is
+ * module-only data and stays out of every AI payload (nutrition/context.js). */
+export const MED_FREQUENCIES = ['daily', 'weekly', 'monthly', 'as_needed']
+
+export function parseMedicationInput(body = {}) {
+  const name = String(body.name || '').trim().slice(0, 100)
+  if (!name) throw bad('medication name is required')
+  const frequency = String(body.frequency || 'daily')
+  if (!MED_FREQUENCIES.includes(frequency)) throw bad('unknown frequency')
+  const day = (v, label) => {
+    const s = String(v || '').trim()
+    if (s && !DAY_RE.test(s)) throw bad(`${label} must be YYYY-MM-DD`)
+    return s
+  }
+  const startDay = day(body.startDay ?? body.start_day, 'start day')
+  const endDay = day(body.endDay ?? body.end_day, 'end day')
+  if (startDay && endDay && endDay < startDay) throw bad('end day is before start day')
+  return {
+    name,
+    dose: String(body.dose || '').trim().slice(0, 60),
+    schedule: String(body.schedule || '').trim().slice(0, 80),
+    frequency,
+    startDay,
+    endDay,
+    notes: String(body.notes || '').trim().slice(0, 500),
+    active: body.active === false || body.active === 0 || body.active === '0' ? 0 : 1
+  }
+}
+
+const shapeMedication = row => row ? { ...row, active: !!row.active } : null
+
+export function listMedications(uid) {
+  return all('SELECT * FROM medications WHERE uid = ? ORDER BY active DESC, name COLLATE NOCASE, id', uid).map(shapeMedication)
+}
+
+export function createMedication(uid, body) {
+  const v = parseMedicationInput(body)
+  const res = run(`INSERT INTO medications
+      (uid, name, dose, schedule, frequency, start_day, end_day, notes, active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  uid, v.name, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active, nowIso(), nowIso())
+  return shapeMedication(get('SELECT * FROM medications WHERE id = ?', Number(res.lastInsertRowid)))
+}
+
+export function updateMedication(uid, id, body) {
+  if (!get('SELECT id FROM medications WHERE id = ? AND uid = ?', id, uid)) return null
+  const v = parseMedicationInput(body)
+  run(`UPDATE medications SET name = ?, dose = ?, schedule = ?, frequency = ?, start_day = ?,
+      end_day = ?, notes = ?, active = ?, updated_at = ? WHERE id = ? AND uid = ?`,
+  v.name, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active, nowIso(), id, uid)
+  return shapeMedication(get('SELECT * FROM medications WHERE id = ?', id))
+}
+
+export function deleteMedication(uid, id) {
+  const res = run('DELETE FROM medications WHERE id = ? AND uid = ?', id, uid)
+  return Number(res.changes || 0) > 0
+}
+
+/** The doctor-appointment summary over the last 7/14/30 days: illness days in the window,
+ * medications active in it (period overlaps the window), and window averages of the daily
+ * vitals (sleep, resting/average heart rate, SpO2, steps). Averages skip days without data. */
+export function doctorSummary(uid, daysRaw, today) {
+  const days = Number(daysRaw)
+  if (![7, 14, 30].includes(days)) throw bad('days must be 7, 14 or 30')
+  const to = String(today || '')
+  if (!DAY_RE.test(to)) throw bad('today must be YYYY-MM-DD')
+  const from = addDays(to, -(days - 1))
+  const illness = listIllnessDays(uid)
+    .filter(d => d.day >= from && d.day <= to)
+    .map(d => ({ day: d.day, symptoms: d.symptoms, cause: d.cause, meds: d.meds, notes: d.notes }))
+  const medications = all(`SELECT * FROM medications WHERE uid = ? AND active = 1
+      AND (start_day = '' OR start_day <= ?) AND (end_day = '' OR end_day >= ?)
+      ORDER BY name COLLATE NOCASE`, uid, to, from).map(shapeMedication)
+  const rows = all('SELECT * FROM daily_metrics WHERE uid = ? AND day BETWEEN ? AND ?', uid, from, to)
+  const avgOf = col => {
+    const vs = rows.filter(r => r[col] != null).map(r => Number(r[col])).filter(v => Number.isFinite(v))
+    return vs.length ? Math.round(vs.reduce((a, b) => a + b, 0) / vs.length * 10) / 10 : null
+  }
+  return {
+    days, from, to, illness, medications,
+    vitals: {
+      sleepAvgMin: avgOf('sleep_min'),
+      restingHrAvg: avgOf('resting_hr'),
+      hrAvg: avgOf('hr_avg'),
+      spo2Avg: avgOf('spo2_avg'),
+      stepsAvg: avgOf('steps'),
+      daysWithData: rows.filter(r => r.sleep_min != null || r.steps != null || r.hr_avg != null).length
+    }
+  }
+}
+
 export function listDoctorReports(uid) {
   return all('SELECT * FROM doctor_reports WHERE uid = ? ORDER BY day DESC, id DESC', uid)
 }

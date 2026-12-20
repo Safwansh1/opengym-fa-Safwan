@@ -347,10 +347,11 @@ describe('server ingest (Health Hub MVP)', () => {
   })
 
   it('keeps the buffer on a 429, honours Retry-After automatically, and a manual retry sends the same keys', async () => {
-    await hs.enableRead('vitals', getState, { apply })
+    // The enable pass is the first sync: it reads, buffers, posts — and buffers again on 429.
     h.ingest = ingestData()
     h.ingestMode = '429'
-    const first = await hs.syncHealthIngest(getState, { now: NOW })
+    const enabled = await hs.enableRead('vitals', getState, { apply })
+    const first = enabled.health
     expect(first.ingestError).toBe('rate-limited')
     expect(first.ingestQueue).toHaveLength(3)
     expect(first.ingestRetryAt).toBe(NOW + 42000)
@@ -370,13 +371,22 @@ describe('server ingest (Health Hub MVP)', () => {
   })
 
   it('keeps the buffer when the server refuses the session, and says so', async () => {
-    await hs.enableRead('vitals', getState, { apply })
     h.ingest = ingestData()
     h.ingestMode = '401'
-    const out = await hs.syncHealthIngest(getState, { now: NOW })
+    const out = (await hs.enableRead('vitals', getState, { apply })).health
     expect(out.ingestError).toBe('auth')
     expect(out.ingestQueue).toHaveLength(3)
     expect(out.ingestCursor).toBe(0)
+  })
+
+  it('turning the vitals read on starts an ingest pass right away', async () => {
+    h.ingest = ingestData()
+    const r = await hs.enableRead('vitals', getState, { apply })
+    expect(r.ok).toBe(true)
+    expect(reads('readIngest')).toHaveLength(1)
+    expect(posts()).toHaveLength(1)
+    expect(posts()[0][2]).toHaveLength(3)
+    expect(file().ingestQueue).toEqual([])
   })
 
   it('does nothing without a read switch on', async () => {

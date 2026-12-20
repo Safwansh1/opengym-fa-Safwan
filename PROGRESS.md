@@ -5,7 +5,7 @@
 
 ## Stand heute
 
-- Datum: 20.12.2026. Branch `main`, letzter Commit `9d323b832` (Health-Connect-Ingest-MVP, lokal, Push auf `fork main` steht aus — nur auf ausdrückliche Anweisung); davor `5d2517a7e`, gepusht. Der Ingest ist per Sideload-APK live getestet (lokaler Read erfolgreich; serverseitig noch keine `health_connect`-Zeilen, siehe Dry-Run-Befund unten).
+- Datum: 20.12.2026. Branch `main`, letzter Commit `2b0c69485` (Backup-Doku, lokal); davor `9d323b832` (Ingest-MVP) und `5d2517a7e` (gepusht). Push auf `fork main` steht aus — nur auf ausdrückliche Anweisung. Schritt 3 (Chronik/Medikamente/Arzt-Export/KI-Schutz) ist mit diesem Commit abgeschlossen (lokal, Push steht aus); der Ingest-Trigger-Fix ist darin enthalten, danach braucht es ein APK-Update + einmalig „Sync now“.
 - Push-Ziel ist `fork` (`Safwansh1/opengym-fa-Safwan`); `origin` ist der Upstream (`DuarteSantos8/openGym`) und wird nicht beschrieben.
 - Laufende Container: `api`, `web`, `health-hub` (alle healthy). Web auf Port 8080.
 - `HEALTH_SYNC_MINUTES=30` steht in der lokalen `.env` (gitignored; im Repo ist der Default inzwischen ebenfalls 30: `docker-compose.yml`, `.env.example`).
@@ -24,6 +24,8 @@
 - `16c48f0fe` — In-App-Tacho: Skalen-Labels folgen dem Bogen, die `0` liegt nicht mehr auf der großen Zahl.
 - `883bc9687` — Alle 3 nativen Widget-Layouts kompakter und vertikal zentriert (kein Leerraum unten).
 - `030a842e9` — Diese Doku (PROGRESS/STATUS/BUGFIXES + README-Index), ein Commit, nicht gepusht.
+- `2b0c69485` — Backup-&-Restore-Runbook (`docs/BACKUP.md`) als eigener Doku-Commit, nicht gepusht.
+- Dieser Commit — Schritt 3: Medikamenten-Chronik (Migration 020, `planning.js`, Routen, Health-Hub-UI), 1-Seiten-Arzt-Export (`doctor-summary` + `doctor-print.js` über `print-doc`), KI-Schutz (`includeIllness=false` im Ernährungs-Kontext, Prompt ohne Krankentage, Token-NEVER für Chronik-Keys; Tests in `ai-context-privacy.test.js`, `planning.test.js`, `api/test/tokens.test.js`, `doctor-print.test.js`) und Ingest-Trigger-Fix (`enableRead` startet jetzt einen Ingest-Pass — Ursache für die leeren Live-Daten war: 48 h Web-Log ohne einen einzigen Handy-POST an `/ingest`).
 - Lokal, nicht committet — Backup-&-Restore-Dry-Run: [docs/BACKUP.md](docs/BACKUP.md) (Runbook Server + App-Export/Import), isolierte Kopie geprüft (Integrität ok, Probe-Ingest idempotent, keine Duplikate nach Restore). Befund: Produktiv-DB hat noch keine `health_connect`-Zeilen — Handy-Puffer/Paarung prüfen.
 - `9d323b832` — Health-Connect-Ingest-MVP: `POST /health-hub/api/ingest` (Schritte/Herzfrequenz/Schlaf, idempotent über `idempotency_key`, `429` + `Retry-After`), Android-`readIngest`, JS-Buffer in `opengym-health.json` mit Flush bei App-Start/Vordergrund und „Sync now“. Drive/lokaler Ordner/Upload unverändert. Live-Test der Sideload-APK mit Health Connect war erfolgreich. Plan: `docs/superpowers/plans/2026-12-20-health-connect-ingest-mvp.md` (lokal, gitignored).
 

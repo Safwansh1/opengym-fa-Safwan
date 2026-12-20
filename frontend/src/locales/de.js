@@ -1,5 +1,18 @@
 // German UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  // --- Doctor summary printout (Step 3) ---
+  "Doctor summary": "Zusammenfassung für den Arzttermin",
+  "Vitals (average)": "Vitalwerte (Durchschnitt)",
+  "Medications": "Medikamente",
+  "Illness days": "Krankheitstage",
+  "No medications recorded.": "Keine Medikamente eingetragen.",
+  "No illness days in this period.": "Keine Krankheitstage in diesem Zeitraum.",
+  "Days with data": "Tage mit Daten",
+  "daily": "täglich",
+  "weekly": "wöchentlich",
+  "monthly": "monatlich",
+  "as needed": "bei Bedarf",
+  "days": "Tage",
   // --- Health Connect ingest (Health Hub MVP) ---
   "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.": "Für die Tagesform-Karte in der Statistik und deinen Check-in. Schritte, Herzfrequenz und Schlaf gehen beim Öffnen der App oder per „Sync now“ auch an das Health Hub deines Servers.",
   "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.": "openGym fragt Health Connect nach Schlaf, Ruhepuls, Herzratenvariabilität und Schritten. Erlaube, was du magst. Sie bleiben auf diesem Handy, in openGyms eigener Datei. Schritte, Herzfrequenz und Schlaf gehen beim Synchronisieren auch an das Health Hub deines Servers.",

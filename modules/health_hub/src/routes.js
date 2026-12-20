@@ -26,7 +26,8 @@ import { dailyRows, metricRows, workoutById, workoutPoints } from './health/metr
 import {
   listTasks, createTask, updateTask, deleteTask, setTaskCheck,
   getHealthGoals, saveHealthGoals, listIllnessDays, upsertIllnessDay, deleteIllnessDay,
-  listDoctorReports, createDoctorReport, deleteDoctorReport, monthSummary, taskStats
+  listDoctorReports, createDoctorReport, deleteDoctorReport, monthSummary, taskStats,
+  listMedications, createMedication, updateMedication, deleteMedication, doctorSummary
 } from './health/planning.js'
 import {
   getSettings as getNutritionSettings, saveSettings as saveNutritionSettings,
@@ -629,6 +630,22 @@ export async function handle(req, res, url) {
       if (method === 'DELETE' && route.startsWith('/illness-days/')) {
         if (!deleteIllnessDay(uid, Number(route.slice('/illness-days/'.length)))) return fail(res, 404, 'not found')
         return json(res, 200, { ok: true })
+      }
+      if (method === 'GET' && route === '/medications') return json(res, 200, { medications: listMedications(uid) })
+      if (method === 'POST' && route === '/medications') {
+        return json(res, 200, { medication: createMedication(uid, await readJson(req)) })
+      }
+      if ((method === 'PUT' || method === 'DELETE') && route.startsWith('/medications/')) {
+        const id = Number(route.slice('/medications/'.length))
+        if (!Number.isInteger(id)) return fail(res, 400, 'bad id')
+        if (method === 'DELETE') {
+          return deleteMedication(uid, id) ? json(res, 200, { ok: true }) : fail(res, 404, 'medication not found')
+        }
+        const medication = updateMedication(uid, id, await readJson(req))
+        return medication ? json(res, 200, { medication }) : fail(res, 404, 'medication not found')
+      }
+      if (method === 'GET' && route === '/doctor-summary') {
+        return json(res, 200, doctorSummary(uid, params.get('days') || '30', today))
       }
       if (method === 'GET' && route === '/doctor-reports') return json(res, 200, { reports: listDoctorReports(uid) })
       if (method === 'POST' && route === '/doctor-reports') {

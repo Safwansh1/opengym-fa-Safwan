@@ -168,6 +168,26 @@ test('at the limit an evictable token makes room (the least recently used), othe
   assert.ok(!db.apiTokens.some(r => r.name === 'n2'), 'the connector used longest ago went');
 });
 
+test('chronicle keys never ride along to a token, whatever the scopes', () => {
+  // Medication/illness data lives in the Health Hub today; if a key like these ever lands in
+  // the core document, scopedState must still keep it out (NEVER pattern in tokens.js).
+  const scopes = { workouts: 'apply', plans: 'apply', bodyweight: 'apply', measurements: 'apply', notes: 'view' };
+  const state = {
+    workouts: [{ id: 'w1' }],
+    medications: [{ name: 'TestMedikament', dose: '10 mg' }],
+    medicationLog: [{ day: '2026-12-20' }],
+    illnessDays: [{ day: '2026-12-20', symptoms: ['Husten'] }],
+    symptoms: ['Husten'],
+    chronic: { notes: 'frei' },
+  };
+  const seen = scopedState(state, scopes);
+  assert.deepEqual(seen.workouts, state.workouts);
+  for (const k of ['medications', 'medicationLog', 'illnessDays', 'symptoms', 'chronic']) {
+    assert.equal(seen[k], undefined, k + ' is not handed to a token');
+  }
+  assert.throws(() => mergeScoped(state, { ...state, medications: [] }, scopes), e => e.code === 'scope');
+});
+
 test('a connector access token past aexp is not found; rotateToken changes the value on the same row', async () => {
   const { createToken, findToken, rotateToken } = await import('../tokens.js');
   const db = { apiTokens: [] };

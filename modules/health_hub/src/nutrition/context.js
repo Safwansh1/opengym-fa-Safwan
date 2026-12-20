@@ -53,7 +53,10 @@ function stepsOf(rows) {
   return round(avg(rows.map(r => r.steps)))
 }
 
-export function buildAiContext({ uid, st = null, today = dayIn(Date.now(), CONFIG.tz), tz = CONFIG.tz } = {}) {
+// Privacy first: the illness diary (and the medication chronicle) stay out of the AI context
+// by default. `includeIllness` is the only way in (aggregated counts, no free text) and no
+// route passes it; a future caller may only do so behind an explicit user opt-in.
+export function buildAiContext({ uid, st = null, today = dayIn(Date.now(), CONFIG.tz), tz = CONFIG.tz, includeIllness = false } = {}) {
   const from30 = addDays(today, -29)
   const from7 = addDays(today, -6)
   const daily30 = dailyRows(uid, from30, today)
@@ -77,8 +80,10 @@ export function buildAiContext({ uid, st = null, today = dayIn(Date.now(), CONFI
   const last30 = workouts.filter(w => typeof w?.d === 'string' && w.d >= from30 && w.d <= today)
   const volume = strength.reduce((a, s) => a + (s.volumeKg || 0), 0)
 
-  const illness = all('SELECT day, symptoms FROM illness_days WHERE uid = ? AND day BETWEEN ? AND ? ORDER BY day', uid, from30, today)
-    .map(r => ({ day: r.day, symptoms: (() => { try { const v = JSON.parse(r.symptoms || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } })() }))
+  const illness = includeIllness
+    ? all('SELECT day, symptoms FROM illness_days WHERE uid = ? AND day BETWEEN ? AND ? ORDER BY day', uid, from30, today)
+      .map(r => ({ day: r.day, symptoms: (() => { try { const v = JSON.parse(r.symptoms || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } })() }))
+    : []
   const symptomCounts = {}
   for (const d of illness) for (const s of d.symptoms) symptomCounts[s] = (symptomCounts[s] || 0) + 1
 
@@ -106,8 +111,7 @@ export function buildAiContext({ uid, st = null, today = dayIn(Date.now(), CONFI
     tempDeltaC: temps.length >= 3 ? round(temps[temps.length - 1] - avg(temps)) : null,
     steps: { week: round(avg(daily7.map(r => r.steps))), month: stepsOf(daily30) },
     stress: { week: windowAvg(daily7, 'stress_avg'), month: windowAvg(daily30, 'stress_avg') },
-    illnessDays: illness.length,
-    symptoms: symptomCounts,
+    ...(includeIllness ? { illnessDays: illness.length, symptoms: symptomCounts } : {}),
     sleepGoalMin: stored.sleep_goal_min ?? null
   }
 

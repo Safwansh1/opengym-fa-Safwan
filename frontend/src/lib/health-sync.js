@@ -410,6 +410,12 @@ export async function enableRead(kind, getState, { apply = null } = {}) {
   await saveHealth(out)
   told(out)
   if (getState) await readHealth(getState, { force: true, apply }).catch(() => {})
+  // Turning vitals/heart-rate reading on is the moment the server ingest becomes possible:
+  // the launch pass already ran with the switches off, so kick one now instead of waiting
+  // for the next app start (the live-test gap: values showed locally, nothing was sent).
+  if (getState && (kind === 'vitals' || kind === 'hr')) {
+    await syncHealthIngest(getState).catch(() => {})
+  }
   return { ok: true, reason: null, health: cached }
 }
 

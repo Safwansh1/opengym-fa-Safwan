@@ -21,6 +21,7 @@ import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
 import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
 import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl, extractWidgetToken } from '../../../frontend/src/lib/widget-links.js'
+import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -480,6 +481,106 @@ function IllnessLists({ refreshKey, onAdd }) {
   </>
 }
 
+
+/* Medication chronicle (Step 3): minimal form + list on the illness detail page. Name, dose,
+ * time/frequency, period and a note per medication; pausing is deleting here (the API keeps
+ * an active flag for later). Never part of any AI payload (nutrition/context.js). */
+const MED_FREQUENCIES = [['daily', 'täglich'], ['weekly', 'wöchentlich'], ['monthly', 'monatlich'], ['as_needed', 'bei Bedarf']]
+
+function MedicationsSection({ refreshKey }) {
+  const [meds, setMeds] = useState(null)
+  const [err, setErr] = useState('')
+  const [name, setName] = useState('')
+  const [dose, setDose] = useState('')
+  const [schedule, setSchedule] = useState('')
+  const [frequency, setFrequency] = useState('daily')
+  const [startDay, setStartDay] = useState('')
+  const [endDay, setEndDay] = useState('')
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const load = useCallback(async () => {
+    try { setMeds((await getJson('medications')).medications || []); setErr('') }
+    catch (e) { setErr(e.message) }
+  }, [])
+  useEffect(() => { load() }, [load, refreshKey])
+  const submit = async () => {
+    if (!name.trim()) { setErr('Bitte Medikamentennamen angeben.'); return }
+    setBusy(true); setErr('')
+    try {
+      await sendJson('medications', 'POST', { name, dose, schedule, frequency, startDay, endDay, notes, active: true })
+      setName(''); setDose(''); setSchedule(''); setStartDay(''); setEndDay(''); setNotes('')
+      await load()
+    } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  const del = async id => {
+    try { await sendJson('medications/' + id, 'DELETE', {}); await load() }
+    catch (e) { setErr(e.message) }
+  }
+  const freqLabel = f => (MED_FREQUENCIES.find(([v]) => v === f) || [])[1] || f
+  return <div style={{ marginTop: 18 }}>
+    <h3>Medikamente</h3>
+    {err && <div className="hh-error small" role="alert">{err}</div>}
+    {meds && meds.length === 0 && <Empty>Keine Medikamente eingetragen.</Empty>}
+    {meds && meds.map(m => <div key={m.id} className="hh-row">
+      <span><b>{m.name}</b>{m.dose ? ` ${m.dose}` : ''}
+        <small className="hh-blocksub">{[m.schedule, freqLabel(m.frequency), m.start_day ? `ab ${dayLabel(m.start_day)}` : '', m.end_day ? `bis ${dayLabel(m.end_day)}` : '', m.active ? '' : 'pausiert', m.notes].filter(Boolean).join(' · ')}</small>
+      </span>
+      <button type="button" className="hh-link" onClick={() => del(m.id)}>Löschen</button>
+    </div>)}
+    <label className="hh-field"><span>Medikament</span>
+      <input value={name} onChange={e => setName(e.target.value)} placeholder="z. B. Vitamin D" />
+    </label>
+    <label className="hh-field"><span>Dosis</span>
+      <input value={dose} onChange={e => setDose(e.target.value)} placeholder="z. B. 1000 IE" />
+    </label>
+    <label className="hh-field"><span>Zeit</span>
+      <input value={schedule} onChange={e => setSchedule(e.target.value)} placeholder="z. B. 08:00 morgens" />
+    </label>
+    <label className="hh-field"><span>Häufigkeit</span>
+      <select value={frequency} onChange={e => setFrequency(e.target.value)}>
+        {MED_FREQUENCIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select>
+    </label>
+    <label className="hh-field"><span>Zeitraum (optional)</span>
+      <span style={{ display: 'flex', gap: 8 }}>
+        <input type="date" value={startDay} onChange={e => setStartDay(e.target.value)} aria-label="Von" />
+        <input type="date" value={endDay} onChange={e => setEndDay(e.target.value)} aria-label="Bis" />
+      </span>
+    </label>
+    <label className="hh-field"><span>Notiz (optional)</span>
+      <input value={notes} onChange={e => setNotes(e.target.value)} />
+    </label>
+    <button type="button" className="hh-btn secondary" disabled={busy} onClick={submit}>
+      {busy ? 'Wird gespeichert…' : 'Medikament eintragen'}
+    </button>
+  </div>
+}
+
+/* One-page doctor printout (frontend/src/lib/doctor-print.js over print-doc): the last
+ * 7/14/30 days of illness, active medications and vital averages, via the browser print
+ * dialog or the phone print sheet. */
+function DoctorExportButtons() {
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(0)
+  const print = async days => {
+    setBusy(days); setErr('')
+    try {
+      const summary = await getJson('doctor-summary?days=' + days)
+      await printDoctorSummary(summary)
+    } catch (e) { setErr(e.message) } finally { setBusy(0) }
+  }
+  return <div style={{ marginTop: 22 }}>
+    <h3>Zusammenfassung für den Arzttermin</h3>
+    <div className="hh-actions">
+      {[7, 14, 30].map(days =>
+        <button key={days} type="button" className="hh-btn secondary" disabled={!!busy} onClick={() => print(days)}>
+          {busy === days ? 'Wird erstellt…' : `Letzte ${days} Tage drucken`}
+        </button>)}
+    </div>
+    <small className="hh-blocksub">Eine Seite: Krankheitstage und Symptome, aktive Medikamente, Schlaf/Puls/SpO2/Schritte im Durchschnitt.</small>
+    {err && <div className="hh-error small" role="alert">{err}</div>}
+  </div>
+}
 
 /* Interactive bar chart shared by every detail page: fixed time slots
  * (24 hours / 7 weekdays / a calendar month / 12 months), empty slots stay
@@ -1097,6 +1198,8 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
         <h2>Krankentagebuch</h2>
       </div>
       <IllnessLists refreshKey={refreshKey || 0} onAdd={tab => onOpenEntry(tab)} />
+      <MedicationsSection refreshKey={refreshKey || 0} />
+      <DoctorExportButtons />
     </div>
   }
 

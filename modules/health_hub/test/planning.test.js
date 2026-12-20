@@ -12,7 +12,8 @@ process.env.HEALTH_TZ = 'Europe/Berlin'
 const {
   createTask, updateTask, deleteTask, listTasks, setTaskCheck,
   getHealthGoals, saveHealthGoals, upsertIllnessDay, listIllnessDays, deleteIllnessDay,
-  createDoctorReport, listDoctorReports, deleteDoctorReport, monthSummary, taskStats
+  createDoctorReport, listDoctorReports, deleteDoctorReport, monthSummary, taskStats,
+  listMedications, createMedication, updateMedication, deleteMedication, doctorSummary
 } = await import('../src/health/planning.js')
 const { saveSession } = await import('../src/health/breathing.js')
 const { goalsOf } = await import('../src/health/summary.js')
@@ -132,6 +133,61 @@ test('taskStats counts planned slots against ticked ones and the water total', (
   assert.throws(() => taskStats('u1', '2026-12-07', '2026-12-01'), /from and to/)
   deleteTask('u1', daily.id)
   deleteTask('u1', weekly.id)
+})
+
+test('medications round-trip with dose, schedule, frequency and period', () => {
+  const med = createMedication('u1', {
+    name: 'Vitamin D', dose: '1000 IE', schedule: '08:00', frequency: 'daily',
+    startDay: '2026-12-01', endDay: '', notes: 'zum Frühstück'
+  })
+  assert.equal(med.active, true)
+  assert.equal(med.frequency, 'daily')
+  assert.equal(listMedications('u1').length, 1)
+  assert.equal(listMedications('someone-else').length, 0)
+
+  const updated = updateMedication('u1', med.id, { name: 'Vitamin D', dose: '2000 IE', frequency: 'weekly', active: false })
+  assert.equal(updated.dose, '2000 IE')
+  assert.equal(updated.active, false)
+  assert.equal(updateMedication('u1', 99999, { name: 'X' }), null)
+  assert.equal(updateMedication('someone-else', med.id, { name: 'X' }), null)
+
+  assert.throws(() => createMedication('u1', { name: '' }), /name is required/)
+  assert.throws(() => createMedication('u1', { name: 'X', frequency: 'hourly' }), /frequency/)
+  assert.throws(() => createMedication('u1', { name: 'X', startDay: '2026-12-20', endDay: '2026-12-01' }), /end day is before/)
+  assert.throws(() => createMedication('u1', { name: 'X', startDay: '20.12.2026' }), /YYYY-MM-DD/)
+
+  assert.equal(deleteMedication('u1', med.id), true)
+  assert.equal(deleteMedication('u1', med.id), false)
+  assert.equal(listMedications('u1').length, 0)
+})
+
+test('the doctor summary windows illness, active medications and vital averages', () => {
+  upsertIllnessDay('u1', { day: '2026-12-18', symptoms: ['Husten'], cause: 'Infekt', meds: 'Tee' })
+  upsertIllnessDay('u1', { day: '2026-11-01', symptoms: ['AlteSache'] })
+  createMedication('u1', { name: 'AktivMed', dose: '5 mg', schedule: 'morgens', frequency: 'daily', startDay: '2026-12-01' })
+  createMedication('u1', { name: 'Abgelaufen', startDay: '2026-01-01', endDay: '2026-01-31' })
+  createMedication('u1', { name: 'Pausiert', active: false })
+  createMedication('u1', { name: 'ZukunftMed', startDay: '2027-01-01' })
+  run("INSERT INTO daily_metrics (uid, day, sleep_min, resting_hr, hr_avg, spo2_avg, steps, updated_at) VALUES ('u1','2026-12-18',420,55,70,97,8000,'2026-12-20T00:00:00Z')")
+  run("INSERT INTO daily_metrics (uid, day, sleep_min, resting_hr, hr_avg, spo2_avg, steps, updated_at) VALUES ('u1','2026-12-19',480,NULL,74,98,10000,'2026-12-20T00:00:00Z')")
+
+  const week = doctorSummary('u1', '7', '2026-12-20')
+  assert.equal(week.from, '2026-12-14')
+  assert.deepEqual(week.illness.map(d => d.day), ['2026-12-18'])
+  assert.deepEqual(week.medications.map(m => m.name), ['AktivMed'])
+  assert.equal(week.vitals.sleepAvgMin, 450)
+  assert.equal(week.vitals.restingHrAvg, 55)
+  assert.equal(week.vitals.hrAvg, 72)
+  assert.equal(week.vitals.spo2Avg, 97.5)
+  assert.equal(week.vitals.stepsAvg, 9000)
+  assert.equal(week.vitals.daysWithData, 2)
+
+  const month = doctorSummary('u1', 30, '2026-12-20')
+  assert.equal(month.from, '2026-11-21')
+  assert.deepEqual(month.illness.map(d => d.day), ['2026-12-18'], 'the November illness day is outside the 30-day window too')
+
+  assert.throws(() => doctorSummary('u1', '10', '2026-12-20'), /7, 14 or 30/)
+  assert.throws(() => doctorSummary('u1', '7', '20.12.2026'), /YYYY-MM-DD/)
 })
 
 test.after(() => db.close())
