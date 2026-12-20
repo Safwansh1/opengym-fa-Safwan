@@ -323,6 +323,49 @@ test('the two-stream shape is also read from rows imported before value_kind exi
   assert.equal(dm.steps, 6000, 'kind-less rows: the minute stream alone, not 6000 + 5400')
 })
 
+test('the 2026-12-20 Health Sync shape: >200/min chunk rows are a second stream, not minutes', () => {
+  // Regression (live day): one Drive file held two minute-aligned streams — sparse
+  // ~250/min chunk rows (sum 5178) plus a consecutive per-minute evening stream
+  // (sum 4941) and odd-second phone pairs (174). Summing the aligned rows counted
+  // the day twice (10119, Huawei ~6000). Per-minute counts above 200 do not occur
+  // in the normal watch stream (0 of 412 aligned rows on 18./19.12.), so when a
+  // plausible per-minute stream exists, the chunk stream is the duplicate.
+  const day = '2026-12-30'
+  const at = (h, m, s = 0) => Date.parse(`${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}Z`)
+  const rows = []
+  for (const v of [258, 250, 260, 304, 279, 265, 262, 271, 251, 279, 269, 255, 261, 274, 277, 254, 340, 269, 300]) {
+    rows.push({ metric: 'steps', startAt: at(13, rows.length), endAt: at(13, rows.length), day, value: v, unit: 'count', kind: 'delta' })
+  }
+  for (let i = 0; i < 43; i++) {
+    rows.push({ metric: 'steps', startAt: at(22, 6 + i), endAt: at(22, 6 + i), day, value: i === 0 ? 60 : i === 1 ? 62 : 112 + (i % 9), unit: 'count', kind: 'delta' })
+  }
+  rows.push({ metric: 'steps', startAt: at(0, 5, 34), endAt: at(0, 5, 34), day, value: 1, unit: 'count', kind: 'delta' })
+  rows.push({ metric: 'steps', startAt: at(0, 5, 36), endAt: at(0, 5, 36), day, value: 4, unit: 'count', kind: 'delta' })
+  importParsed({ uid: 'u1', source: 'drive', fileId: 9901, parsed: { samples: rows, workouts: [] } })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  const plausibleSum = rows.filter(r => new Date(r.startAt).getUTCSeconds() === 0 && r.value < 200).reduce((a, r) => a + r.value, 0)
+  assert.equal(dm.steps, plausibleSum, 'only the per-minute stream counts; chunk rows are the same steps again')
+  assert.ok(dm.steps < 6000 && dm.steps > 4000, 'in the Huawei ~6000 neighbourhood, not the doubled day')
+})
+
+test('a midnight total row of a few steps does not erase the day (2026-12-19 shape)', () => {
+  // Regression: parser marks a 00:00 row 'total'; a value of 21 there is that
+  // minute's count, not the day total. It must not win over the interval stream.
+  const day = '2026-12-31'
+  const rows = [
+    { metric: 'steps', startAt: Date.parse(day + 'T00:00:00Z'), endAt: Date.parse(day + 'T00:00:00Z'), day, value: 21, unit: 'count', kind: 'total' }
+  ]
+  for (let i = 0; i < 12; i++) {
+    const t = Date.parse(`${day}T10:${String(i).padStart(2, '0')}:00Z`)
+    rows.push({ metric: 'steps', startAt: t, endAt: t, day, value: 100, unit: 'count', kind: 'delta' })
+  }
+  importParsed({ uid: 'u1', source: 'drive', fileId: 9902, parsed: { samples: rows, workouts: [] } })
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 1200, 'the interval stream wins over a 21-step midnight row')
+})
+
 test('the database is keyed by uid, so a second account sees its own rows', () => {
   const n = all('SELECT day FROM daily_metrics WHERE uid = ?', 'someone-else').length
   assert.equal(n, 0)

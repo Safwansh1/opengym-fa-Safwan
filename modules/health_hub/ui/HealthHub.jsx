@@ -2899,7 +2899,7 @@ function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, calories
   const cloverTiles = [
     { label: 'Aufstehen', value: row?.wakeTime || wakeTime || '-', sub: 'Ziel 06:00', onClick: () => onOpenMetric('sleep') },
     { label: 'Trainieren', value: `${fmt(trainingMin)} Min.`, sub: `Ziel ${fmt(trainGoal)} Min.`, onClick: onOpenActivities },
-    { label: 'Aufnahme', value: `${fmt(row?.kcal_in)} kcal`, sub: caloriesTarget ? `≤ ${fmt(caloriesTarget)} kcal` : 'Kalorien heute', onClick: () => onOpenMetric('weight') },
+    { label: 'Aufnahme', value: `${fmt(row?.intakeKcal ?? row?.kcal_in)} kcal`, sub: caloriesTarget ? `≤ ${fmt(caloriesTarget)} kcal` : 'Kalorien heute', onClick: () => onOpenMetric('weight') },
     { label: 'Entspannung', value: `${breathCount} / 2`, sub: breathCount >= 2 ? 'Im Zeitplan' : 'Atemübungen heute', onClick: onOpenBreathing }
   ]
   const ringTiles = [
@@ -4306,7 +4306,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         </button>
       </Card>}
       <HeroHealth effDay={effDay} todayReal={today} row={todayRow} healthGoals={healthGoals}
-        trainingMin={effTrainingMin} caloriesTarget={overview?.target?.kcal}
+        trainingMin={effTrainingMin} caloriesTarget={overview?.nutritionTargetKcal ?? overview?.target?.kcal}
         heroMode={heroMode} onToggleHero={() => setHeroMode(m => (m === 'clover' ? 'rings' : 'clover'))}
         calOpen={calOpen} setCalOpen={setCalOpen}
         onSelectDay={d => { setSelDay(d); setSelMetric(null) }} onOpenEntry={openEntry}

@@ -10,6 +10,8 @@ import { dailyRows } from './metrics.js'
 import { strengthSessions, strengthByDay } from './strength.js'
 import { energyModel, recommend, adaptiveTdee } from './energy.js'
 import { recoverySeries, recoveryVerdict } from './recovery.js'
+import { intakeByDay } from '../nutrition/store.js'
+import { nutritionSummary } from '../nutrition/summary.js'
 
 export const DEFAULT_GOALS = {
   focus: 'maintain', targetRateKgWeek: null, proteinPerKg: null, tdeeOverride: null, targetWeightKg: null
@@ -151,7 +153,15 @@ export function overview({ uid, from, to, st, today = dayIn(Date.now(), CONFIG.t
   const tz = profile.tz || CONFIG.tz
   const daily = dailyRows(uid, from, to)
   const wakeByDay = wakeTimesByDay(uid, from, to, tz)
-  for (const row of daily) row.wakeTime = wakeByDay.get(row.day) || null
+  // One intake for every surface: the meals Stay Fit logged, else the imported kcal_in
+  // total — never both summed. The four-leaf tile read kcal_in alone and showed "-"
+  // on a day with 420 kcal of logged meals (2026-12-20).
+  const intakeMap = new Map(intakeByDay(uid, from, to).map(r => [r.day, r.kcal]))
+  for (const row of daily) {
+    row.wakeTime = wakeByDay.get(row.day) || null
+    const meals = intakeMap.get(row.day)
+    row.intakeKcal = meals > 0 ? meals : (row.kcal_in ?? null)
+  }
   const weight = currentWeight(st, daily)
 
   const fromIso = dayStartIso(from, tz)
@@ -200,6 +210,14 @@ export function overview({ uid, from, to, st, today = dayIn(Date.now(), CONFIG.t
   }
 
   const todayRow = dailyByDay.get(today) || { day: today, wakeTime: wakeByDay.get(today) || null }
+  // The Stay Fit budget target (custom kcalTarget or the nutrition model), so the
+  // four-leaf tile shows the same goal as the Stay Fit card instead of the overview
+  // energy model's (2207 vs 1803 on 2026-12-20). Best-effort like the widgets.
+  let nutritionTargetKcal = null
+  try {
+    const ns = nutritionSummary({ uid, day: today, st, tz })
+    nutritionTargetKcal = ns?.target?.kcal != null ? Math.round(Number(ns.target.kcal)) : null
+  } catch { nutritionTargetKcal = null }
   const todayStrength = strength.filter(s => s.day === today)
   const todayEnergy = energyModel({
     profile, weightKg, daily: todayRow, importedWorkouts: imported.filter(w => dayIn(Date.parse(w.start_at), tz) === today),
@@ -223,6 +241,7 @@ export function overview({ uid, from, to, st, today = dayIn(Date.now(), CONFIG.t
     importedWorkouts: imported,
     energy: todayEnergy,
     target: todayTarget,
+    nutritionTargetKcal,
     recoveryToday: todayRecovery,
     recoveryVerdict: recoveryVerdict(todayRecovery),
     adaptive,

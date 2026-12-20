@@ -241,6 +241,16 @@ function primaryStreamSum(rows) {
   const aligned = rows.filter(r => new Date(r.start_at).getUTCSeconds() === 0)
   // Null when there is no dominant minute-aligned stream to prefer.
   if (aligned.length < 10 || aligned.length === rows.length) return null
+  // Two minute-aligned streams in one file (2026-12-20, live): sparse chunk rows of
+  // 250+ steps stamped on a minute — a per-minute count no tracker writes (the normal
+  // watch stream never exceeds ~200/min; 0 of 412 aligned rows on 18./19.12. did) —
+  // beside a plausible per-minute stream. The chunks are the same steps a second time
+  // (10,119 materialised for a ~6,000 day), so the plausible stream alone is the day.
+  const chunks = aligned.filter(r => Number(r.value) > 200)
+  const plausible = aligned.filter(r => Number(r.value) <= 200)
+  if (chunks.length && plausible.length >= 10) {
+    return plausible.reduce((a, r) => a + Number(r.value), 0)
+  }
   const span = list => {
     const times = list.map(r => new Date(r.start_at).getTime()).filter(Number.isFinite)
     return times.length > 1 ? Math.max(...times) - Math.min(...times) : 0
@@ -261,7 +271,14 @@ function dedupeOneSource(rows = []) {
     else if (r.value_kind === 'delta') deltas.push(r)
     else legacy.push(r)
   }
-  if (totals.length) return Math.max(...totals)
+  if (totals.length) {
+    const maxTotal = Math.max(...totals)
+    // A 'total' row must be in the day's magnitude. The parser marks a 00:00 row total
+    // (midnight-only heuristic), and its few steps (21 on 2026-12-19) once erased a
+    // whole day of intervals. A real day total is in the intervals' own magnitude.
+    const intervalSum = [...deltas, ...legacy].reduce((a, r) => a + Number(r.value), 0)
+    if (!intervalSum || maxTotal >= intervalSum * 0.5) return maxTotal
+  }
   if (legacy.length) {
     const vals = legacy.map(r => Number(r.value))
     const sum = vals.reduce((a, b) => a + b, 0)

@@ -105,6 +105,28 @@ test('a target weight is stored with the goals and range-checked', async () => {
   assert.equal(goalsOf('u1').targetWeightKg, null)
 })
 
+test('overview intake unifies meals and imported kcal_in, with the nutrition target', async () => {
+  // Regression (2026-12-20): Stay Fit showed 420 kcal from the meals table while the
+  // four-leaf tile read daily_metrics.kcal_in (null, no meals materialised there) and
+  // showed "- kcal" with a different target. The overview now carries the intake the
+  // same way Stay Fit computes it: meals when logged, kcal_in samples otherwise.
+  const { createMeal } = await import('../src/nutrition/store.js')
+  const day = '2026-12-15'
+  runSql("INSERT INTO daily_metrics (uid, day, steps, updated_at) VALUES ('u1', ?, 5000, '2026-12-16T00:00:00.000Z')", day)
+  createMeal('u1', { day, slot: 'lunch', name: 'Testessen', kcal: 420, protein_g: 20, carbs_g: 40, fat_g: 10 })
+  const out = overview({ uid: 'u1', from: day, to: day, st, today: day })
+  const row = out.daily.find(r => r.day === day)
+  assert.equal(row.intakeKcal, 420)
+  assert.equal(typeof out.nutritionTargetKcal, 'number')
+  assert.ok(out.nutritionTargetKcal > 0)
+
+  // Without meals, an imported kcal_in day still shows its imported value (never both summed).
+  const day2 = '2026-12-16'
+  runSql("INSERT INTO daily_metrics (uid, day, steps, kcal_in, updated_at) VALUES ('u1', ?, 6000, 700, '2026-12-17T00:00:00.000Z')", day2)
+  const out2 = overview({ uid: 'u1', from: day2, to: day2, st, today: day2 })
+  assert.equal(out2.daily.find(r => r.day === day2).intakeKcal, 700)
+})
+
 test('an implausible birth year or height is refused, not stored', async () => {
   const { saveGoals, goalsOf } = await import('../src/health/summary.js')
   saveGoals('u1', { focus: 'maintain', birthYear: 1800, heightCm: 50, sex: 'robot' })
