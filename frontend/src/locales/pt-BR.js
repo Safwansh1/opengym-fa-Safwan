@@ -390,7 +390,6 @@ export const PT_BR_OVERRIDES = {
   "Your first month on the books here. Welcome in.": "Seu primeiro mês nos nossos livros. Bem-vindo.",
   "Your month in openGym": "Seu mês no openGym",
   "openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "O openGym pede ao Apple Health o seu sono, a frequência cardíaca em repouso, a variabilidade cardíaca e os passos. Permita os que quiser. Eles ficam neste celular, no arquivo do próprio openGym, e nunca vão para um servidor.",
-  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "O openGym pede ao Health Connect o seu sono, a frequência cardíaca em repouso, a variabilidade cardíaca e os passos. Permita os que quiser. Eles ficam neste celular, no arquivo do próprio openGym, e nunca vão para um servidor.",
   "{0} RIR": "{0} RIR",
   "{0} RPE": "{0} RPE",
   "{0} fewer than {1}. Some months are like that.": "{0} a menos que em {1}. Tem mês que é assim.",

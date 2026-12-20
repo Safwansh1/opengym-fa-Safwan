@@ -15,6 +15,7 @@ import { DEMO } from '../lib/demo.js'
 import { askAddDeviceData, menuSheet } from '../sheets.jsx'
 import { ConnectSheet, CfAccessSheet } from '../views/MobileOnboarding.jsx'
 import { passwordOn, openPasswordSignIn } from './PasswordAuth.jsx'
+import { syncHealthIngest } from '../lib/health-sync.js'
 import { Section, Row, Button } from './ui.jsx'
 
 const ui = () => useUI.getState()
@@ -110,8 +111,11 @@ export function connectionView(sync, { mobile = MOBILE, online = isOnline(), off
 export const actionLabel = view => (view.label !== undefined ? view.label : ({ retry: t('Try again'), pair: t('Pair again'), signin: t('Sign in'), connect: t('Connect') })[view.action] || null)
 
 // "Sync now": whatever is waiting goes, the server's copy is checked, and the answer is said.
+// The phone's Health Connect ingest (steps, heart rate, sleep to the Health Hub) rides along:
+// its buffer flushes with the same tap, and stays buffered when the server says wait (429).
 export async function syncNowWithToast() {
   const sync = await useStore.getState().syncNow()
+  await syncHealthIngest(() => useStore.getState().S, { manual: true }).catch(() => {})
   const view = connectionView(sync)
   if (view) toast(view.line)
   return sync

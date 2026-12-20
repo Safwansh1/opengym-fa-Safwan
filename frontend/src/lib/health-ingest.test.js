@@ -1,0 +1,77 @@
+// The ingest builder (lib/health-ingest.js): the plugin's records become server samples with a
+// key that survives a re-read, sleep counts only the asleep part of a session, and the queue
+// merges by key instead of growing a duplicate for every sync.
+import { describe, it, expect } from 'vitest'
+import { buildIngestSamples, asleepMinutes, batchesOf, mergeIngestQueue, INGEST_SOURCE } from './health-ingest.js'
+
+const at = (iso, h, m = 0) => new Date(`${iso}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).getTime()
+
+describe('buildIngestSamples', () => {
+  it('turns step intervals into delta samples keyed by their record id', () => {
+    const out = buildIngestSamples({
+      steps: [{ start: at('2026-12-19', 8), end: at('2026-12-19', 8, 5), count: 321, id: 'rec-1', origin: 'com.google.android.apps.healthdata' }]
+    })
+    expect(out).toEqual([{
+      metric: 'steps', start_at: new Date(at('2026-12-19', 8)).toISOString(),
+      end_at: new Date(at('2026-12-19', 8, 5)).toISOString(), value: 321, unit: 'count',
+      source: INGEST_SOURCE, value_kind: 'delta', idempotency_key: 'hc-steps:rec-1'
+    }])
+  })
+
+  it('keys heart-rate samples by record and time, and leaves implausible beats out', () => {
+    const out = buildIngestSamples({
+      heartRate: [
+        { t: at('2026-12-19', 9), bpm: 88, id: 'hr-1', origin: 'com.garmin.android.apps.connectmobile' },
+        { t: at('2026-12-19', 9, 1), bpm: 9, id: 'hr-1', origin: 'com.garmin.android.apps.connectmobile' },
+        { t: at('2026-12-19', 9, 2), bpm: 400, id: 'hr-1', origin: 'com.garmin.android.apps.connectmobile' }
+      ]
+    })
+    expect(out).toHaveLength(1)
+    expect(out[0].metric).toBe('heart_rate')
+    expect(out[0].value_kind).toBe('delta')
+    expect(out[0].idempotency_key).toBe(`hc-heart-rate:hr-1:${at('2026-12-19', 9)}`)
+  })
+
+  it('counts sleep as asleep minutes: the span minus its awake stretches, night crossing midnight', () => {
+    const session = {
+      start: at('2026-12-16', 23), end: at('2026-12-17', 7), id: 'sleep-1', origin: 'com.example.watch',
+      awake: [[at('2026-12-17', 3), at('2026-12-17', 3, 30)]]
+    }
+    expect(asleepMinutes(session)).toBe(450)
+    const out = buildIngestSamples({ sleep: [session] })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({
+      metric: 'sleep', value: 450, unit: 'min', value_kind: 'total', idempotency_key: 'hc-sleep:sleep-1'
+    })
+    // The payload keeps the true session span; the wake day is the server's to derive.
+    expect(out[0].start_at).toBe(new Date(at('2026-12-16', 23)).toISOString())
+    expect(out[0].end_at).toBe(new Date(at('2026-12-17', 7)).toISOString())
+  })
+
+  it('falls back to origin and times when a record has no id, and skips empty values', () => {
+    const out = buildIngestSamples({
+      steps: [
+        { start: at('2026-12-19', 8), end: at('2026-12-19', 8), count: 10, origin: 'com.example.steps' },
+        { start: at('2026-12-19', 9), end: at('2026-12-19', 10), count: 0, origin: 'com.example.steps' }
+      ],
+      sleep: [{ start: at('2026-12-19', 1), end: at('2026-12-19', 2), awake: [[at('2026-12-19', 1), at('2026-12-19', 2)]] }]
+    })
+    expect(out).toEqual([])
+  })
+})
+
+describe('queue', () => {
+  it('merges by idempotency key: a re-read replaces, never duplicates', () => {
+    const a = { idempotency_key: 'hc-steps:1', value: 10 }
+    const a2 = { idempotency_key: 'hc-steps:1', value: 12 }
+    const b = { idempotency_key: 'hc-steps:2', value: 5 }
+    expect(mergeIngestQueue([a], [a2, b])).toEqual([a2, b])
+    expect(mergeIngestQueue(null, null)).toEqual([])
+    expect(mergeIngestQueue([a, b, a2], [], 2)).toEqual([a2, b])
+  })
+
+  it('batches in order', () => {
+    expect(batchesOf([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]])
+    expect(batchesOf([], 2)).toEqual([])
+  })
+})

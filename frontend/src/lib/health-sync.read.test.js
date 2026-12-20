@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // object and an `apply` that runs the change on it (as useStore's update does).
 const h = vi.hoisted(() => {
   vi.stubEnv('VITE_MOBILE', '1')
-  return { files: new Map(), calls: [], platform: 'android', granted: { heartRate: true, weight: true }, hr: [], weights: [], fail: null }
+  return { files: new Map(), calls: [], platform: 'android', granted: { heartRate: true, weight: true }, hr: [], weights: [], fail: null, ingest: null, ingestMode: 'ok' }
 })
 
 vi.mock('@capacitor/filesystem', () => ({
@@ -48,11 +48,28 @@ vi.mock('@capacitor/core', () => ({
       if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
       return h.vitals || {}
     },
+    readIngest: async arg => {
+      h.calls.push(['readIngest', arg])
+      if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
+      return h.ingest || { steps: [], heartRate: [], sleep: [] }
+    },
     write: async () => { h.calls.push(['write']) },
     remove: async () => {},
     openSettings: async () => {},
     setEnabled: async () => {},
   }),
+}))
+// The ingest flush (lib/health-sync.js imports api() lazily for it): recorded, and failing the
+// way the server does — 429 with a retryAfter in the body, 401 when the session is gone.
+vi.mock('./api.js', () => ({
+  api: async (path, opts) => {
+    const body = JSON.parse(opts.body)
+    h.calls.push(['api', path, body.samples])
+    if (h.ingestMode === '429') throw Object.assign(new Error('too many'), { status: 429, data: { retryAfter: 42 } })
+    if (h.ingestMode === '401') throw Object.assign(new Error('not signed in'), { status: 401, data: {} })
+    if (h.ingestMode === 'fail') throw Object.assign(new Error('down'), { status: 500, data: {} })
+    return { ok: true, inserted: body.samples.length, duplicates: 0, rejected: [] }
+  },
 }))
 
 // 20:00 on the 15th on the machine's clock: a weigh-in's day is the local one, so the fixture
@@ -71,7 +88,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.resetModules()
-  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null
+  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.ingest = null; h.ingestMode = 'ok'
   S = { unit: 'kg', workouts: [workout('w1')], bodyweight: [] }
   applied = 0
   hs = await import('./health-sync.js')
@@ -302,5 +319,72 @@ describe('vitals (v1.4.5)', () => {
   it('turns down when none of the four was allowed', async () => {
     h.granted = { heartRate: false, weight: false, vitals: false }
     expect((await hs.enableRead('vitals', getState, { apply })).reason).toBe('denied')
+  })
+})
+
+describe('server ingest (Health Hub MVP)', () => {
+  const ingestData = () => ({
+    steps: [{ start: NOW - 3600e3, end: NOW - 3540e3, count: 420, id: 'steps-1', origin: 'com.google.android.apps.healthdata' }],
+    heartRate: [{ t: NOW - 1800e3, bpm: 76, id: 'hr-1', origin: 'com.garmin.android.apps.connectmobile' }],
+    sleep: [{ start: NOW - 9 * 3600e3, end: NOW - 3600e3, id: 'sleep-1', origin: 'com.example.watch', awake: [] }]
+  })
+  const posts = () => h.calls.filter(c => c[0] === 'api')
+
+  it('reads the first window, posts steps, heart rate and sleep, and empties the buffer', async () => {
+    await hs.enableRead('vitals', getState, { apply })
+    h.ingest = ingestData()
+    const out = await hs.syncHealthIngest(getState, { now: NOW })
+    expect(reads('readIngest')[0][1]).toEqual({ from: NOW - hs.INGEST_FIRST_MS, to: NOW })
+    expect(posts()).toHaveLength(1)
+    expect(posts()[0][1]).toBe('/health-hub/api/ingest')
+    expect(posts()[0][2].map(x => x.metric)).toEqual(['steps', 'heart_rate', 'sleep'])
+    expect(posts()[0][2].map(x => x.idempotency_key)).toEqual([
+      'hc-steps:steps-1', `hc-heart-rate:hr-1:${NOW - 1800e3}`, 'hc-sleep:sleep-1'
+    ])
+    expect(out.ingestQueue).toEqual([])
+    expect(out.ingestCursor).toBe(NOW)
+    expect(file().ingestCursor).toBe(NOW)
+  })
+
+  it('keeps the buffer on a 429, honours Retry-After automatically, and a manual retry sends the same keys', async () => {
+    await hs.enableRead('vitals', getState, { apply })
+    h.ingest = ingestData()
+    h.ingestMode = '429'
+    const first = await hs.syncHealthIngest(getState, { now: NOW })
+    expect(first.ingestError).toBe('rate-limited')
+    expect(first.ingestQueue).toHaveLength(3)
+    expect(first.ingestRetryAt).toBe(NOW + 42000)
+    expect(first.ingestCursor).toBe(0)
+    // Automatic sync inside the wait: no new read, no new post.
+    await hs.syncHealthIngest(getState, { now: NOW + 1000 })
+    expect(reads('readIngest')).toHaveLength(1)
+    expect(posts()).toHaveLength(1)
+    // Manual Sync now after the wait: the re-read merges by key (still 3), then posts once.
+    vi.setSystemTime(NOW + 43000)
+    h.ingestMode = 'ok'
+    const second = await hs.syncHealthIngest(getState, { manual: true, now: NOW + 43000 })
+    expect(second.ingestQueue).toEqual([])
+    expect(second.ingestCursor).toBe(NOW + 43000)
+    expect(posts()).toHaveLength(2)
+    expect(posts()[1][2].map(x => x.idempotency_key)).toEqual(posts()[0][2].map(x => x.idempotency_key))
+  })
+
+  it('keeps the buffer when the server refuses the session, and says so', async () => {
+    await hs.enableRead('vitals', getState, { apply })
+    h.ingest = ingestData()
+    h.ingestMode = '401'
+    const out = await hs.syncHealthIngest(getState, { now: NOW })
+    expect(out.ingestError).toBe('auth')
+    expect(out.ingestQueue).toHaveLength(3)
+    expect(out.ingestCursor).toBe(0)
+  })
+
+  it('does nothing without a read switch on', async () => {
+    h.ingest = ingestData()
+    await hs.loadHealth()
+    const out = await hs.syncHealthIngest(getState, { now: NOW })
+    expect(reads('readIngest')).toHaveLength(0)
+    expect(posts()).toHaveLength(0)
+    expect(out.ingestQueue).toEqual([])
   })
 })

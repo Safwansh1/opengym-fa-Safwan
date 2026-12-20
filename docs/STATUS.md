@@ -11,6 +11,14 @@ Jede Aussage ist an einen Commit oder eine Config-Stelle gebunden; die Bug-Verl�
 - Quellen: Google-Drive-Ordner (Service-Account, read-only) und lokaler Ordner (`HEALTH_LOCAL_DIR`). Beide sind nur aktiv, wenn in `.env` gesetzt; der Scheduler loggt sonst „idle“.
 - Fingerzeige in der UI: `GET /wear`-Status plus Sync-Diagnose (Quelle + Zeitstempel des letzten Imports) in den Verbindungen; „Jetzt synchronisieren“ im Health Hub und Auto-Refresh beim Sichtbarwerden.
 
+### Health Connect Ingest (Handy → Server, MVP)
+
+- `POST /health-hub/api/ingest` nimmt Schritte, Herzfrequenz und Schlaf aus Health Connect (Android) entgegen; Quelle `health_connect`, je Sample ein `idempotency_key`, der als `external_id` in `samples` landet. Ein Retry (z. B. nach Absturz zwischen Server-Antwort und Handy-Puffer) ist ein Duplikat, kein zweiter Messwert.
+- Auth wie alle Health-Hub-Routen: Session-Cookie oder gepaartes Handy-Bearer über den Core. Der lesende Widget-/Kalender-Feed-Token und `ogt_`-API-Token werden mit klarer `403`-Meldung abgewiesen (kein Ingest-Recht), ohne Session `401`. Limit: 60 Anfragen/Minute pro Konto, darüber `429` mit `Retry-After`; Batch max. 1000 Samples.
+- Tageswerte (`rebuildDay`): Schritte pro Quelle dedupliziert (vollste Quelle gewinnt, Drive + Handy zählen nie doppelt); Schlaf zählt pro Quelle die Sessions zusammen (Nacht + Nickerchen), über Quellen gewinnt die vollste — dieselbe Nacht aus Drive und Health Connect zählt einmal. Schlaf gehört zum Aufwacht-Tag in `HEALTH_TZ`.
+- Handy: `readIngest` im Health-Connect-Plugin (nur was freigegeben ist), JS baut stabile Keys aus den Record-IDs, puffert nicht bestätigte Batches in `opengym-health.json` und sendet in 500er-Batches. Trigger: App-Start, Rückkehr in den Vordergrund und „Sync now“ (Server-Bereich und Health-Connect-Karte). Kein Hintergrund-Job im MVP. Erst-Sync liest 24 h zurück, danach Cursor −5 min, max. 7 Tage zurück. Gesteuert über die bestehenden Schalter „Vitalwerte“ bzw. „Herzfrequenz von der Uhr“.
+- Grenzen: nur Android (kein Apple-Health-Ingest), nur Schritte/Herzfrequenz/Schlaf (keine HRV, kein Ruhepuls, keine Schlafphasen), keine nachträgliche Korrektur bereits bestätigter Samples (gleicher Key = Duplikat), kein 15–30-min-WorkManager. Drive/lokaler Ordner/Upload bleiben unverändert daneben.
+
 ### Schritte & Aktivität (korrekt, 1× pro Tag)
 
 - `value_kind` unterscheidet Tages-Summe (`total`) vom Intervall (`delta`); der Tages-Rebuild zählt pro Quelle und Datei (`modules/health_hub/src/sync/importer.js`, Migration `018_sample_value_kind.sql`).

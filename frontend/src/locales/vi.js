@@ -1,5 +1,9 @@
 // Vietnamese UI strings. Generated for openGym.
 export default {
+  // --- Health Connect ingest (Health Hub MVP) ---
+  "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.": "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.",
+  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.": "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.",
+  "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.": "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Đồng hồ",
   "Set once": "Đặt một lần",
@@ -5174,7 +5178,6 @@ export default {
   "Your first month on the books here. Welcome in.": "Tháng đầu tiên của bạn trong sổ sách. Chào mừng.",
   "Your month in openGym": "Tháng của bạn trong openGym",
   "openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym xin Apple Health dữ liệu giấc ngủ, nhịp tim khi nghỉ, biến thiên nhịp tim và số bước của bạn. Cho phép những gì bạn muốn. Chúng ở lại trên điện thoại này, trong tệp riêng của openGym, và không bao giờ lên máy chủ.",
-  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym xin Health Connect dữ liệu giấc ngủ, nhịp tim khi nghỉ, biến thiên nhịp tim và số bước của bạn. Cho phép những gì bạn muốn. Chúng ở lại trên điện thoại này, trong tệp riêng của openGym, và không bao giờ lên máy chủ.",
   "{0} RIR": "{0} RIR",
   "{0} RPE": "{0} RPE",
   "{0} fewer than {1}. Some months are like that.": "Ít hơn {1} {0} buổi. Có những tháng như vậy.",

@@ -1,5 +1,9 @@
 // German UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  // --- Health Connect ingest (Health Hub MVP) ---
+  "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.": "Für die Tagesform-Karte in der Statistik und deinen Check-in. Schritte, Herzfrequenz und Schlaf gehen beim Öffnen der App oder per „Sync now“ auch an das Health Hub deines Servers.",
+  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.": "openGym fragt Health Connect nach Schlaf, Ruhepuls, Herzratenvariabilität und Schritten. Erlaube, was du magst. Sie bleiben auf diesem Handy, in openGyms eigener Datei. Schritte, Herzfrequenz und Schlaf gehen beim Synchronisieren auch an das Health Hub deines Servers.",
+  "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.": "Schritte, Herzfrequenz und Schlaf aus Health Connect gehen beim Öffnen der App oder per „Sync now“ auch an das Health Hub deines Servers. Dateien aus Drive oder Uploads funktionieren wie bisher.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Uhren",
   "Set once": "Einmal einstellen",
@@ -5228,7 +5232,6 @@ export default {
   "Your first month on the books here. Welcome in.": "Dein erster Monat hier im Buch. Willkommen.",
   "Your month in openGym": "Dein Monat in openGym",
   "openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym fragt Apple Health nach deinem Schlaf, Ruhepuls, deiner Herzfrequenzvariabilität und deinen Schritten. Erlaube, was du magst. Die Werte bleiben auf diesem Handy, in openGyms eigener Datei, und gehen nie an einen Server.",
-  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym fragt Health Connect nach deinem Schlaf, Ruhepuls, deiner Herzfrequenzvariabilität und deinen Schritten. Erlaube, was du magst. Die Werte bleiben auf diesem Handy, in openGyms eigener Datei, und gehen nie an einen Server.",
   "{0} RIR": "{0} RIR",
   "{0} RPE": "{0} RPE",
   "{0} fewer than {1}. Some months are like that.": "{0} weniger als im {1}. Manche Monate sind so.",

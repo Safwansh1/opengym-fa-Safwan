@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, forwardRef, useSyncExternalStore } from 'r
 import { useNavigate, useParams, useLocation, Navigate } from 'react-router-dom'
 import { useStore, DEF, hasData } from '../store/useStore.js'
 import { readWatchPrefs, writeWatchPrefs } from '../lib/watch-settings.js'
-import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead, allowBirthDate } from '../lib/health-sync.js'
+import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead, allowBirthDate, syncHealthIngest } from '../lib/health-sync.js'
 import { phoneSessionSupported } from '../lib/phone-workout.js'
 import { workoutControls } from '../lib/workout-controls.js'
 import { speedUnitOf } from '../lib/speed.js'
@@ -2275,15 +2275,27 @@ function HealthConnectCard({ S, toast, android, page = false }) {
       {/* Vitals (v1.4.5, lib/vitals.js): what the Daily form card and the check-in use. Explained
           before the system's own dialog, which asks for each of the four on its own. */}
       <Row icon="moon" iconTint="var(--indigo)" title={t('Sleep, resting heart rate, HRV and steps')}
-        subtitle={t('For the Daily form card in Stats and your check-in. Read on this phone only, never sent anywhere.')}>
+        subtitle={ios
+          ? t('For the Daily form card in Stats and your check-in. Read on this phone only, never sent anywhere.')
+          : t('For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.')}>
         <Switch checked={!!h.readVitals} disabled={busy} onChange={v => (v
           ? confirmSheet({ title: t('Read your vitals?'),
             message: ios
               ? t('openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.')
-              : t('openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.'),
+              : t('openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.'),
             confirmText: t('Continue'), onConfirm: () => toggleRead('vitals')(true) })
           : toggleRead('vitals')(false))} />
       </Row>
+      {/* Health Hub ingest (Android MVP): the same permissions, pushed on app open and on
+          Sync now, buffered on this phone until the server takes them. The Drive and upload
+          paths in the Health Hub keep working as before, beside this one. */}
+      {!ios && (h.readVitals || h.readHr) && <Row icon="reset" iconTint="var(--acc)" title={t('Sync now')}
+        subtitle={h.ingestError === 'auth'
+          ? t('This phone is not connected to a server.')
+          : (Array.isArray(h.ingestQueue) && h.ingestQueue.length
+            ? t('Not on your server yet: {0}', h.ingestQueue.length)
+            : t('Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.'))}
+        onClick={() => syncHealthIngest(getState, { manual: true }).catch(() => {})} />}
       {/* Sport (v1.4.5, gm-hooks, lib/activities.js): runs, rides and matches other apps saved,
           as activities in the calendar and the recovery map. openGym's own workouts stay out. */}
       <Row icon="figureRun" iconTint="var(--blue)" title={t('Runs, rides and matches from other apps')}

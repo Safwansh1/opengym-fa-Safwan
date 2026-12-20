@@ -1,5 +1,9 @@
 // Bengali UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  // --- Health Connect ingest (Health Hub MVP) ---
+  "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.": "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.",
+  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.": "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.",
+  "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.": "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "ঘড়ি",
   "Set once": "একবার সেট করুন",
@@ -5287,7 +5291,6 @@ export default {
   "Your first month on the books here. Welcome in.": "আমাদের খাতায় তোমার প্রথম মাস। স্বাগতম।",
   "Your month in openGym": "openGym-এ তোমার মাস",
   "openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym Apple Health-এর কাছে তোমার ঘুম, বিশ্রামের হৃদস্পন্দন, হৃদস্পন্দনের তারতম্য আর পদক্ষেপ চায়। যেগুলো চাও অনুমতি দাও। এগুলো এই ফোনেই, openGym-এর নিজের ফাইলে থাকে, কখনো কোনো সার্ভারে যায় না।",
-  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym Health Connect-এর কাছে তোমার ঘুম, বিশ্রামের হৃদস্পন্দন, হৃদস্পন্দনের তারতম্য আর পদক্ষেপ চায়। যেগুলো চাও অনুমতি দাও। এগুলো এই ফোনেই, openGym-এর নিজের ফাইলে থাকে, কখনো কোনো সার্ভারে যায় না।",
   "{0} RIR": "{0} RIR",
   "{0} RPE": "{0} RPE",
   "{0} fewer than {1}. Some months are like that.": "{1}-এর চেয়ে {0} কম। কিছু মাস এমনই হয়।",

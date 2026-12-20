@@ -1,5 +1,9 @@
 // Thai UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  // --- Health Connect ingest (Health Hub MVP) ---
+  "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.": "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.",
+  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.": "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.",
+  "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.": "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "นาฬิกา",
   "Set once": "ตั้งครั้งเดียว",
@@ -5219,7 +5223,6 @@ export default {
   "Your first month on the books here. Welcome in.": "เดือนแรกของคุณในบันทึกของเรา ยินดีต้อนรับ",
   "Your month in openGym": "เดือนของคุณใน openGym",
   "openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym จะขอข้อมูลการนอน ชีพจรขณะพัก ความแปรปรวนของอัตราการเต้นของหัวใจ และก้าวเดินจาก Apple Health อนุญาตเฉพาะที่คุณต้องการ ข้อมูลอยู่บนโทรศัพท์เครื่องนี้ ในไฟล์ของ openGym เอง และไม่ไปที่เซิร์ฟเวอร์เลย",
-  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "openGym จะขอข้อมูลการนอน ชีพจรขณะพัก ความแปรปรวนของอัตราการเต้นของหัวใจ และก้าวเดินจาก Health Connect อนุญาตเฉพาะที่คุณต้องการ ข้อมูลอยู่บนโทรศัพท์เครื่องนี้ ในไฟล์ของ openGym เอง และไม่ไปที่เซิร์ฟเวอร์เลย",
   "{0} RIR": "{0} RIR",
   "{0} RPE": "{0} RPE",
   "{0} fewer than {1}. Some months are like that.": "น้อยกว่า {1} อยู่ {0} บางเดือนก็เป็นแบบนี้",

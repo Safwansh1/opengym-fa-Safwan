@@ -1,0 +1,100 @@
+// The phone ingest's own decisions (the Health Hub MVP, POST /health-hub/api/ingest): what the
+// Android plugin's readIngest hands over becomes samples the server accepts, each with a stable
+// idempotency key built from the Health Connect record it came from. The same record read again
+// on the next sync builds the same key, so the server stores it once however often the phone
+// re-sends it. The sending, buffering and retrying live in lib/health-sync.js; the server-side
+// validation and dedupe in modules/health_hub/src/sync/ingest.js.
+//
+// The plugin's shape (HealthConnectPlugin.readIngest, HealthRead.java):
+//   steps:     [{ start, end, count, id, origin }]        one interval of counted steps
+//   heartRate: [{ t, bpm, id, origin }]                   one sample of its record
+//   sleep:     [{ start, end, id, origin, awake: [[s, e]] }]  a session and its awake stretches
+//
+// Steps go as 'delta' intervals and sleep as the session's 'total' of asleep minutes (the span
+// minus the awake stretches), so the server's per-source day rebuild counts the day once and a
+// nap simply adds inside its own source. implausible values are left out here already; the
+// server checks again.
+import { unionOf, minus } from './vitals.js'
+
+export const INGEST_SOURCE = 'health_connect'
+export const INGEST_BATCH = 500
+export const INGEST_QUEUE_MAX = 20000
+
+const STEPS_MAX = 200000
+const HR_RANGE = [20, 250]
+const SLEEP_MAX_MIN = 16 * 60
+
+const iso = ms => new Date(ms).toISOString()
+const keyFor = (kind, rec, tail) =>
+  `hc-${kind}:${rec?.id ? String(rec.id) : `${rec?.origin || 'unknown'}:${tail}`}`
+
+/** Asleep minutes of one sleep session: its span as a union (overlapping sessions from two
+ * trackers never add up inside one record either), minus the awake stretches. */
+export function asleepMinutes(session) {
+  const s = Number(session?.start), e = Number(session?.end)
+  if (!(e > s)) return 0
+  const awake = (Array.isArray(session?.awake) ? session.awake : [])
+    .map(([a, b]) => [Number(a), Number(b)]).filter(([a, b]) => b > a)
+  const spans = minus([[s, e]], unionOf(awake))
+  return Math.round(spans.reduce((sum, [a, b]) => sum + (b - a), 0) / 60000)
+}
+
+/**
+ * The plugin's readIngest answer as ingest samples. Records without a usable value are left
+ * out; order is steps, heart rate, sleep, each in the plugin's order.
+ */
+export function buildIngestSamples(raw = {}) {
+  const out = []
+  for (const r of Array.isArray(raw?.steps) ? raw.steps : []) {
+    const start = Number(r?.start), end = Number(r?.end), count = Math.round(Number(r?.count))
+    if (!(end > start) || !(count > 0) || count > STEPS_MAX) continue
+    out.push({
+      metric: 'steps', start_at: iso(start), end_at: iso(end), value: count, unit: 'count',
+      source: INGEST_SOURCE, value_kind: 'delta',
+      idempotency_key: keyFor('steps', r, `${start}-${end}-${count}`)
+    })
+  }
+  for (const r of Array.isArray(raw?.heartRate) ? raw.heartRate : []) {
+    const t = Number(r?.t), bpm = Number(r?.bpm)
+    if (!(t > 0) || !(bpm >= HR_RANGE[0] && bpm <= HR_RANGE[1])) continue
+    out.push({
+      metric: 'heart_rate', start_at: iso(t), end_at: iso(t), value: bpm, unit: 'bpm',
+      source: INGEST_SOURCE, value_kind: 'delta',
+      // One record holds many samples: the time belongs in the key, or they would collide.
+      idempotency_key: r?.id ? `hc-heart-rate:${r.id}:${t}` : keyFor('heart-rate', r, `${t}-${bpm}`)
+    })
+  }
+  for (const r of Array.isArray(raw?.sleep) ? raw.sleep : []) {
+    const minutes = asleepMinutes(r)
+    if (!(minutes > 0) || minutes > SLEEP_MAX_MIN) continue
+    out.push({
+      metric: 'sleep', start_at: iso(Number(r.start)), end_at: iso(Number(r.end)), value: minutes, unit: 'min',
+      source: INGEST_SOURCE, value_kind: 'total',
+      idempotency_key: keyFor('sleep', r, `${r.start}-${r.end}`)
+    })
+  }
+  return out
+}
+
+/** `list` in slices of `size`, in order. */
+export function batchesOf(list, size = INGEST_BATCH) {
+  const out = []
+  const step = Math.max(1, Math.floor(size) || INGEST_BATCH)
+  for (let i = 0; i < list.length; i += step) out.push(list.slice(i, i + step))
+  return out
+}
+
+/**
+ * The buffered backlog with `incoming` merged in, keyed by idempotency_key (a re-read record
+ * replaces its buffered copy, never duplicates it). Capped at `cap`: the oldest go first, a
+ * backlog that large means the server has been unreachable for a very long time.
+ */
+export function mergeIngestQueue(queued, incoming, cap = INGEST_QUEUE_MAX) {
+  const byKey = new Map()
+  for (const s of [...(queued || []), ...(incoming || [])]) {
+    const key = s?.idempotency_key
+    if (typeof key === 'string' && key) byKey.set(key, s)
+  }
+  const merged = [...byKey.values()]
+  return merged.length > cap ? merged.slice(-cap) : merged
+}

@@ -83,6 +83,7 @@ import org.json.JSONException;
  *   await HC.readWeights({ since });        // { records: [{ t, kg, id, origin, clientId }] }
  *   await HC.readBody({ since });           // { records: [{ kind, t, v, id, origin, clientId }] } (v1.4.5)
  *   await HC.readVitals({ from: 'YYYY-MM-DD' });  // { sleep, rhr, hrv, steps, hrvKind } (v1.4.5, lib/vitals.js)
+ *   await HC.readIngest({ from, to });            // { steps, heartRate, sleep } with record ids (lib/health-ingest.js)
  *   await HC.readWorkouts({ since });       // { records: [{ id, sport, start, end, title, origin, clientId }] } (v1.4.5, lib/activities.js)
  * Foreground only: no READ_HEALTH_DATA_IN_BACKGROUND. Without READ_HEALTH_DATA_HISTORY Health
  * Connect gives 30 days back from the first grant, plenty for the workout just done; weigh-ins
@@ -495,6 +496,84 @@ public class HealthConnectPlugin extends Plugin {
                 out.put("hrv", hrv);
                 out.put("steps", steps);
                 out.put("hrvKind", "rmssd");
+                call.resolve(out);
+            } catch (SecurityException e) {
+                call.reject(e.getMessage(), "permission");
+            } catch (Throwable e) {
+                call.reject(String.valueOf(e.getMessage()), "failed");
+            }
+        });
+    }
+
+    /**
+     * The ingest read (lib/health-ingest.js): step intervals, heart-rate samples and sleep
+     * sessions between `from` and `to` (ms), each with its Health Connect record id and origin,
+     * so the JS side can push them to the server's Health Hub with a stable idempotency key per
+     * record. Only what was granted is read, per type, like readBody. Sleep reads from twelve
+     * hours before `from` on, so the first night in the window is whole; JS keeps the sessions
+     * that end inside the window.
+     */
+    @PluginMethod
+    public void readIngest(PluginCall call) {
+        if (!"available".equals(sdkStatus())) {
+            call.reject("Health Connect is not available", "unavailable");
+            return;
+        }
+        Long from = millis(call, "from"), to = millis(call, "to");
+        if (from == null || to == null || to <= from) {
+            call.reject("from and to are needed", "failed");
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                Set<String> got = granted();
+                TimeRangeFilter range = TimeRangeFilter.between(Instant.ofEpochMilli(from), Instant.ofEpochMilli(to));
+                JSArray steps = new JSArray();
+                if (got.contains(READ_STEPS)) {
+                    for (HealthRead.Step s : HealthRead.steps(read(StepsRecord.class, range))) {
+                        JSObject o = new JSObject();
+                        o.put("start", s.start);
+                        o.put("end", s.end);
+                        o.put("count", s.count);
+                        o.put("id", s.id);
+                        o.put("origin", s.origin);
+                        if (s.clientId != null) o.put("clientId", s.clientId);
+                        steps.put(o);
+                    }
+                }
+                JSArray heartRate = new JSArray();
+                if (got.contains(READ_HEART_RATE)) {
+                    for (HealthRead.Hr s : HealthRead.heartRate(read(HeartRateRecord.class, range), from, to)) {
+                        JSObject o = new JSObject();
+                        o.put("t", s.t);
+                        o.put("bpm", s.bpm);
+                        o.put("id", s.id);
+                        o.put("origin", s.origin);
+                        if (s.clientId != null) o.put("clientId", s.clientId);
+                        heartRate.put(o);
+                    }
+                }
+                JSArray sleep = new JSArray();
+                if (got.contains(READ_SLEEP)) {
+                    TimeRangeFilter sleepRange = TimeRangeFilter.between(
+                            Instant.ofEpochMilli(from - Duration.ofHours(12).toMillis()), Instant.ofEpochMilli(to));
+                    for (HealthRead.Sleep s : HealthRead.sleep(read(SleepSessionRecord.class, sleepRange))) {
+                        JSObject o = new JSObject();
+                        o.put("start", s.start);
+                        o.put("end", s.end);
+                        o.put("id", s.id);
+                        o.put("origin", s.origin);
+                        if (s.clientId != null) o.put("clientId", s.clientId);
+                        JSArray awake = new JSArray();
+                        for (long[] span : s.awake) awake.put(new JSArray().put(span[0]).put(span[1]));
+                        o.put("awake", awake);
+                        sleep.put(o);
+                    }
+                }
+                JSObject out = new JSObject();
+                out.put("steps", steps);
+                out.put("heartRate", heartRate);
+                out.put("sleep", sleep);
                 call.resolve(out);
             } catch (SecurityException e) {
                 call.reject(e.getMessage(), "permission");

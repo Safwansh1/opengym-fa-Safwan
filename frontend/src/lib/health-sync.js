@@ -19,6 +19,7 @@
 //
 // The web build never gets here (MOBILE is a build-time flag).
 import { mergeHeartRate, mergeWeighIns, lacksHeartRate, mergeBodyComp } from './health-read.js'
+import { buildIngestSamples, batchesOf, mergeIngestQueue } from './health-ingest.js'
 import { mergeVitals } from './vitals.js'
 import { mergeHealthActivities } from './activities.js'
 import { isoOf } from './format.js'
@@ -32,7 +33,7 @@ import { speedUnitOf } from './speed.js'
 export const HEALTH_FILE = 'opengym-health.json'
 // How many ids of records the store refused are remembered (syncOnce, `refused`).
 export const REFUSED_MAX = 50
-const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0 }
+const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0, ingestQueue: [], ingestCursor: 0, ingestAt: 0, ingestError: null, ingestRetryAt: 0 }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -57,7 +58,7 @@ export async function loadHealth() {
   if (cached) return cached
   const f = await readJsonFile(HEALTH_FILE)
   const map = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
-  cached = f && typeof f === 'object' ? { ...OFF, ...f, written: map(f.written), seen: map(f.seen), hrTried: map(f.hrTried), body: map(f.body), vitals: map(f.vitals) } : { ...OFF }
+  cached = f && typeof f === 'object' ? { ...OFF, ...f, written: map(f.written), seen: map(f.seen), hrTried: map(f.hrTried), body: map(f.body), vitals: map(f.vitals), ingestQueue: Array.isArray(f.ingestQueue) ? f.ingestQueue : [] } : { ...OFF }
   return cached
 }
 const saveHealth = h => { cached = h; return writeJsonFile(HEALTH_FILE, h) }
@@ -231,6 +232,94 @@ export async function disableHealth({ removeWritten = false } = {}) {
   return out
 }
 
+/* ---------------------------------------------------------- server ingest (Health Hub MVP) --
+
+ * Steps, heart rate and sleep out of Health Connect, pushed to the server's Health Hub
+ * (POST /health-hub/api/ingest, modules/health_hub/src/sync/ingest.js) beside the file paths,
+ * which stay as they are. Android only for now; the samples are built in lib/health-ingest.js.
+ * Gated by the existing reads (vitals and/or heart rate): those switches already asked for the
+ * steps, sleep and heart-rate permissions, and the plugin only reads what was granted.
+ *
+ * A sync reads a window (the last 24 hours the first time, then from the cursor minus a small
+ * margin, at most 7 days back), buffers what it built in this phone's file by idempotency key,
+ * then sends the buffer in batches. The buffer is saved before the first send and only shrinks
+ * once the server has answered, so a batch the server already took but whose answer never made
+ * it back is simply sent again and deduped server-side. The cursor advances only when the
+ * buffer is empty; a 429 sets ingestRetryAt from the server's Retry-After and automatic syncs
+ * wait it out (a manual Sync now tries once anyway). No background job: app open, foreground
+ * return and the manual button are the triggers. */
+
+// The first ingest goes this far back; later ones from the cursor, at most this far.
+export const INGEST_FIRST_MS = 24 * 3600e3
+export const INGEST_BACK_MS = 7 * 24 * 3600e3
+const INGEST_MARGIN_MS = 5 * 60e3
+
+let ingestRunning = null
+
+/** One ingest pass: read the window, buffer, flush. `manual` (the Sync now buttons) also tries
+ * while a rate-limit wait is still running. Never runs twice at once. */
+export function syncHealthIngest(getState, { manual = false, now = Date.now() } = {}) {
+  if (!MOBILE || !cached || !(cached.readVitals || cached.readHr)) return Promise.resolve(cached)
+  if (getState && !isOn(getState(), 'health')) return Promise.resolve(cached)
+  if (ingestRunning) return ingestRunning
+  ingestRunning = ingestOnce(getState, manual, now).finally(() => { ingestRunning = null })
+  return ingestRunning
+}
+
+async function ingestOnce(getState, manual, now) {
+  const p = await plugin()
+  if (!p || p.platform !== 'android' || typeof p.HC.readIngest !== 'function') return cached
+  let h = { ...(await loadHealth()) }
+  if (!manual && h.ingestRetryAt > now) return h
+  const to = now
+  const from = h.ingestCursor > 0
+    ? Math.max(h.ingestCursor - INGEST_MARGIN_MS, now - INGEST_BACK_MS)
+    : now - INGEST_FIRST_MS
+  let blocked = false
+  let error = null
+  try {
+    const res = await p.HC.readIngest({ from, to })
+    h.ingestQueue = mergeIngestQueue(h.ingestQueue, buildIngestSamples(res || {}))
+  } catch (e) {
+    error = e?.code === 'permission' ? 'permission' : e?.code === 'unavailable' ? 'unavailable' : 'failed'
+    blocked = true
+  }
+  await saveHealth(h)
+  let queue = Array.isArray(h.ingestQueue) ? h.ingestQueue : []
+  if (queue.length) {
+    const { api } = await import('./api.js')
+    for (const batch of batchesOf(queue)) {
+      try {
+        const res = await api('/health-hub/api/ingest', { method: 'POST', body: JSON.stringify({ samples: batch }) })
+        queue = queue.slice(batch.length)
+        // Rejected samples come off the buffer too (counted, not retried): a sample the server
+        // refuses as implausible would otherwise block the cursor forever. They should not
+        // happen (the builder checks the same bounds), so keep the count for a bug report.
+        if (res?.rejected?.length) { h.ingestDropped = (h.ingestDropped || 0) + res.rejected.length; error = 'rejected' }
+      } catch (e) {
+        if (e?.status === 429) {
+          const waitSec = Number(e.data?.retryAfter) > 0 ? Number(e.data.retryAfter) : 60
+          h.ingestRetryAt = Date.now() + waitSec * 1000
+          error = 'rate-limited'
+        } else if (e?.status === 401 || e?.status === 403) error = 'auth'
+        else error = 'failed'
+        blocked = true
+        break
+      }
+    }
+    h.ingestQueue = queue
+  }
+  h.ingestError = error
+  if (!queue.length && !blocked) {
+    h.ingestCursor = to
+    h.ingestAt = Date.now()
+    h.ingestRetryAt = 0
+  }
+  await saveHealth(h)
+  told(h)
+  return h
+}
+
 // Back in the foreground: a change synced from another device while the phone was away, or a
 // permission the user granted again in Health Connect's own settings, is picked up then.
 let started = false
@@ -243,6 +332,7 @@ export function initHealthSync(getState, apply = null) {
       if (!isActive) return
       syncHealth(getState()).catch(() => {})
       readHealth(getState, { force: true }).catch(() => {})
+      syncHealthIngest(getState).catch(() => {})
     })
   }).catch(() => {})
   // Once at launch, for a workout finished just before the app was closed. Reading the file here
@@ -250,6 +340,7 @@ export function initHealthSync(getState, apply = null) {
   setTimeout(() => loadHealth().then(h => {
     mirrorOn(h.on)
     readHealth(getState, { force: true }).catch(() => {})
+    syncHealthIngest(getState).catch(() => {})
     return syncHealth(getState())
   }).catch(() => {}), 3000)
 }

@@ -5,11 +5,11 @@
 
 ## Stand heute
 
-- Datum: 19.12.2026. Branch `main`, letzter Code-Commit `64c91c8a2` (davor Doku-Commit `030a842e9`), alles lokal, Push auf `fork main` steht aus (nur auf ausdrückliche Anweisung).
+- Datum: 20.12.2026. Branch `main`, letzter Commit `5d2517a7e` (Doku zu den Widget-Fixes), auf `fork main` gepusht. Der Health-Connect-Ingest-MVP ist mit diesem Commit lokal abgeschlossen (Push auf `fork main` steht aus, nur auf ausdrückliche Anweisung) und per Sideload-APK live verifiziert.
 - Push-Ziel ist `fork` (`Safwansh1/opengym-fa-Safwan`); `origin` ist der Upstream (`DuarteSantos8/openGym`) und wird nicht beschrieben.
 - Laufende Container: `api`, `web`, `health-hub` (alle healthy). Web auf Port 8080.
 - `HEALTH_SYNC_MINUTES=30` steht in der lokalen `.env` (gitignored; im Repo ist der Default inzwischen ebenfalls 30: `docker-compose.yml`, `.env.example`).
-- Arbeitsbaum: nur `frontend/android/app/capacitor.build.gradle` und `frontend/android/capacitor.settings.gradle` sind modifiziert. Das sind generierte Dateien aus `cap sync`; sie werden bewusst nicht committet, weil sie Listen aus dem hiesigen `node_modules` enthalten und auf der Release-Maschine neu erzeugt werden.
+- Arbeitsbaum nach dem Ingest-Commit: nur `frontend/android/app/capacitor.build.gradle` und `frontend/android/capacitor.settings.gradle` sind modifiziert. Das sind generierte Dateien aus `cap sync`; sie werden bewusst nicht committet, weil sie Listen aus dem hiesigen `node_modules` enthalten und auf der Release-Maschine neu erzeugt werden.
 - Die Sideload-APK liegt unter `frontend/android/app/build/outputs/apk/sideload/debug/app-sideload-debug.apk` und lädt beim Öffnen direkt den Server (`server.url` in `frontend/capacitor.config.json`).
 
 ## Zuletzt erledigt
@@ -24,6 +24,7 @@
 - `16c48f0fe` — In-App-Tacho: Skalen-Labels folgen dem Bogen, die `0` liegt nicht mehr auf der großen Zahl.
 - `883bc9687` — Alle 3 nativen Widget-Layouts kompakter und vertikal zentriert (kein Leerraum unten).
 - `030a842e9` — Diese Doku (PROGRESS/STATUS/BUGFIXES + README-Index), ein Commit, nicht gepusht.
+- Dieser Commit — Health-Connect-Ingest-MVP: `POST /health-hub/api/ingest` (Schritte/Herzfrequenz/Schlaf, idempotent über `idempotency_key`, `429` + `Retry-After`), Android-`readIngest`, JS-Buffer in `opengym-health.json` mit Flush bei App-Start/Vordergrund und „Sync now“. Drive/lokaler Ordner/Upload unverändert. Live-Test der Sideload-APK mit Health Connect war erfolgreich. Plan: `docs/superpowers/plans/2026-12-20-health-connect-ingest-mvp.md` (lokal, gitignored).
 
 ## Offene Punkte
 

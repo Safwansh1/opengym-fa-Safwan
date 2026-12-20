@@ -2,6 +2,8 @@ package ch.duartesantos.opengym;
 
 import androidx.health.connect.client.records.ExerciseSessionRecord;
 import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.SleepSessionRecord;
+import androidx.health.connect.client.records.StepsRecord;
 import androidx.health.connect.client.records.WeightRecord;
 import androidx.health.connect.client.records.metadata.Metadata;
 import java.util.ArrayList;
@@ -36,6 +38,94 @@ final class HealthRead {
             if (out.size() >= MAX_SAMPLES) break;
         }
         out.sort((a, b) -> Long.compare(a[0], b[0]));
+        return out;
+    }
+
+    // The ingest read (readIngest): the same records with their Health Connect id and origin,
+    // so JS can build one stable idempotency key per record and the server can dedupe a retry.
+
+    /** One step interval as JS gets it. */
+    static final class Step {
+        final long start, end, count;
+        final String id, origin, clientId;
+
+        Step(long start, long end, long count, String id, String origin, String clientId) {
+            this.start = start; this.end = end; this.count = count;
+            this.id = id; this.origin = origin; this.clientId = clientId;
+        }
+    }
+
+    static List<Step> steps(List<StepsRecord> records) {
+        List<Step> out = new ArrayList<>();
+        for (StepsRecord r : records) {
+            long count = r.getCount();
+            long start = r.getStartTime().toEpochMilli(), end = r.getEndTime().toEpochMilli();
+            if (count <= 0 || end <= start) continue;
+            Metadata m = r.getMetadata();
+            out.add(new Step(start, end, count, m.getId(),
+                    m.getDataOrigin().getPackageName(), m.getClientRecordId()));
+        }
+        out.sort((a, b) -> Long.compare(a.start, b.start));
+        return out;
+    }
+
+    /** One heart-rate sample as JS gets it, with the record it came from. */
+    static final class Hr {
+        final long t, bpm;
+        final String id, origin, clientId;
+
+        Hr(long t, long bpm, String id, String origin, String clientId) {
+            this.t = t; this.bpm = bpm; this.id = id; this.origin = origin; this.clientId = clientId;
+        }
+    }
+
+    static List<Hr> heartRate(List<HeartRateRecord> records, long from, long to) {
+        List<Hr> out = new ArrayList<>();
+        for (HeartRateRecord r : records) {
+            Metadata m = r.getMetadata();
+            for (HeartRateRecord.Sample s : r.getSamples()) {
+                long t = s.getTime().toEpochMilli();
+                long bpm = s.getBeatsPerMinute();
+                if (t < from || t > to || bpm < BPM_MIN || bpm > BPM_MAX) continue;
+                out.add(new Hr(t, bpm, m.getId(), m.getDataOrigin().getPackageName(), m.getClientRecordId()));
+                if (out.size() >= MAX_SAMPLES) break;
+            }
+            if (out.size() >= MAX_SAMPLES) break;
+        }
+        out.sort((a, b) -> Long.compare(a.t, b.t));
+        return out;
+    }
+
+    /** One sleep session as JS gets it: the span plus its awake stretches ([start, end] each). */
+    static final class Sleep {
+        final long start, end;
+        final String id, origin, clientId;
+        final List<long[]> awake;
+
+        Sleep(long start, long end, String id, String origin, String clientId, List<long[]> awake) {
+            this.start = start; this.end = end; this.id = id;
+            this.origin = origin; this.clientId = clientId; this.awake = awake;
+        }
+    }
+
+    static List<Sleep> sleep(List<SleepSessionRecord> records) {
+        List<Sleep> out = new ArrayList<>();
+        for (SleepSessionRecord r : records) {
+            long start = r.getStartTime().toEpochMilli(), end = r.getEndTime().toEpochMilli();
+            if (end <= start) continue;
+            List<long[]> awake = new ArrayList<>();
+            for (SleepSessionRecord.Stage st : r.getStages()) {
+                int k = st.getStage();
+                if (k == SleepSessionRecord.STAGE_TYPE_AWAKE || k == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED
+                        || k == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED) {
+                    awake.add(new long[] { st.getStartTime().toEpochMilli(), st.getEndTime().toEpochMilli() });
+                }
+            }
+            Metadata m = r.getMetadata();
+            out.add(new Sleep(start, end, m.getId(), m.getDataOrigin().getPackageName(),
+                    m.getClientRecordId(), awake));
+        }
+        out.sort((a, b) -> Long.compare(a.start, b.start));
         return out;
     }
 

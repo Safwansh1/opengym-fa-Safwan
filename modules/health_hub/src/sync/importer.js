@@ -18,7 +18,8 @@ import { all, get, run, tx, nowIso } from '../db.js'
 export const SOURCE_KINDS = [
   ['local', 'Local folder'],
   ['drive', 'Google Drive'],
-  ['upload', 'Manual upload']
+  ['upload', 'Manual upload'],
+  ['health_connect', 'Health Connect (phone)']
 ]
 
 export function ensureSources() {
@@ -159,6 +160,7 @@ function upsertSample(uid, source, s, fileId = null) {
         day = excluded.day,
         value = excluded.value, value2 = excluded.value2, value3 = excluded.value3,
         unit = excluded.unit, source = excluded.source, file_id = excluded.file_id,
+        external_id = COALESCE(excluded.external_id, samples.external_id),
         raw_json = excluded.raw_json, value_kind = COALESCE(excluded.value_kind, samples.value_kind),
         updated_at = excluded.updated_at`,
   uid, s.metric, new Date(s.startAt).toISOString(), new Date(s.endAt).toISOString(), s.day,
@@ -318,7 +320,7 @@ export function dedupeSumSamples(rows = []) {
 
 /** Where the newest steps day came from, for the sync diagnosis line: the exact day
  * value, its source and when that reading last arrived. No sample data, no guesses. */
-const SOURCE_LABEL = { drive: 'Google Drive (Health Sync)', local: 'Lokaler Ordner (Health Sync)', upload: 'Upload', manual: 'Manuell eingetragen' }
+const SOURCE_LABEL = { drive: 'Google Drive (Health Sync)', local: 'Lokaler Ordner (Health Sync)', upload: 'Upload', manual: 'Manuell eingetragen', health_connect: 'Health Connect (Handy)' }
 export function stepsDiagnosis(uid) {
   const dayRow = get('SELECT day, steps FROM daily_metrics WHERE uid = ? AND steps IS NOT NULL ORDER BY day DESC LIMIT 1', uid)
   if (!dayRow) return null
@@ -339,6 +341,21 @@ export function stepsDiagnosis(uid) {
   }
 }
 
+/** One day of sleep, counted once: within a source the sessions (night plus a nap) add up,
+ * across sources the fullest source wins. Drive and the phone both describing the same night
+ * must not add up to two nights, the same rule the steps dedupe above follows. */
+export function sleepDayValue(rows = []) {
+  const bySource = new Map()
+  for (const r of rows) {
+    const v = Number(r.value)
+    if (!Number.isFinite(v)) continue
+    const source = String(r.source || '')
+    bySource.set(source, (bySource.get(source) || 0) + v)
+  }
+  if (!bySource.size) return null
+  return Math.max(...bySource.values())
+}
+
 /** Recompute the materialised daily row for one day from its samples. */
 export function rebuildDay(uid, day) {
   const rows = all('SELECT metric, value, start_at, value_kind, source, file_id FROM samples WHERE uid = ? AND day = ? ORDER BY start_at', uid, day)
@@ -354,6 +371,9 @@ export function rebuildDay(uid, day) {
     if (!col || row.value == null) continue
     if (DEDUPE_SUM.has(row.metric)) {
       if (acc[col] === undefined) acc[col] = dedupeSumSamples(byMetric.get(row.metric))
+    }
+    else if (row.metric === 'sleep') {
+      if (acc[col] === undefined) acc[col] = sleepDayValue(byMetric.get('sleep'))
     }
     else if (SUM.has(row.metric)) acc[col] = (acc[col] || 0) + Number(row.value)
     else if (AVG.has(row.metric)) {
@@ -420,4 +440,28 @@ export function insertManualSample(uid, sample) {
   const written = upsertSample(uid, 'manual', sample, null)
   if (written && sample.day) rebuildDay(uid, sample.day)
   return written
+}
+
+/**
+ * One reading pushed by the phone (source 'health_connect', no file). Its idempotency key is
+ * the sample's external id: a key the server already holds for this account is a duplicate,
+ * however the timestamps in the retry look, so a batch re-sent after a crash between the
+ * server's answer and the phone's buffer save lands exactly once. Returns 1 when a row was
+ * written (a same-timestamp row from another source updated in place counts as written),
+ * 0 for a duplicate. The caller rebuilds the touched days.
+ */
+export function insertIngestedSample(uid, sample) {
+  const source = sample.source || 'health_connect'
+  if (sample.externalId) {
+    const dup = get('SELECT id FROM samples WHERE uid = ? AND source = ? AND external_id = ?',
+      uid, source, sample.externalId)
+    if (dup) return 0
+  }
+  try {
+    return upsertSample(uid, source, sample, null)
+  } catch (e) {
+    // A concurrent insert of the same key won the (uid, source, external_id) index.
+    if (String(e.message).includes('samples_external')) return 0
+    throw e
+  }
 }

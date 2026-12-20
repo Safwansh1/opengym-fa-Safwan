@@ -1,0 +1,211 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+
+// The module's database lives in DATA_DIR, read once at import. Give this test its own.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'health-hub-ingest-'))
+process.env.DATA_DIR = dir
+process.env.HEALTH_HUB_UID = 'u1'
+process.env.HEALTH_TZ = 'Europe/Berlin'
+process.env.ORIGIN = 'https://gym.example.test'
+
+const { ingestSamples, validateIngestSample, createRateLimiter } = await import('../src/sync/ingest.js')
+const { importParsed, rebuildDay } = await import('../src/sync/importer.js')
+const { db, get, all } = await import('../src/db.js')
+const { handle } = await import('../src/routes.js')
+const { saveFeed } = await import('../src/calendar-feed-store.js')
+
+const NOW = Date.parse('2026-12-20T12:00:00Z')
+const opts = { tz: 'Europe/Berlin', now: NOW }
+
+const steps = (start, value, key, kind = 'delta') => ({
+  metric: 'steps', start_at: start, end_at: start, value, unit: 'count',
+  source: 'health_connect', value_kind: kind, idempotency_key: key
+})
+const hr = (at, value, key) => ({
+  metric: 'heart_rate', start_at: at, end_at: at, value, unit: 'bpm',
+  source: 'health_connect', value_kind: 'delta', idempotency_key: key
+})
+const sleep = (start, end, minutes, key) => ({
+  metric: 'sleep', start_at: start, end_at: end, value: minutes, unit: 'min',
+  source: 'health_connect', value_kind: 'total', idempotency_key: key
+})
+
+test('a retry of the same batch creates no duplicate samples', () => {
+  const batch = [
+    steps('2026-12-19T08:00:00Z', 1200, 'hc-steps-a'),
+    steps('2026-12-19T09:00:00Z', 800, 'hc-steps-b'),
+    hr('2026-12-19T08:30:00Z', 72, 'hc-hr-a')
+  ]
+  const first = ingestSamples('u1', batch, opts)
+  assert.equal(first.inserted, 3)
+  assert.equal(first.duplicates, 0)
+  const again = ingestSamples('u1', batch, opts)
+  assert.equal(again.inserted, 0)
+  assert.equal(again.duplicates, 3)
+  const n = get("SELECT COUNT(*) AS n FROM samples WHERE uid = ? AND source = 'health_connect'", 'u1').n
+  assert.equal(n, 3)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-19')
+  assert.equal(dm.steps, 2000)
+  assert.equal(dm.hr_avg, 72)
+})
+
+test('the same key inside one batch is inserted once', () => {
+  const out = ingestSamples('u1', [
+    steps('2026-12-18T08:00:00Z', 500, 'hc-steps-dup'),
+    steps('2026-12-18T08:00:00Z', 500, 'hc-steps-dup')
+  ], opts)
+  assert.equal(out.inserted, 1)
+  assert.equal(out.duplicates, 1)
+})
+
+test('steps from Health Connect and Drive for one day count once, never summed', () => {
+  const day = '2026-12-17'
+  importParsed({
+    uid: 'u1', source: 'drive',
+    parsed: {
+      samples: [
+        { metric: 'steps', startAt: Date.parse(day + 'T00:00:00Z'), endAt: Date.parse(day + 'T00:00:00Z'), day, value: 10493, unit: 'count', kind: 'total' }
+      ], workouts: []
+    }
+  })
+  const out = ingestSamples('u1', [
+    steps(day + 'T08:00:00Z', 5000, 'hc-steps-drive-a'),
+    steps(day + 'T18:00:00Z', 4000, 'hc-steps-drive-b')
+  ], opts)
+  assert.equal(out.inserted, 2)
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.steps, 10493, 'the fullest single source wins; the same steps are not counted twice')
+})
+
+test('sleep crossing midnight belongs to the wake day in the configured timezone', () => {
+  // 23:00 on the 16th to 06:30 on the 17th in Europe/Berlin (UTC+1 in December).
+  const batch = [sleep('2026-12-16T22:00:00Z', '2026-12-17T05:30:00Z', 450, 'hc-sleep-a')]
+  const out = ingestSamples('u1', batch, opts)
+  assert.equal(out.inserted, 1)
+  const row = get("SELECT day, value FROM samples WHERE uid = ? AND external_id = 'hc-sleep-a'", 'u1')
+  assert.equal(row.day, '2026-12-17')
+  assert.equal(row.value, 450)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-17')
+  assert.equal(dm.sleep_min, 450)
+})
+
+test('the same night from Drive and Health Connect is not counted twice', () => {
+  const day = '2026-12-15'
+  importParsed({
+    uid: 'u1', source: 'drive',
+    parsed: {
+      samples: [
+        { metric: 'sleep', startAt: Date.parse('2026-12-14T22:10:00Z'), endAt: Date.parse('2026-12-14T22:10:00Z'), day, value: 440, unit: 'min' }
+      ], workouts: []
+    }
+  })
+  ingestSamples('u1', [sleep('2026-12-14T22:00:00Z', '2026-12-15T05:40:00Z', 460, 'hc-sleep-b')], opts)
+  rebuildDay('u1', day)
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.sleep_min, 460, 'the fullest source describes the night once')
+})
+
+test('invalid samples are rejected with a reason and the valid ones still land', () => {
+  const out = ingestSamples('u1', [
+    steps('2026-12-19T10:00:00Z', 300, 'hc-steps-ok'),
+    { metric: 'distance', start_at: '2026-12-19T10:00:00Z', end_at: '2026-12-19T10:00:00Z', value: 5, unit: 'm', source: 'health_connect', idempotency_key: 'hc-bad-metric' },
+    { metric: 'steps', start_at: '2026-12-19T10:00:00Z', end_at: '2026-12-19T10:00:00Z', value: -1, unit: 'count', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-bad-value' },
+    { metric: 'heart_rate', start_at: '2026-12-19T10:00:00Z', end_at: '2026-12-19T10:00:00Z', value: 999, unit: 'bpm', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-bad-hr' },
+    { metric: 'steps', start_at: '2026-12-19T10:00:00Z', end_at: '2026-12-19T10:00:00Z', value: 10, unit: 'count', source: 'health_connect', value_kind: 'delta' },
+    { metric: 'steps', start_at: '2026-12-19T11:00:00Z', end_at: '2026-12-19T10:00:00Z', value: 10, unit: 'count', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-bad-range' }
+  ], opts)
+  assert.equal(out.inserted, 1)
+  assert.equal(out.rejected.length, 5)
+  assert.ok(out.rejected.every(r => typeof r.error === 'string' && r.error.length > 0))
+})
+
+test('validation names the metric, unit and source it refuses', () => {
+  assert.match(validateIngestSample({ ...steps('2026-12-19T10:00:00Z', 1, 'k1'), unit: 'm' }, opts).error, /count/)
+  assert.match(validateIngestSample({ ...steps('2026-12-19T10:00:00Z', 1, 'k2'), source: 'drive' }, opts).error, /health_connect/)
+  assert.match(validateIngestSample(sleep('2026-12-19T10:00:00Z', '2026-12-19T11:00:00Z', 600, 'k3'), opts).error, /sleep/)
+  assert.ok(validateIngestSample(steps('2026-12-19T10:00:00Z', 1, 'k4'), opts).sample)
+})
+
+test('the rate limiter says how long to wait', () => {
+  const limiter = createRateLimiter({ limit: 3, windowMs: 60000 })
+  assert.equal(limiter.check('u1', 1000).ok, true)
+  assert.equal(limiter.check('u1', 2000).ok, true)
+  assert.equal(limiter.check('u1', 3000).ok, true)
+  const blocked = limiter.check('u1', 4000)
+  assert.equal(blocked.ok, false)
+  assert.equal(blocked.retryAfterSec, 57)
+  assert.equal(limiter.check('other', 4000).ok, true)
+  assert.equal(limiter.check('u1', 61001).ok, true)
+})
+
+/* The route over a fake request/response: the core's /api/me is answered by a stub fetch,
+ * the way a paired phone's bearer is forwarded there. */
+const realFetch = globalThis.fetch
+globalThis.fetch = async url => {
+  const u = String(url)
+  if (u.endsWith('/api/me')) {
+    return { ok: true, status: 200, json: async () => ({ user: { id: 'u1', name: 'Test' } }) }
+  }
+  throw new Error('unexpected fetch ' + u)
+}
+const call = async ({ method = 'POST', headers = {}, body = null, query = '' }) => {
+  const req = Readable.from(body == null ? [] : [Buffer.from(JSON.stringify(body))])
+  req.method = method
+  req.headers = headers
+  const res = {
+    status: null, headers: null, text: '',
+    writeHead(code, hdrs) { this.status = code; this.headers = hdrs },
+    end(chunk) { if (chunk) this.text += chunk }
+  }
+  await handle(req, res, new URL('https://gym.example.test/health-hub/api/ingest' + query))
+  return { status: res.status, headers: res.headers, body: res.text ? JSON.parse(res.text) : null }
+}
+const BEARER = { authorization: 'Bearer paired-phone-token-1', origin: 'https://gym.example.test' }
+
+test('the route ingests with a paired bearer and refuses a signed-out request clearly', async () => {
+  const ok = await call({ headers: BEARER, body: { samples: [steps('2026-12-19T12:00:00Z', 250, 'hc-route-a')] } })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.inserted, 1)
+  const again = await call({ headers: BEARER, body: { samples: [steps('2026-12-19T12:00:00Z', 250, 'hc-route-a')] } })
+  assert.equal(again.body.duplicates, 1)
+
+  const anon = await call({ headers: { origin: 'https://gym.example.test' }, body: { samples: [steps('2026-12-19T12:00:00Z', 250, 'hc-route-b')] } })
+  assert.equal(anon.status, 401)
+  assert.match(anon.body.error, /sign|session|pair/i)
+
+  const ogt = await call({
+    headers: { authorization: 'Bearer ogt_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', origin: 'https://gym.example.test' },
+    body: { samples: [steps('2026-12-19T12:00:00Z', 250, 'hc-route-c')] }
+  })
+  assert.equal(ogt.status, 403)
+  assert.match(ogt.body.error, /ogt_|token/i)
+})
+
+test('the read-only feed token cannot ingest', async () => {
+  const feed = saveFeed('u1', {})
+  const res = await call({
+    headers: { authorization: 'Bearer ' + feed.token, origin: 'https://gym.example.test' },
+    body: { samples: [steps('2026-12-19T12:30:00Z', 10, 'hc-route-feed')] }
+  })
+  assert.equal(res.status, 403)
+  assert.match(res.body.error, /feed token only reads/i)
+})
+
+test('over the limit the route answers 429 with Retry-After and stores nothing from that batch', async () => {
+  let blocked = null
+  for (let i = 0; i < 70 && !blocked; i++) {
+    const res = await call({ headers: BEARER, body: { samples: [steps('2026-12-19T13:00:00Z', 1, 'hc-route-rate-' + i)] } })
+    if (res.status === 429) blocked = res
+    else assert.equal(res.status, 200)
+  }
+  assert.ok(blocked, 'the limiter must trip within a burst')
+  assert.equal(blocked.headers['Retry-After'], String(blocked.body.retryAfter))
+  assert.ok(blocked.body.retryAfter >= 1 && blocked.body.retryAfter <= 60)
+})
+
+test.after(() => { globalThis.fetch = realFetch; db.close() })

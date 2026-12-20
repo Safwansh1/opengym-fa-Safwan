@@ -1,5 +1,9 @@
 // Hungarian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  // --- Health Connect ingest (Health Hub MVP) ---
+  "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.": "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.",
+  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.": "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.",
+  "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.": "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Órák",
   "Set once": "Egyszer beállítandó",
@@ -5211,7 +5215,6 @@ export default {
   "Your first month on the books here. Welcome in.": "Az első hónapod nálunk. Isten hozott.",
   "Your month in openGym": "A hónapod az openGymben",
   "openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "Az openGym a(z) Apple Health alkalmazástól kéri az alvásodat, a nyugalmi pulzusodat, a pulzusvariabilitásodat és a lépéseidet. Engedélyezd, amit szeretnél. Ezen a telefonon maradnak, az openGym saját fájljában, és soha nem kerülnek szerverre.",
-  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.": "Az openGym a(z) Health Connect alkalmazástól kéri az alvásodat, a nyugalmi pulzusodat, a pulzusvariabilitásodat és a lépéseidet. Engedélyezd, amit szeretnél. Ezen a telefonon maradnak, az openGym saját fájljában, és soha nem kerülnek szerverre.",
   "{0} RIR": "{0} RIR",
   "{0} RPE": "{0} RPE",
   "{0} fewer than {1}. Some months are like that.": "{0}-val kevesebb, mint {1}. Vannak ilyen hónapok.",

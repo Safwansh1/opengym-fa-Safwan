@@ -12,6 +12,7 @@ import { dayIn, addDays, dayStartIso, parseDate } from './util/time.js'
 import { extensionOf, parseFile, HEALTH_EXTENSIONS } from './parsers/index.js'
 import { sha256 } from './util/hash.js'
 import { ensureSources, sourceId, registerFile, importParsed, finishFile, insertManualSample } from './sync/importer.js'
+import { INGEST_MAX_BATCH, ingestLimiter, ingestSamples } from './sync/ingest.js'
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
 import { widgetSummary, activityHeatmap, phoneWidgetSummary } from './health/widgets.js'
@@ -50,12 +51,13 @@ import { getWidgetSettings, saveWidgetSettings } from './widget-store.js'
 
 const PREFIX = '/health-hub/api'
 
-function json(res, code, body) {
+function json(res, code, body, extraHeaders = {}) {
   const text = JSON.stringify(body)
   res.writeHead(code, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Content-Length': Buffer.byteLength(text)
+    'Content-Length': Buffer.byteLength(text),
+    ...extraHeaders
   })
   res.end(text)
 }
@@ -251,6 +253,45 @@ export async function handle(req, res, url) {
     let st = null
     try { st = await state(req) } catch { st = null }
     return json(res, 200, phoneWidgetSummary({ uid: wuid, day: today, st, tz: CONFIG.tz, range, settings }))
+  }
+
+  // Phone ingest (sync/ingest.js): the Android app pushes Health Connect steps, heart rate and
+  // sleep beside the file paths below, which stay as they are. Auth is the same session check as
+  // every module route (cookie, or the paired phone's bearer forwarded to the core); the
+  // read-only widget/calendar feed token and ogt_ API tokens are not sessions and are refused
+  // here with a reason instead of falling through to a bare "not signed in".
+  if (route === '/ingest') {
+    if (method !== 'POST') return fail(res, 405, 'ingest is POST only')
+    const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '')?.[1]?.trim() || ''
+    const feedToken = req.headers['x-feed-token'] || params.get('token') || ''
+    if ((bearer && feedUidByToken(bearer)) || (feedToken && feedUidByToken(String(feedToken)))) {
+      return fail(res, 403, 'the widget feed token only reads summaries; ingest needs a signed-in session or a paired phone')
+    }
+    if (bearer.startsWith('ogt_')) {
+      return fail(res, 403, 'ogt_ API tokens cannot ingest health data; sign in or pair this phone instead')
+    }
+    if (!csrfOk(req)) return fail(res, 403, 'origin not allowed')
+    const iu = await user(req)
+    if (!iu) return fail(res, 401, 'not signed in: ingest needs a session cookie or a paired phone')
+    const iuid = dataUid(iu)
+    ensureSources()
+    const gate = ingestLimiter.check(iuid)
+    if (!gate.ok) {
+      return json(res, 429, { error: 'too many ingest requests; retry later, nothing was stored from this batch', retryAfter: gate.retryAfterSec },
+        { 'Retry-After': String(gate.retryAfterSec) })
+    }
+    try {
+      const body = await readJson(req)
+      const list = Array.isArray(body) ? body : Array.isArray(body?.samples) ? body.samples
+        : body && typeof body === 'object' && body.metric ? [body] : null
+      if (!list) return fail(res, 400, 'a samples array is required')
+      if (list.length > INGEST_MAX_BATCH) return fail(res, 400, `at most ${INGEST_MAX_BATCH} samples per request`)
+      return json(res, 200, { ok: true, ...ingestSamples(iuid, list, { tz: CONFIG.tz }) })
+    } catch (err) {
+      if (String(err.message).includes('too large')) return fail(res, 413, 'ingest batch is too large')
+      if (String(err.message) === 'invalid JSON') return fail(res, 400, 'invalid JSON')
+      throw err
+    }
   }
 
   if (!csrfOk(req)) return fail(res, 403, 'origin not allowed')

@@ -5,6 +5,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.SleepSessionRecord;
+import androidx.health.connect.client.records.StepsRecord;
 import androidx.health.connect.client.records.WeightRecord;
 import androidx.health.connect.client.records.metadata.DataOrigin;
 import androidx.health.connect.client.records.metadata.Metadata;
@@ -62,6 +64,59 @@ public class HealthReadTest {
         assertNull(out.get(0).clientId);
         assertEquals("opengym-bw-2026-10-15", out.get(1).clientId);
         assertEquals(79.83, out.get(1).kg, 0.01);
+    }
+
+    private static Metadata meta(String id, String origin) {
+        return new Metadata(Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED, id, new DataOrigin(origin),
+                Instant.ofEpochMilli(5), null, 0, null);
+    }
+
+    @Test
+    public void stepIntervalsCarryTheirRecordIdAndOrigin() {
+        StepsRecord a = new StepsRecord(Instant.ofEpochMilli(1_000), ZoneOffset.UTC,
+                Instant.ofEpochMilli(61_000), ZoneOffset.UTC, 250, meta("steps-1", "com.google.android.apps.healthdata"));
+        StepsRecord later = new StepsRecord(Instant.ofEpochMilli(61_000), ZoneOffset.UTC,
+                Instant.ofEpochMilli(121_000), ZoneOffset.UTC, 90, meta("steps-2", "com.google.android.apps.healthdata"));
+        List<HealthRead.Step> out = HealthRead.steps(Arrays.asList(later, a));
+        assertEquals(2, out.size());
+        assertEquals(1_000, out.get(0).start);
+        assertEquals(61_000, out.get(0).end);
+        assertEquals(250, out.get(0).count);
+        assertEquals("steps-1", out.get(0).id);
+        assertEquals("com.google.android.apps.healthdata", out.get(0).origin);
+    }
+
+    @Test
+    public void heartRateSamplesCarryTheRecordTheyCameFrom() {
+        HeartRateRecord rec = new HeartRateRecord(Instant.ofEpochMilli(10_000), ZoneOffset.UTC,
+                Instant.ofEpochMilli(20_000), ZoneOffset.UTC,
+                Arrays.asList(new HeartRateRecord.Sample(Instant.ofEpochMilli(15_000), 88),
+                        new HeartRateRecord.Sample(Instant.ofEpochMilli(25_000), 90)),
+                meta("hr-1", "com.garmin.android.apps.connectmobile"));
+        List<HealthRead.Hr> out = HealthRead.heartRate(Collections.singletonList(rec), 0, 20_000);
+        assertEquals(1, out.size());
+        assertEquals(15_000, out.get(0).t);
+        assertEquals(88, out.get(0).bpm);
+        assertEquals("hr-1", out.get(0).id);
+        assertEquals("com.garmin.android.apps.connectmobile", out.get(0).origin);
+    }
+
+    @Test
+    public void sleepSessionsKeepOnlyTheirAwakeStretches() {
+        SleepSessionRecord rec = new SleepSessionRecord(Instant.ofEpochMilli(0), ZoneOffset.UTC,
+                Instant.ofEpochMilli(7_200_000), ZoneOffset.UTC, meta("sleep-1", "com.example.watch"), null, null,
+                Arrays.asList(
+                        new SleepSessionRecord.Stage(Instant.ofEpochMilli(60_000), Instant.ofEpochMilli(120_000),
+                                SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED),
+                        new SleepSessionRecord.Stage(Instant.ofEpochMilli(600_000), Instant.ofEpochMilli(900_000),
+                                SleepSessionRecord.STAGE_TYPE_LIGHT)));
+        List<HealthRead.Sleep> out = HealthRead.sleep(Collections.singletonList(rec));
+        assertEquals(1, out.size());
+        assertEquals(0, out.get(0).start);
+        assertEquals(7_200_000, out.get(0).end);
+        assertEquals("sleep-1", out.get(0).id);
+        assertEquals(1, out.get(0).awake.size());
+        assertArrayEquals(new long[] { 60_000, 120_000 }, out.get(0).awake.get(0));
     }
 
     @Test
