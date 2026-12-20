@@ -2,6 +2,13 @@
 
 Jeder Eintrag: Symptom → Ursache → Fix (mit Commit). Neueste zuerst.
 
+## Schritte am 20.12. doppelt gezählt (10.119 statt ~6.000) — `b8d93757f`
+
+- **Symptom:** Health Hub zeigte für So., 20.12.2026 10.119 Schritte, Huawei Health nur ca. 6.000. Kein `health_connect`-Anteil — alle 84 Zeilen aus einer Drive-Datei (`Schritte 2026.12.20 Health Connect.csv`).
+- **Ursache:** Die Datei enthält zwei minutenalignte Streams: sparse Chunk-Zeilen mit 250–340 „Schritten pro Minute“ (19 Zeilen, Summe 5.178; am 18./19.12. kommt kein einziger Wert über 200/min vor — als Minutenkadenz physiologisch unmöglich, also Chunk-Aggregate eines zweiten Writers) plus einen plausiblen per-Minute-Stream (Abendspaziergang, Summe 4.941). `primaryStreamSum` summierte alle alignten Zeilen. Daneben löschte am 19.12. eine als `total` klassifizierte 00:00-Zeile mit 21 Schritten die 4.660 Intervalle des Tages (`daily=21`).
+- **Fix:** Gibt es alignte >200/min-Zeilen neben einem plausiblen per-Minute-Stream (≥10 Zeilen), zählt nur der plausible Stream; ein `total` gewinnt nur noch, wenn er in der Größenordnung der Intervalle liegt. Boot-Rebuild danach live verifiziert: 20.12. 10.119 → 4.941, 19.12. 21 → 4.660, 18.12. unverändert 14.054. Regressionstests mit den Tagesformen in `importer.test.js`.
+- **Kalorien-Nebenbefund (derselbe Commit):** Das Vierblatt las `daily_metrics.kcal_in` (null → „- kcal“, Ziel 2.207), Stay Fit die Meals-Tabelle (420 kcal, Ziel 1.803). Die Overview liefert jetzt `intakeKcal` (Meals vor importiertem `kcal_in`, nie beides) und `nutritionTargetKcal` aus derselben Nutrition-Summary wie Stay Fit; das Vierblatt liest beides.
+
 ## Live-Ingest leer trotz erfolgreichem Health-Connect-Read — `6e6610ac7`
 
 - **Symptom:** Die Sideload-APK zeigte Schritte/Herzfrequenz/Schlaf aus Health Connect in der App, aber in der Produktiv-DB kamen 0 `health_connect`-Zeilen an (48-h-Web-Log ohne einen einzigen Handy-POST an `/ingest`; nur eigene curl-Tests mit 401/403).
