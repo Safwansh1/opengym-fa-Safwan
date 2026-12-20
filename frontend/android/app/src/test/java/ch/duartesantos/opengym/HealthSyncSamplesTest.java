@@ -1,0 +1,51 @@
+package ch.duartesantos.opengym;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import org.junit.Test;
+
+// The background worker's sample shaping (HealthRead.ingestSamples): the same keys the JS
+// builder (lib/health-ingest.js) produces, so a record read by the worker and again by the
+// app is one server sample, never two.
+public class HealthSyncSamplesTest {
+
+    @Test
+    public void keysMatchTheJsBuilder() {
+        List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
+                Collections.singletonList(new HealthRead.Step(1_000, 61_000, 250, "steps-1", "com.example.steps", null)),
+                Collections.singletonList(new HealthRead.Hr(15_000, 88, "hr-1", "com.example.watch", null)),
+                Collections.singletonList(new HealthRead.Sleep(0, 7_200_000, "sleep-1", "com.example.watch", null,
+                        Collections.singletonList(new long[] { 60_000, 120_000 }))));
+        assertEquals(3, out.size());
+        assertEquals("steps", out.get(0).metric);
+        assertEquals("hc-steps:steps-1", out.get(0).key);
+        assertEquals(250.0, out.get(0).value, 0.0);
+        assertEquals("hc-heart-rate:hr-1:15000", out.get(1).key);
+        assertEquals("sleep", out.get(2).metric);
+        // 2 h in bed minus 1 min awake = 119 min asleep.
+        assertEquals(119.0, out.get(2).value, 0.0);
+        assertEquals("hc-sleep:sleep-1", out.get(2).key);
+    }
+
+    @Test
+    public void fallbackKeysAndFilters() {
+        List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
+                Arrays.asList(
+                        new HealthRead.Step(1_000, 61_000, 250, null, "com.example.steps", null),
+                        new HealthRead.Step(61_000, 61_000, 10, "bad-span", "com.example.steps", null)),
+                Arrays.asList(
+                        new HealthRead.Hr(15_000, 9, "hr-bad", "com.example.watch", null),
+                        new HealthRead.Hr(16_000, 80, null, "com.example.watch", null)),
+                Collections.singletonList(new HealthRead.Sleep(0, 3_600_000, null, "com.example.watch", null,
+                        Collections.singletonList(new long[] { 0, 3_600_000 }))));
+        // Bad span, implausible bpm and a fully-awake session are left out.
+        assertEquals(2, out.size());
+        assertEquals("hc-steps:com.example.steps:1000-61000-250", out.get(0).key);
+        assertEquals("hc-heart-rate:com.example.watch:16000-80", out.get(1).key);
+        assertTrue(out.stream().noneMatch(s -> s.metric.equals("sleep")));
+    }
+}

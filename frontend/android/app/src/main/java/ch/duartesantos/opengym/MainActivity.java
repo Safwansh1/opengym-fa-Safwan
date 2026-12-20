@@ -56,6 +56,9 @@ public class MainActivity extends BridgeActivity {
         AccentTheme.apply(this);
         // The phone widgets' half-hourly refresh (WorkManager, unique work: asking again is free).
         PhoneWidgetScheduler.schedule(this);
+        // The Health Connect background ingest (15 min): the worker itself stays a no-op
+        // until JS has handed it a server (HealthConnectPlugin.configureBackgroundSync).
+        HealthConnectSyncScheduler.schedule(this);
         passSystemBarsToPage();
     }
 

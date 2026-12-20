@@ -584,6 +584,26 @@ public class HealthConnectPlugin extends Plugin {
     }
 
     /**
+     * Hands the background worker its server ({@code base}, the paired phone's {@code headers}:
+     * Authorization and any Access token, never a cookie) and whether the ingest reads are on.
+     * Stored in SharedPreferences like NudgeCheck's config; the worker (HealthConnectSyncWorker)
+     * is the only reader. In the sideload server.url mode JS passes the page origin as base and
+     * no headers, and the worker falls back to the WebView session cookie.
+     */
+    @PluginMethod
+    public void configureBackgroundSync(PluginCall call) {
+        try {
+            String base = call.getString("base", "");
+            JSObject headers = call.getObject("headers", new JSObject());
+            boolean enabled = call.getBoolean("enabled", false);
+            HealthConnectSyncWorker.configure(getContext(), base, new JSObject(headers.toString()), enabled);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(String.valueOf(e.getMessage()), "failed");
+        }
+    }
+
+    /**
      * Exercise sessions since `since` (ms) that any app saved, openGym's own included (JS skips
      * those, lib/activities.js isOwnRecord), with the sport as lib/activities.js names it
      * (HealthRead.sportName). Only with READ_EXERCISE granted; distance needs a permission of its

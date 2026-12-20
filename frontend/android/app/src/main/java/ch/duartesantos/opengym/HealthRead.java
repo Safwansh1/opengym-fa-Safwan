@@ -129,6 +129,65 @@ final class HealthRead {
         return out;
     }
 
+    // The background worker's samples (HealthConnectSyncWorker): the same plain shape and the
+    // same idempotency keys the JS builder (lib/health-ingest.js) produces, so a record read
+    // by the worker and again by the app is one server sample, never two.
+
+    /** One ingest sample as the server receives it. */
+    static final class IngestSample {
+        final String metric, unit, kind, key;
+        final long start, end;
+        final double value;
+
+        IngestSample(String metric, long start, long end, double value, String unit, String kind, String key) {
+            this.metric = metric; this.start = start; this.end = end; this.value = value;
+            this.unit = unit; this.kind = kind; this.key = key;
+        }
+    }
+
+    private static String ingestKey(String kind, String id, String origin, String tail) {
+        return id != null ? "hc-" + kind + ":" + id : "hc-" + kind + ":" + (origin == null ? "unknown" : origin) + ":" + tail;
+    }
+
+    /** Asleep minutes of one session: its span minus the merged awake stretches. */
+    static long asleepMinutes(Sleep s) {
+        List<long[]> awake = new ArrayList<>(s.awake);
+        awake.sort((a, b) -> Long.compare(a[0], b[0]));
+        long total = 0, curS = s.start, curE = s.end;
+        for (long[] span : awake) {
+            long a = Math.max(span[0], s.start), b = Math.min(span[1], s.end);
+            if (b <= a || b <= curS) continue;
+            a = Math.max(a, curS);
+            if (a > curS) total += a - curS;
+            curS = Math.max(curS, b);
+        }
+        if (curE > curS) total += curE - curS;
+        return Math.round(total / 60000.0);
+    }
+
+    /** Steps, heart-rate and sleep shapes as ingest samples (the worker's input). */
+    static List<IngestSample> ingestSamples(List<Step> steps, List<Hr> hrs, List<Sleep> sleeps) {
+        List<IngestSample> out = new ArrayList<>();
+        for (Step s : steps) {
+            if (s.end <= s.start || s.count <= 0 || s.count > 200_000) continue;
+            out.add(new IngestSample("steps", s.start, s.end, s.count, "count", "delta",
+                    ingestKey("steps", s.id, s.origin, s.start + "-" + s.end + "-" + s.count)));
+        }
+        for (Hr s : hrs) {
+            if (s.t <= 0 || s.bpm < 20 || s.bpm > 250) continue;
+            String key = s.id != null ? "hc-heart-rate:" + s.id + ":" + s.t
+                    : ingestKey("heart-rate", null, s.origin, s.t + "-" + s.bpm);
+            out.add(new IngestSample("heart_rate", s.t, s.t, s.bpm, "bpm", "delta", key));
+        }
+        for (Sleep s : sleeps) {
+            long minutes = asleepMinutes(s);
+            if (minutes <= 0 || minutes > 16 * 60) continue;
+            out.add(new IngestSample("sleep", s.start, s.end, minutes, "min", "total",
+                    ingestKey("sleep", s.id, s.origin, s.start + "-" + s.end)));
+        }
+        return out;
+    }
+
     /** One weigh-in as JS gets it. */
     static final class Weight {
         final long t;

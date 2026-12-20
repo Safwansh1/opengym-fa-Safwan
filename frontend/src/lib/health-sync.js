@@ -285,9 +285,21 @@ async function ingestOnce(getState, manual, now) {
     blocked = true
   }
   await saveHealth(h)
+  // Hand the background worker (15-min WorkManager) its server: the paired base + headers when
+  // paired, else this page's origin (the sideload server.url mode, where the worker falls back
+  // to the WebView session cookie). Best-effort: the foreground flush below is the primary path.
+  let apiMod = null
+  try {
+    apiMod = await import('./api.js')
+    const ra = apiMod.remoteAuth?.()
+    const base = ra?.base || (typeof location !== 'undefined' ? location.origin : '')
+    if (base && typeof p.HC.configureBackgroundSync === 'function') {
+      await p.HC.configureBackgroundSync({ base, headers: ra?.headers || {}, enabled: !!(h.readVitals || h.readHr) }).catch(() => {})
+    }
+  } catch { /* worker configuration is best-effort */ }
   let queue = Array.isArray(h.ingestQueue) ? h.ingestQueue : []
   if (queue.length) {
-    const { api } = await import('./api.js')
+    const { api } = apiMod || await import('./api.js')
     for (const batch of batchesOf(queue)) {
       try {
         const res = await api('/health-hub/api/ingest', { method: 'POST', body: JSON.stringify({ samples: batch }) })
@@ -427,6 +439,15 @@ export async function disableRead(kind) {
   if (!anyRead(out)) out.readError = null
   await saveHealth(out)
   told(out)
+  // Nothing reads any more: stop the background worker too (it would only re-read empty windows).
+  if (!anyRead(out)) {
+    try {
+      const p = await plugin()
+      if (p?.platform === 'android' && typeof p.HC.configureBackgroundSync === 'function') {
+        await p.HC.configureBackgroundSync({ base: '', headers: {}, enabled: false }).catch(() => {})
+      }
+    } catch { /* best-effort */ }
+  }
   return out
 }
 
