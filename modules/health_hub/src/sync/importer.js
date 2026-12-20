@@ -136,7 +136,7 @@ export function finishFile(id, status, { error = null, preview = null, importedA
 
 const SUM = new Set(['steps', 'distance', 'active_kcal', 'sleep', 'sleep_deep', 'sleep_rem',
   'sleep_light', 'sleep_awake', 'water', 'kcal_in', 'protein', 'carbs', 'fat'])
-const AVG = new Set(['heart_rate'])
+const AVG = new Set(['heart_rate', 'spo2', 'skin_temp'])
 const COLUMN = {
   steps: 'steps', distance: 'distance_m', active_kcal: 'active_kcal',
   sleep: 'sleep_min', sleep_deep: 'sleep_deep', sleep_rem: 'sleep_rem',

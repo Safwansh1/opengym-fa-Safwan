@@ -16,6 +16,8 @@ import androidx.health.connect.client.records.BodyWaterMassRecord;
 import androidx.health.connect.client.records.LeanBodyMassRecord;
 import androidx.health.connect.client.records.ExerciseSessionRecord;
 import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.OxygenSaturationRecord;
+import androidx.health.connect.client.records.SkinTemperatureRecord;
 import androidx.health.connect.client.records.Record;
 import androidx.health.connect.client.records.WeightRecord;
 import androidx.health.connect.client.records.SleepSessionRecord;
@@ -113,6 +115,9 @@ public class HealthConnectPlugin extends Plugin {
     private static final String READ_RESTING_HR = "android.permission.health.READ_RESTING_HEART_RATE";
     private static final String READ_HRV = "android.permission.health.READ_HEART_RATE_VARIABILITY";
     private static final String READ_STEPS = "android.permission.health.READ_STEPS";
+    // Ingest extras (Step 4), read by readIngest only; asked with the vitals switch.
+    private static final String READ_OXYGEN = "android.permission.health.READ_OXYGEN_SATURATION";
+    private static final String READ_SKIN_TEMP = "android.permission.health.READ_SKIN_TEMPERATURE";
     // Sport (v1.4.5, gm-hooks): other apps' exercise sessions, read as activities (lib/activities.js).
     private static final String READ_EXERCISE = "android.permission.health.READ_EXERCISE";
     // Records per page when reading, and pages at most: a few hours of heart rate fit easily.
@@ -570,10 +575,48 @@ public class HealthConnectPlugin extends Plugin {
                         sleep.put(o);
                     }
                 }
+                JSArray oxygen = new JSArray();
+                if (got.contains(READ_OXYGEN)) {
+                    for (HealthRead.Spo2 s : HealthRead.oxygenSaturation(read(OxygenSaturationRecord.class, range), from, to)) {
+                        JSObject o = new JSObject();
+                        o.put("t", s.t);
+                        o.put("pct", s.pct);
+                        o.put("id", s.id);
+                        o.put("origin", s.origin);
+                        oxygen.put(o);
+                    }
+                }
+                JSArray skinTemp = new JSArray();
+                if (got.contains(READ_SKIN_TEMP)) {
+                    for (HealthRead.SkinTemp s : HealthRead.skinTemps(read(SkinTemperatureRecord.class, range))) {
+                        JSObject o = new JSObject();
+                        o.put("start", s.start);
+                        o.put("end", s.end);
+                        o.put("avgC", s.avgC);
+                        o.put("id", s.id);
+                        o.put("origin", s.origin);
+                        skinTemp.put(o);
+                    }
+                }
+                JSArray weight = new JSArray();
+                if (got.contains(READ_WEIGHT)) {
+                    for (HealthRead.Weight w : HealthRead.weights(read(WeightRecord.class, range))) {
+                        if (w.t < from || w.t > to) continue;
+                        JSObject o = new JSObject();
+                        o.put("t", w.t);
+                        o.put("kg", w.kg);
+                        o.put("id", w.id);
+                        o.put("origin", w.origin);
+                        weight.put(o);
+                    }
+                }
                 JSObject out = new JSObject();
                 out.put("steps", steps);
                 out.put("heartRate", heartRate);
                 out.put("sleep", sleep);
+                out.put("oxygenSaturation", oxygen);
+                out.put("skinTemperature", skinTemp);
+                out.put("weight", weight);
                 call.resolve(out);
             } catch (SecurityException e) {
                 call.reject(e.getMessage(), "permission");
@@ -719,6 +762,9 @@ public class HealthConnectPlugin extends Plugin {
         // Vitals (v1.4.5): on when any of its four was granted.
         r.put("vitals", granted.contains(READ_SLEEP) || granted.contains(READ_RESTING_HR)
                 || granted.contains(READ_HRV) || granted.contains(READ_STEPS));
+        // Ingest extras (Step 4): SpO2 and skin temperature for readIngest/the worker.
+        r.put("oxygenSaturation", granted.contains(READ_OXYGEN));
+        r.put("skinTemperature", granted.contains(READ_SKIN_TEMP));
         r.put("exercise", granted.contains(READ_EXERCISE));
         return r;
     }

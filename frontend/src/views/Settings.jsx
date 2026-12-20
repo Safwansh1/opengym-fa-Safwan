@@ -2277,24 +2277,24 @@ function HealthConnectCard({ S, toast, android, page = false }) {
       <Row icon="moon" iconTint="var(--indigo)" title={t('Sleep, resting heart rate, HRV and steps')}
         subtitle={ios
           ? t('For the Daily form card in Stats and your check-in. Read on this phone only, never sent anywhere.')
-          : t('For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.')}>
+          : t('For the Daily form card in Stats and your check-in. Steps, heart rate, sleep, SpO2 and skin temperature also go to your server’s Health Hub when you open the app or tap Sync now.')}>
         <Switch checked={!!h.readVitals} disabled={busy} onChange={v => (v
           ? confirmSheet({ title: t('Read your vitals?'),
             message: ios
               ? t('openGym asks Apple Health for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file, and never go to a server.')
-              : t('openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.'),
+              : t('openGym asks Health Connect for your sleep, resting heart rate, heart rate variability, steps, SpO2 and skin temperature. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate, sleep, SpO2 and skin temperature also go to your server’s Health Hub when you sync.'),
             confirmText: t('Continue'), onConfirm: () => toggleRead('vitals')(true) })
           : toggleRead('vitals')(false))} />
       </Row>
       {/* Health Hub ingest (Android MVP): the same permissions, pushed on app open and on
           Sync now, buffered on this phone until the server takes them. The Drive and upload
           paths in the Health Hub keep working as before, beside this one. */}
-      {!ios && (h.readVitals || h.readHr) && <Row icon="reset" iconTint="var(--acc)" title={t('Sync now')}
+      {!ios && (h.readVitals || h.readHr || h.readWeight) && <Row icon="reset" iconTint="var(--acc)" title={t('Sync now')}
         subtitle={h.ingestError === 'auth'
           ? t('This phone is not connected to a server.')
           : (Array.isArray(h.ingestQueue) && h.ingestQueue.length
             ? t('Not on your server yet: {0}', h.ingestQueue.length)
-            : t('Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.'))}
+            : t('Steps, heart rate, sleep, SpO2, skin temperature and weight from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.'))}
         onClick={() => syncHealthIngest(getState, { manual: true }).catch(() => {})} />}
       {/* Sport (v1.4.5, gm-hooks, lib/activities.js): runs, rides and matches other apps saved,
           as activities in the calendar and the recovery map. openGym's own workouts stay out. */}

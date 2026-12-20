@@ -208,4 +208,34 @@ test('over the limit the route answers 429 with Retry-After and stores nothing f
   assert.ok(blocked.body.retryAfter >= 1 && blocked.body.retryAfter <= 60)
 })
 
+test('SpO2, skin temperature and weight land in the daily row (averages, latest weight)', () => {
+  const day = '2026-12-16'
+  const out = ingestSamples('u1', [
+    { metric: 'spo2', start_at: day + 'T01:00:00Z', end_at: day + 'T01:00:00Z', value: 97, unit: '%', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-spo2-a' },
+    { metric: 'spo2', start_at: day + 'T02:00:00Z', end_at: day + 'T02:00:00Z', value: 99, unit: '%', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-spo2-b' },
+    { metric: 'skin_temp', start_at: day + 'T01:00:00Z', end_at: day + 'T05:00:00Z', value: 33.5, unit: 'C', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-skin-a' },
+    { metric: 'skin_temp', start_at: day + 'T05:00:00Z', end_at: day + 'T09:00:00Z', value: 34.5, unit: 'C', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-skin-b' },
+    { metric: 'weight', start_at: day + 'T06:00:00Z', end_at: day + 'T06:00:00Z', value: 80.4, unit: 'kg', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-weight-a' },
+    { metric: 'weight', start_at: day + 'T20:00:00Z', end_at: day + 'T20:00:00Z', value: 81.1, unit: 'kg', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-weight-b' }
+  ], opts)
+  assert.equal(out.inserted, 6, JSON.stringify(out.rejected))
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', day)
+  assert.equal(dm.spo2_avg, 98)
+  assert.equal(dm.skin_temp_c, 34)
+  assert.equal(dm.weight_kg, 81.1, 'the latest weigh-in of the day wins')
+  // A retry of the same batch is all duplicates.
+  const again = ingestSamples('u1', [
+    { metric: 'weight', start_at: day + 'T06:00:00Z', end_at: day + 'T06:00:00Z', value: 80.4, unit: 'kg', source: 'health_connect', value_kind: 'delta', idempotency_key: 'hc-weight-a' }
+  ], opts)
+  assert.equal(again.duplicates, 1)
+})
+
+test('the new metrics reject implausible values and wrong units', () => {
+  const bad = (s, re) => assert.match(validateIngestSample(s, opts).error, re)
+  bad({ metric: 'spo2', start_at: '2026-12-16T01:00:00Z', end_at: '2026-12-16T01:00:00Z', value: 120, unit: '%', source: 'health_connect', value_kind: 'delta', idempotency_key: 'x1' }, /spo2/)
+  bad({ metric: 'skin_temp', start_at: '2026-12-16T01:00:00Z', end_at: '2026-12-16T02:00:00Z', value: 33, unit: 'F', source: 'health_connect', value_kind: 'delta', idempotency_key: 'x2' }, /C/)
+  bad({ metric: 'weight', start_at: '2026-12-16T01:00:00Z', end_at: '2026-12-16T01:00:00Z', value: 5, unit: 'kg', source: 'health_connect', value_kind: 'delta', idempotency_key: 'x3' }, /weight/)
+  bad({ metric: 'stress', start_at: '2026-12-16T01:00:00Z', end_at: '2026-12-16T01:00:00Z', value: 3, unit: 'score', source: 'health_connect', value_kind: 'delta', idempotency_key: 'x4' }, /unknown metric/)
+})
+
 test.after(() => { globalThis.fetch = realFetch; db.close() })

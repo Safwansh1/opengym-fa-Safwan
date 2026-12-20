@@ -1,5 +1,9 @@
 // Indonesian UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  // --- Ingest metrics SpO2/skin temp/weight (Step 4) ---
+  "For the Daily form card in Stats and your check-in. Steps, heart rate, sleep, SpO2 and skin temperature also go to your server’s Health Hub when you open the app or tap Sync now.": "For the Daily form card in Stats and your check-in. Steps, heart rate, sleep, SpO2 and skin temperature also go to your server’s Health Hub when you open the app or tap Sync now.",
+  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability, steps, SpO2 and skin temperature. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate, sleep, SpO2 and skin temperature also go to your server’s Health Hub when you sync.": "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability, steps, SpO2 and skin temperature. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate, sleep, SpO2 and skin temperature also go to your server’s Health Hub when you sync.",
+  "Steps, heart rate, sleep, SpO2, skin temperature and weight from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.": "Steps, heart rate, sleep, SpO2, skin temperature and weight from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.",
   // --- Doctor summary printout (Step 3) ---
   "Doctor summary": "Doctor summary",
   "Vitals (average)": "Vitals (average)",
@@ -14,9 +18,6 @@ export default {
   "as needed": "as needed",
   "days": "days",
   // --- Health Connect ingest (Health Hub MVP) ---
-  "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.": "For the Daily form card in Stats and your check-in. Steps, heart rate and sleep also go to your server’s Health Hub when you open the app or tap Sync now.",
-  "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.": "openGym asks Health Connect for your sleep, resting heart rate, heart rate variability and steps. Allow the ones you like. They stay on this phone, in openGym’s own file. Steps, heart rate and sleep also go to your server’s Health Hub when you sync.",
-  "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.": "Steps, heart rate and sleep from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.",
   // --- Settings first screen in groups (#1105) ---
   "Watches": "Jam tangan",
   "Set once": "Atur sekali",

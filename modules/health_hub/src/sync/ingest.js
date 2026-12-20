@@ -3,7 +3,8 @@
  *
  * A batch is a list of samples shaped
  *   { metric, start_at, end_at, value, unit, source: 'health_connect', value_kind, idempotency_key }
- * Only steps, heart rate and sleep are accepted, each in its one unit. The idempotency key is
+ * Only steps, heart rate, sleep, SpO2, skin temperature and weight are accepted, each in its
+ * one unit. The idempotency key is
  * stored as the sample's external id, so a retry (the phone re-sends a buffered batch after a
  * crash, or taps Sync now twice) is a duplicate, never a second reading. Steps land as
  * intervals ('delta') or a day total ('total') and ride the existing per-source dedupe in
@@ -25,9 +26,15 @@ export const INGEST_MAX_BATCH = 1000
 const SPECS = {
   steps: { unit: 'count', kinds: ['delta', 'total'], min: 0, max: 200000, integer: true },
   heart_rate: { unit: 'bpm', kinds: ['delta'], min: 20, max: 250 },
-  sleep: { unit: 'min', kinds: ['total'], min: 1, max: 16 * 60, integer: true }
+  sleep: { unit: 'min', kinds: ['total'], min: 1, max: 16 * 60, integer: true },
+  // Step 4 metrics: SpO2 and skin temperature average over the day (importer AVG), weight
+  // takes the day's latest reading. Body temperature has no column of its own and is not
+  // ingested (it would corrupt skin_temp_c); stress/emotion are not Health Connect types.
+  spo2: { unit: '%', kinds: ['delta'], min: 50, max: 100 },
+  skin_temp: { unit: 'C', kinds: ['delta'], min: 25, max: 45 },
+  weight: { unit: 'kg', kinds: ['delta'], min: 20, max: 400 }
 }
-const MAX_SPAN_MS = { steps: 48 * 3600e3, heart_rate: 24 * 3600e3, sleep: 36 * 3600e3 }
+const MAX_SPAN_MS = { steps: 48 * 3600e3, heart_rate: 24 * 3600e3, sleep: 36 * 3600e3, spo2: 24 * 3600e3, skin_temp: 24 * 3600e3, weight: 24 * 3600e3 }
 const KEY_RE = /^[A-Za-z0-9_.:@/-]{1,200}$/
 
 const num = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) ? Number(v) : NaN
@@ -37,7 +44,7 @@ export function validateIngestSample(raw, { tz = 'Europe/Berlin', now = Date.now
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: 'sample must be an object' }
   const metric = String(raw.metric || '')
   const spec = SPECS[metric]
-  if (!spec) return { error: `unknown metric ${JSON.stringify(metric)}: only steps, heart_rate and sleep are accepted` }
+  if (!spec) return { error: `unknown metric ${JSON.stringify(metric)}: only ${Object.keys(SPECS).join(', ')} are accepted` }
   const source = raw.source == null || raw.source === '' ? INGEST_SOURCE : String(raw.source)
   if (source !== INGEST_SOURCE) return { error: `source must be "${INGEST_SOURCE}"` }
   const unit = raw.unit == null || raw.unit === '' ? spec.unit : String(raw.unit)

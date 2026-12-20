@@ -307,7 +307,7 @@ describe('vitals (v1.4.5)', () => {
     }
     const r = await hs.enableRead('vitals', getState, { apply })
     expect(r.ok).toBe(true)
-    expect(reads('request')[0][1].read).toEqual(['sleep', 'restingHeartRate', 'hrv', 'steps'])
+    expect(reads('request')[0][1].read).toEqual(['sleep', 'restingHeartRate', 'hrv', 'steps', 'oxygenSaturation', 'skinTemperature'])
     // The first read goes a month back.
     expect(reads('readVitals')[0][1]).toEqual({ from: '2026-09-15' })
     expect(file().vitals.days['2026-10-15']).toEqual({ sleepMin: 480, rhr: 54, steps: 6400 })

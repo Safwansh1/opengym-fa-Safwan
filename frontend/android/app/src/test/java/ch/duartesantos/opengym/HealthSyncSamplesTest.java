@@ -19,7 +19,8 @@ public class HealthSyncSamplesTest {
                 Collections.singletonList(new HealthRead.Step(1_000, 61_000, 250, "steps-1", "com.example.steps", null)),
                 Collections.singletonList(new HealthRead.Hr(15_000, 88, "hr-1", "com.example.watch", null)),
                 Collections.singletonList(new HealthRead.Sleep(0, 7_200_000, "sleep-1", "com.example.watch", null,
-                        Collections.singletonList(new long[] { 60_000, 120_000 }))));
+                        Collections.singletonList(new long[] { 60_000, 120_000 }))),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         assertEquals(3, out.size());
         assertEquals("steps", out.get(0).metric);
         assertEquals("hc-steps:steps-1", out.get(0).key);
@@ -41,11 +42,36 @@ public class HealthSyncSamplesTest {
                         new HealthRead.Hr(15_000, 9, "hr-bad", "com.example.watch", null),
                         new HealthRead.Hr(16_000, 80, null, "com.example.watch", null)),
                 Collections.singletonList(new HealthRead.Sleep(0, 3_600_000, null, "com.example.watch", null,
-                        Collections.singletonList(new long[] { 0, 3_600_000 }))));
+                        Collections.singletonList(new long[] { 0, 3_600_000 }))),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
         // Bad span, implausible bpm and a fully-awake session are left out.
         assertEquals(2, out.size());
         assertEquals("hc-steps:com.example.steps:1000-61000-250", out.get(0).key);
         assertEquals("hc-heart-rate:com.example.watch:16000-80", out.get(1).key);
         assertTrue(out.stream().noneMatch(s -> s.metric.equals("sleep")));
+    }
+
+    @Test
+    public void spo2SkinTempAndWeight() {
+        List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
+                Arrays.asList(
+                        new HealthRead.Spo2(1_000, 98.0, "spo2-1", "com.example.watch", null),
+                        new HealthRead.Spo2(2_000, 120.0, "spo2-bad", "com.example.watch", null)),
+                Arrays.asList(
+                        new HealthRead.SkinTemp(0, 3_600_000, 33.456, "skin-1", "com.example.watch", null),
+                        new HealthRead.SkinTemp(0, 3_600_000, 60.0, "skin-bad", "com.example.watch", null)),
+                Arrays.asList(
+                        new HealthRead.Weight(5_000, 79.83, "w-1", "com.example.scale", null),
+                        new HealthRead.Weight(6_000, 5.0, "w-bad", "com.example.scale", null)));
+        assertEquals(3, out.size());
+        assertEquals("spo2", out.get(0).metric);
+        assertEquals("hc-spo2:spo2-1:1000", out.get(0).key);
+        assertEquals(98.0, out.get(0).value, 0.0);
+        assertEquals("skin_temp", out.get(1).metric);
+        assertEquals(33.46, out.get(1).value, 0.001);
+        assertEquals("weight", out.get(2).metric);
+        assertEquals("hc-weight:w-1", out.get(2).key);
+        assertEquals(79.83, out.get(2).value, 0.001);
     }
 }

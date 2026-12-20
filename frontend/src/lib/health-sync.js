@@ -259,7 +259,7 @@ let ingestRunning = null
 /** One ingest pass: read the window, buffer, flush. `manual` (the Sync now buttons) also tries
  * while a rate-limit wait is still running. Never runs twice at once. */
 export function syncHealthIngest(getState, { manual = false, now = Date.now() } = {}) {
-  if (!MOBILE || !cached || !(cached.readVitals || cached.readHr)) return Promise.resolve(cached)
+  if (!MOBILE || !cached || !(cached.readVitals || cached.readHr || cached.readWeight)) return Promise.resolve(cached)
   if (getState && !isOn(getState(), 'health')) return Promise.resolve(cached)
   if (ingestRunning) return ingestRunning
   ingestRunning = ingestOnce(getState, manual, now).finally(() => { ingestRunning = null })
@@ -294,7 +294,7 @@ async function ingestOnce(getState, manual, now) {
     const ra = apiMod.remoteAuth?.()
     const base = ra?.base || (typeof location !== 'undefined' ? location.origin : '')
     if (base && typeof p.HC.configureBackgroundSync === 'function') {
-      await p.HC.configureBackgroundSync({ base, headers: ra?.headers || {}, enabled: !!(h.readVitals || h.readHr) }).catch(() => {})
+      await p.HC.configureBackgroundSync({ base, headers: ra?.headers || {}, enabled: !!(h.readVitals || h.readHr || h.readWeight) }).catch(() => {})
     }
   } catch { /* worker configuration is best-effort */ }
   let queue = Array.isArray(h.ingestQueue) ? h.ingestQueue : []
@@ -390,8 +390,9 @@ let lastSportRead = 0
 // The hub's names for what the body-composition switch reads; Apple Health has the first two.
 export const BODY_READS = ['bodyFat', 'leanMass', 'boneMass', 'bodyWater', 'bmr']
 // Vitals (v1.4.5, lib/vitals.js): sleep, resting heart rate, heart rate variability and steps, one
-// switch for the four, each its own permission in the store's dialog.
-export const VITAL_READS = ['sleep', 'restingHeartRate', 'hrv', 'steps']
+// switch for the four, each its own permission in the store's dialog. SpO2 and skin temperature
+// ride along in the ask for the server ingest only (readIngest/the worker); locally not read.
+export const VITAL_READS = ['sleep', 'restingHeartRate', 'hrv', 'steps', 'oxygenSaturation', 'skinTemperature']
 // Sport (v1.4.5, gm-hooks, lib/activities.js): other apps' workouts (a run from Strava or the watch,
 // a padel match) as activities. One permission: the store's exercise sessions / workouts.
 export const SPORT_READS = ['exercise']
@@ -425,7 +426,7 @@ export async function enableRead(kind, getState, { apply = null } = {}) {
   // Turning vitals/heart-rate reading on is the moment the server ingest becomes possible:
   // the launch pass already ran with the switches off, so kick one now instead of waiting
   // for the next app start (the live-test gap: values showed locally, nothing was sent).
-  if (getState && (kind === 'vitals' || kind === 'hr')) {
+  if (getState && (kind === 'vitals' || kind === 'hr' || kind === 'weight')) {
     await syncHealthIngest(getState).catch(() => {})
   }
   return { ok: true, reason: null, health: cached }

@@ -48,6 +48,26 @@ describe('buildIngestSamples', () => {
     expect(out[0].end_at).toBe(new Date(at('2026-12-17', 7)).toISOString())
   })
 
+  it('turns SpO2, skin temperature and weight into samples, implausible ones left out', () => {
+    const out = buildIngestSamples({
+      oxygenSaturation: [
+        { t: at('2026-12-19', 1), pct: 97, id: 'spo2-1', origin: 'com.example.watch' },
+        { t: at('2026-12-19', 2), pct: 120, id: 'spo2-2', origin: 'com.example.watch' }
+      ],
+      skinTemperature: [
+        { start: at('2026-12-19', 0), end: at('2026-12-19', 6), avgC: 33.456, id: 'skin-1', origin: 'com.example.watch' }
+      ],
+      weight: [
+        { t: at('2026-12-19', 7), kg: 80.4, id: 'w-1', origin: 'com.example.scale' },
+        { t: at('2026-12-19', 8), kg: 5, id: 'w-2', origin: 'com.example.scale' }
+      ]
+    })
+    expect(out.map(s => s.metric)).toEqual(['spo2', 'skin_temp', 'weight'])
+    expect(out[0]).toMatchObject({ value: 97, unit: '%', idempotency_key: `hc-spo2:spo2-1:${at('2026-12-19', 1)}` })
+    expect(out[1]).toMatchObject({ value: 33.46, unit: 'C', idempotency_key: 'hc-skin-temp:skin-1' })
+    expect(out[2]).toMatchObject({ value: 80.4, unit: 'kg', idempotency_key: 'hc-weight:w-1' })
+  })
+
   it('falls back to origin and times when a record has no id, and skips empty values', () => {
     const out = buildIngestSamples({
       steps: [

@@ -8,9 +8,12 @@ import androidx.annotation.NonNull;
 import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.PermissionController;
 import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.OxygenSaturationRecord;
 import androidx.health.connect.client.records.Record;
+import androidx.health.connect.client.records.SkinTemperatureRecord;
 import androidx.health.connect.client.records.SleepSessionRecord;
 import androidx.health.connect.client.records.StepsRecord;
+import androidx.health.connect.client.records.WeightRecord;
 import androidx.health.connect.client.request.ReadRecordsRequest;
 import androidx.health.connect.client.response.ReadRecordsResponse;
 import androidx.health.connect.client.time.TimeRangeFilter;
@@ -60,6 +63,9 @@ public class HealthConnectSyncWorker extends Worker {
     private static final String READ_STEPS = "android.permission.health.READ_STEPS";
     private static final String READ_HEART_RATE = "android.permission.health.READ_HEART_RATE";
     private static final String READ_SLEEP = "android.permission.health.READ_SLEEP";
+    private static final String READ_OXYGEN = "android.permission.health.READ_OXYGEN_SATURATION";
+    private static final String READ_SKIN_TEMP = "android.permission.health.READ_SKIN_TEMPERATURE";
+    private static final String READ_WEIGHT = "android.permission.health.READ_WEIGHT";
     private static final int PAGE = 1000;
     private static final int MAX_PAGES = 50;
     private static final int BATCH = 500;
@@ -167,7 +173,20 @@ public class HealthConnectSyncWorker extends Worker {
                     Instant.ofEpochMilli(from - 12 * 3600_000L), Instant.ofEpochMilli(to));
             sleeps = HealthRead.sleep(readAll(client, SleepSessionRecord.class, sleepRange));
         }
-        return HealthRead.ingestSamples(steps, hrs, sleeps);
+        List<HealthRead.Spo2> spo2s = got.contains(READ_OXYGEN)
+                ? HealthRead.oxygenSaturation(readAll(client, OxygenSaturationRecord.class, range), from, to)
+                : Collections.emptyList();
+        List<HealthRead.SkinTemp> skinTemps = got.contains(READ_SKIN_TEMP)
+                ? HealthRead.skinTemps(readAll(client, SkinTemperatureRecord.class, range))
+                : Collections.emptyList();
+        List<HealthRead.Weight> weights = Collections.emptyList();
+        if (got.contains(READ_WEIGHT)) {
+            weights = new ArrayList<>();
+            for (HealthRead.Weight w : HealthRead.weights(readAll(client, WeightRecord.class, range))) {
+                if (w.t >= from && w.t <= to) weights.add(w);
+            }
+        }
+        return HealthRead.ingestSamples(steps, hrs, sleeps, spo2s, skinTemps, weights);
     }
 
     private static JSONObject parseHeaders(String text) {

@@ -2,6 +2,8 @@ package ch.duartesantos.opengym;
 
 import androidx.health.connect.client.records.ExerciseSessionRecord;
 import androidx.health.connect.client.records.HeartRateRecord;
+import androidx.health.connect.client.records.OxygenSaturationRecord;
+import androidx.health.connect.client.records.SkinTemperatureRecord;
 import androidx.health.connect.client.records.SleepSessionRecord;
 import androidx.health.connect.client.records.StepsRecord;
 import androidx.health.connect.client.records.WeightRecord;
@@ -165,8 +167,9 @@ final class HealthRead {
         return Math.round(total / 60000.0);
     }
 
-    /** Steps, heart-rate and sleep shapes as ingest samples (the worker's input). */
-    static List<IngestSample> ingestSamples(List<Step> steps, List<Hr> hrs, List<Sleep> sleeps) {
+    /** All shaped records as ingest samples (the worker's input; JS builds the same). */
+    static List<IngestSample> ingestSamples(List<Step> steps, List<Hr> hrs, List<Sleep> sleeps,
+            List<Spo2> spo2s, List<SkinTemp> skinTemps, List<Weight> weights) {
         List<IngestSample> out = new ArrayList<>();
         for (Step s : steps) {
             if (s.end <= s.start || s.count <= 0 || s.count > 200_000) continue;
@@ -184,6 +187,24 @@ final class HealthRead {
             if (minutes <= 0 || minutes > 16 * 60) continue;
             out.add(new IngestSample("sleep", s.start, s.end, minutes, "min", "total",
                     ingestKey("sleep", s.id, s.origin, s.start + "-" + s.end)));
+        }
+        for (Spo2 s : spo2s) {
+            if (s.t <= 0 || !(s.pct >= 50) || s.pct > 100) continue;
+            String key = s.id != null ? "hc-spo2:" + s.id + ":" + s.t
+                    : ingestKey("spo2", null, s.origin, s.t + "-" + s.pct);
+            out.add(new IngestSample("spo2", s.t, s.t, s.pct, "%", "delta", key));
+        }
+        for (SkinTemp s : skinTemps) {
+            if (s.end <= s.start) continue;
+            double rounded = Math.round(s.avgC * 100.0) / 100.0;
+            if (!(rounded >= 25) || rounded > 45) continue;
+            out.add(new IngestSample("skin_temp", s.start, s.end, rounded, "C", "delta",
+                    ingestKey("skin-temp", s.id, s.origin, s.start + "-" + s.end)));
+        }
+        for (Weight w : weights) {
+            if (w.t <= 0 || !(w.kg >= 20) || w.kg > 400) continue;
+            out.add(new IngestSample("weight", w.t, w.t, w.kg, "kg", "delta",
+                    ingestKey("weight", w.id, w.origin, w.t + "-" + w.kg)));
         }
         return out;
     }
@@ -208,6 +229,64 @@ final class HealthRead {
             out.add(new Weight(r.getTime().toEpochMilli(), kg, m.getId(),
                     m.getDataOrigin().getPackageName(), m.getClientRecordId()));
         }
+        return out;
+    }
+
+    /** One SpO2 sample as JS gets it. */
+    static final class Spo2 {
+        final long t;
+        final double pct;
+        final String id, origin, clientId;
+
+        Spo2(long t, double pct, String id, String origin, String clientId) {
+            this.t = t; this.pct = pct; this.id = id; this.origin = origin; this.clientId = clientId;
+        }
+    }
+
+    static List<Spo2> oxygenSaturation(List<OxygenSaturationRecord> records, long from, long to) {
+        List<Spo2> out = new ArrayList<>();
+        for (OxygenSaturationRecord r : records) {
+            long t = r.getTime().toEpochMilli();
+            double pct = r.getPercentage().getValue();
+            if (t < from || t > to || !(pct > 0) || pct > 100 || Double.isInfinite(pct)) continue;
+            Metadata m = r.getMetadata();
+            out.add(new Spo2(t, pct, m.getId(), m.getDataOrigin().getPackageName(), m.getClientRecordId()));
+        }
+        out.sort((a, b) -> Long.compare(a.t, b.t));
+        return out;
+    }
+
+    /** One skin-temperature interval as JS gets it: the absolute mean (baseline + mean delta). */
+    static final class SkinTemp {
+        final long start, end;
+        final double avgC;
+        final String id, origin, clientId;
+
+        SkinTemp(long start, long end, double avgC, String id, String origin, String clientId) {
+            this.start = start; this.end = end; this.avgC = avgC;
+            this.id = id; this.origin = origin; this.clientId = clientId;
+        }
+    }
+
+    static List<SkinTemp> skinTemps(List<SkinTemperatureRecord> records) {
+        List<SkinTemp> out = new ArrayList<>();
+        for (SkinTemperatureRecord r : records) {
+            long start = r.getStartTime().toEpochMilli(), end = r.getEndTime().toEpochMilli();
+            if (end <= start) continue;
+            double baseline = r.getBaseline().getCelsius();
+            double sum = 0;
+            int n = 0;
+            for (SkinTemperatureRecord.Delta d : r.getDeltas()) {
+                double delta = d.getDelta().getCelsius();
+                if (Double.isFinite(delta)) { sum += delta; n++; }
+            }
+            double avgC = baseline + (n > 0 ? sum / n : 0);
+            if (!Double.isFinite(avgC)) continue;
+            Metadata m = r.getMetadata();
+            out.add(new SkinTemp(start, end, avgC, m.getId(),
+                    m.getDataOrigin().getPackageName(), m.getClientRecordId()));
+        }
+        out.sort((a, b) -> Long.compare(a.start, b.start));
         return out;
     }
 
@@ -244,6 +323,9 @@ final class HealthRead {
             case "restingHeartRate": return "android.permission.health.READ_RESTING_HEART_RATE";
             case "hrv": return "android.permission.health.READ_HEART_RATE_VARIABILITY";
             case "steps": return "android.permission.health.READ_STEPS";
+            // Ingest extras (Step 4): asked with the vitals switch, read by readIngest only.
+            case "oxygenSaturation": return "android.permission.health.READ_OXYGEN_SATURATION";
+            case "skinTemperature": return "android.permission.health.READ_SKIN_TEMPERATURE";
             // Sport (v1.4.5, gm-hooks): other apps' exercise sessions, as activities.
             case "exercise": return "android.permission.health.READ_EXERCISE";
             // Not a data type: data older than 30 days before the first grant (#801).

@@ -9,6 +9,9 @@
 //   steps:     [{ start, end, count, id, origin }]        one interval of counted steps
 //   heartRate: [{ t, bpm, id, origin }]                   one sample of its record
 //   sleep:     [{ start, end, id, origin, awake: [[s, e]] }]  a session and its awake stretches
+//   oxygenSaturation: [{ t, pct, id, origin }]            SpO2 in percent
+//   skinTemperature:  [{ start, end, avgC, id, origin }]  absolute skin temperature (baseline + mean delta)
+//   weight:    [{ t, kg, id, origin }]                    a weigh-in
 //
 // Steps go as 'delta' intervals and sleep as the session's 'total' of asleep minutes (the span
 // minus the awake stretches), so the server's per-source day rebuild counts the day once and a
@@ -23,6 +26,9 @@ export const INGEST_QUEUE_MAX = 20000
 const STEPS_MAX = 200000
 const HR_RANGE = [20, 250]
 const SLEEP_MAX_MIN = 16 * 60
+const SPO2_RANGE = [50, 100]
+const SKIN_TEMP_RANGE = [25, 45]
+const WEIGHT_RANGE = [20, 400]
 
 const iso = ms => new Date(ms).toISOString()
 const keyFor = (kind, rec, tail) =>
@@ -71,6 +77,34 @@ export function buildIngestSamples(raw = {}) {
       metric: 'sleep', start_at: iso(Number(r.start)), end_at: iso(Number(r.end)), value: minutes, unit: 'min',
       source: INGEST_SOURCE, value_kind: 'total',
       idempotency_key: keyFor('sleep', r, `${r.start}-${r.end}`)
+    })
+  }
+  for (const r of Array.isArray(raw?.oxygenSaturation) ? raw.oxygenSaturation : []) {
+    const t = Number(r?.t), pct = Number(r?.pct)
+    if (!(t > 0) || !(pct >= SPO2_RANGE[0] && pct <= SPO2_RANGE[1])) continue
+    out.push({
+      metric: 'spo2', start_at: iso(t), end_at: iso(t), value: pct, unit: '%',
+      source: INGEST_SOURCE, value_kind: 'delta',
+      idempotency_key: r?.id ? `hc-spo2:${r.id}:${t}` : keyFor('spo2', r, `${t}-${pct}`)
+    })
+  }
+  for (const r of Array.isArray(raw?.skinTemperature) ? raw.skinTemperature : []) {
+    const start = Number(r?.start), end = Number(r?.end)
+    const avgC = Math.round(Number(r?.avgC) * 100) / 100
+    if (!(end > start) || !(avgC >= SKIN_TEMP_RANGE[0] && avgC <= SKIN_TEMP_RANGE[1])) continue
+    out.push({
+      metric: 'skin_temp', start_at: iso(start), end_at: iso(end), value: avgC, unit: 'C',
+      source: INGEST_SOURCE, value_kind: 'delta',
+      idempotency_key: keyFor('skin-temp', r, `${start}-${end}`)
+    })
+  }
+  for (const r of Array.isArray(raw?.weight) ? raw.weight : []) {
+    const t = Number(r?.t), kg = Number(r?.kg)
+    if (!(t > 0) || !(kg >= WEIGHT_RANGE[0] && kg <= WEIGHT_RANGE[1])) continue
+    out.push({
+      metric: 'weight', start_at: iso(t), end_at: iso(t), value: kg, unit: 'kg',
+      source: INGEST_SOURCE, value_kind: 'delta',
+      idempotency_key: keyFor('weight', r, `${t}-${kg}`)
     })
   }
   return out
