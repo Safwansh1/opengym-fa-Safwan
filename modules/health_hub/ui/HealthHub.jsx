@@ -483,8 +483,8 @@ function IllnessLists({ refreshKey, onAdd }) {
 
 
 /* Medication chronicle (Step 3): minimal form + list on the illness detail page. Name, dose,
- * time/frequency, period and a note per medication; pausing is deleting here (the API keeps
- * an active flag for later). Never part of any AI payload (nutrition/context.js). */
+ * time/frequency, period and a note per medication; Bearbeiten laedt den Eintrag ins
+ * Formular (PUT), Loeschen entfernt ihn. Never part of any AI payload (nutrition/context.js). */
 const MED_FREQUENCIES = [['daily', 'täglich'], ['weekly', 'wöchentlich'], ['monthly', 'monatlich'], ['as_needed', 'bei Bedarf']]
 
 function MedicationsSection({ refreshKey }) {
@@ -498,22 +498,37 @@ function MedicationsSection({ refreshKey }) {
   const [endDay, setEndDay] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
+  const [editingId, setEditingId] = useState(null)
   const load = useCallback(async () => {
     try { setMeds((await getJson('medications')).medications || []); setErr('') }
     catch (e) { setErr(e.message) }
   }, [])
   useEffect(() => { load() }, [load, refreshKey])
+  const clearForm = () => {
+    setName(''); setDose(''); setSchedule(''); setFrequency('daily'); setStartDay(''); setEndDay(''); setNotes(''); setEditingId(null)
+  }
   const submit = async () => {
     if (!name.trim()) { setErr('Bitte Medikamentennamen angeben.'); return }
     setBusy(true); setErr('')
     try {
-      await sendJson('medications', 'POST', { name, dose, schedule, frequency, startDay, endDay, notes, active: true })
-      setName(''); setDose(''); setSchedule(''); setStartDay(''); setEndDay(''); setNotes('')
+      const body = { name, dose, schedule, frequency, startDay, endDay, notes, active: true }
+      if (editingId) await sendJson('medications/' + editingId, 'PUT', body)
+      else await sendJson('medications', 'POST', body)
+      clearForm()
       await load()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
+  const edit = m => {
+    setEditingId(m.id); setName(m.name || ''); setDose(m.dose || ''); setSchedule(m.schedule || '')
+    setFrequency(m.frequency || 'daily'); setStartDay(m.start_day || ''); setEndDay(m.end_day || ''); setNotes(m.notes || '')
+    setErr('')
+  }
   const del = async id => {
-    try { await sendJson('medications/' + id, 'DELETE', {}); await load() }
+    try {
+      await sendJson('medications/' + id, 'DELETE', {})
+      if (editingId === id) clearForm()
+      await load()
+    }
     catch (e) { setErr(e.message) }
   }
   const freqLabel = f => (MED_FREQUENCIES.find(([v]) => v === f) || [])[1] || f
@@ -525,7 +540,10 @@ function MedicationsSection({ refreshKey }) {
       <span><b>{m.name}</b>{m.dose ? ` ${m.dose}` : ''}
         <small className="hh-blocksub">{[m.schedule, freqLabel(m.frequency), m.start_day ? `ab ${dayLabel(m.start_day)}` : '', m.end_day ? `bis ${dayLabel(m.end_day)}` : '', m.active ? '' : 'pausiert', m.notes].filter(Boolean).join(' · ')}</small>
       </span>
-      <button type="button" className="hh-link" onClick={() => del(m.id)}>Löschen</button>
+      <span>
+        <button type="button" className="hh-link" onClick={() => edit(m)}>Bearbeiten</button>{' '}
+        <button type="button" className="hh-link" onClick={() => del(m.id)}>Löschen</button>
+      </span>
     </div>)}
     <label className="hh-field"><span>Medikament</span>
       <input value={name} onChange={e => setName(e.target.value)} placeholder="z. B. Vitamin D" />
@@ -551,8 +569,9 @@ function MedicationsSection({ refreshKey }) {
       <input value={notes} onChange={e => setNotes(e.target.value)} />
     </label>
     <button type="button" className="hh-btn secondary" disabled={busy} onClick={submit}>
-      {busy ? 'Wird gespeichert…' : 'Medikament eintragen'}
+      {busy ? 'Wird gespeichert…' : editingId ? 'Änderungen speichern' : 'Medikament eintragen'}
     </button>
+    {editingId && <button type="button" className="hh-btn secondary" disabled={busy} onClick={clearForm}>Abbrechen</button>}
   </div>
 }
 

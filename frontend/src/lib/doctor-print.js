@@ -9,12 +9,13 @@ import { fmtNum } from './format.js'
 
 const DOCTOR_CSS = `
   .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6pt; }
-  .card { border: 1px solid var(--rule); border-radius: 6pt; padding: 7pt 9pt; min-width: 0; }
+  .card { border: 1px solid var(--rule); border-radius: 6pt; padding: 5pt 8pt; min-width: 0; }
   .c-l { font-size: 7pt; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-  .c-v { font-size: 15pt; font-weight: 700; letter-spacing: -.01em; margin-top: 1pt; white-space: nowrap; }
-  .c-v small { font-size: 8.5pt; font-weight: 500; color: var(--muted); margin-inline-start: 2pt; }
-  .sect-h { font-size: 10.5pt; font-weight: 700; margin: 12pt 0 4pt; }
-  .row-line { font-size: 9pt; padding: 3pt 0; border-bottom: 1px solid var(--rule); }
+  .c-v { font-size: 13pt; font-weight: 700; letter-spacing: -.01em; margin-top: 1pt; white-space: nowrap; }
+  .c-v small { font-size: 8pt; font-weight: 500; color: var(--muted); margin-inline-start: 2pt; }
+  .sect-h { font-size: 10pt; font-weight: 700; margin: 7pt 0 2pt; }
+  .sect-h.keep-next { break-after: avoid; page-break-after: avoid; }
+  .row-line { font-size: 8pt; padding: 1.5pt 0; border-bottom: 1px solid var(--rule); break-inside: avoid; }
   .row-line small { display: block; font-size: 8pt; color: var(--muted); }
   .empty { font-size: 9pt; color: var(--muted); padding: 3pt 0; }
 `
@@ -57,9 +58,11 @@ export function doctorPrintHtml(summary = {}, { owner = '', date = summary.to ||
       + `${d.notes ? `<small>${esc(d.notes)}</small>` : ''}</div>`
   }).join('')
   const body = `<section class="keep"><div class="sect-h">${esc(t('Vitals (average)'))}</div><div class="cards">${cards}</div></section>`
-    + `<section class="keep"><div class="sect-h">${esc(t('Medications'))}</div>`
+    // The two lists may break across pages (a dense month otherwise jumps as one block):
+    // each row stays whole, the heading with the first row via .keep-next in PRINT_CSS.
+    + `<section><div class="sect-h keep-next">${esc(t('Medications'))}</div>`
     + (meds || `<div class="empty">${esc(t('No medications recorded.'))}</div>`) + `</section>`
-    + `<section class="keep"><div class="sect-h">${esc(t('Illness days'))}</div>`
+    + `<section><div class="sect-h keep-next">${esc(t('Illness days'))}</div>`
     + (illness || `<div class="empty">${esc(t('No illness days in this period.'))}</div>`) + `</section>`
   const facts = [`${paperDate(summary.from)} – ${paperDate(summary.to)}`, `${summary.days || ''} ${t('days')}`.trim()]
   return printShell({
