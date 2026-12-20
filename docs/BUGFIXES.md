@@ -2,6 +2,12 @@
 
 Jeder Eintrag: Symptom → Ursache → Fix (mit Commit). Neueste zuerst.
 
+## Live-Ingest leer trotz erfolgreichem Health-Connect-Read — `6e6610ac7`
+
+- **Symptom:** Die Sideload-APK zeigte Schritte/Herzfrequenz/Schlaf aus Health Connect in der App, aber in der Produktiv-DB kamen 0 `health_connect`-Zeilen an (48-h-Web-Log ohne einen einzigen Handy-POST an `/ingest`; nur eigene curl-Tests mit 401/403).
+- **Ursache:** Zwei Trigger-Lücken im JS-Ingest-Pfad: Der Launch-Pass lief 3 s nach App-Start mit noch ausgeschalteten Read-Schaltern ins Leere, und `enableRead` startete nach dem Einschalten von Vitalwerten/Herzfrequenz nur den lokalen Read, nie den Server-Ingest. Es gab schlicht keinen Post-Launch-Trigger.
+- **Fix:** `enableRead('vitals'|'hr'|'weight')` startet jetzt einen Ingest-Pass. Serverseitig war nichts falsch (401/403-Verhalten korrekt verifiziert). Danach (Commit `130024ea2`) kam der 15-Minuten-WorkManager-Worker als zweiter, unabhängiger Pfad hinzu.
+
 ## Widget-Verbrauch/Defizit immer 0 — `27e960095` + `64c91c8a2`
 
 - **Symptom:** Stay-Fit-Widget (und HTML-Seite) zeigten `Verbrauch 0` / `Defizit 0`, während die In-App-Ansicht den echten Verbrauch (Ruhe + Aktivität, z. B. 2.713 kcal) anzeigte.
