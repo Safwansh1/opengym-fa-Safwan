@@ -19,6 +19,12 @@ Jede Aussage ist an einen Commit oder eine Config-Stelle gebunden; die Bug-Verl�
 - Handy: `readIngest` im Health-Connect-Plugin (nur was freigegeben ist), JS baut stabile Keys aus den Record-IDs, puffert nicht bestätigte Batches in `opengym-health.json` und sendet in 500er-Batches. Trigger: App-Start, Rückkehr in den Vordergrund und „Sync now“ (Server-Bereich und Health-Connect-Karte). Kein Hintergrund-Job im MVP. Erst-Sync liest 24 h zurück, danach Cursor −5 min, max. 7 Tage zurück. Gesteuert über die bestehenden Schalter „Vitalwerte“ bzw. „Herzfrequenz von der Uhr“.
 - Grenzen: nur Android (kein Apple-Health-Ingest), nur Schritte/Herzfrequenz/Schlaf (keine HRV, kein Ruhepuls, keine Schlafphasen), keine nachträgliche Korrektur bereits bestätigter Samples (gleicher Key = Duplikat), kein 15–30-min-WorkManager. Drive/lokaler Ordner/Upload bleiben unverändert daneben.
 
+### Backup & Restore (verifiziert per Dry-Run)
+
+- Runbook: [BACKUP.md](BACKUP.md) — Server (`./data` inkl. `state-<uid>.json`, `db.json`, `secret`, Health-Hub-SQLite) gestoppt sichern und zurückspielen; App-Export (JSON/ZIP) getrennt davon, ohne Health-Hub-Samples.
+- Dry-Run 20.12.2026 gegen eine isolierte Kopie: SQLite-Integrität ok, Core-JSON parst, Probe-Ingest idempotent (1× eingefügt, Wiederholung Duplikat) — `external_id` schützt nach Restore vor Doppelzählungen.
+- Hinweis: Produktiv-DB enthält derzeit noch keine `health_connect`-Zeilen; der erfolgreiche Live-Test war der lokale Read, der Ingest hängt vermutlich im Handy-Puffer (Paarung/Session prüfen).
+
 ### Schritte & Aktivität (korrekt, 1× pro Tag)
 
 - `value_kind` unterscheidet Tages-Summe (`total`) vom Intervall (`delta`); der Tages-Rebuild zählt pro Quelle und Datei (`modules/health_hub/src/sync/importer.js`, Migration `018_sample_value_kind.sql`).
