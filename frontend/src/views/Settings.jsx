@@ -2296,7 +2296,16 @@ function HealthConnectCard({ S, toast, android, page = false }) {
           : (Array.isArray(h.ingestQueue) && h.ingestQueue.length
             ? t('Not on your server yet: {0}', h.ingestQueue.length)
             : t('Steps, heart rate, sleep, SpO2, skin temperature and weight from Health Connect also go to your server’s Health Hub when you open the app or tap Sync now. Files from Drive or uploads keep working as before.'))}
-        onClick={() => syncHealthIngest(getState, { manual: true }).catch(() => {})} />}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            const h = await syncHealthIngest(getState, { manual: true })
+            const queued = Array.isArray(h?.ingestQueue) ? h.ingestQueue.length : 0
+            if (!h?.ingestError && !queued) toast(t('All synced'))
+            else if (queued) toast(t('Not on your server yet: {0}', queued))
+            else toast(c.failed)
+          } catch { toast(c.failed) } finally { setBusy(false) }
+        }} />}
       {/* Sport (v1.4.5, gm-hooks, lib/activities.js): runs, rides and matches other apps saved,
           as activities in the calendar and the recovery map. openGym's own workouts stay out. */}
       <Row icon="figureRun" iconTint="var(--blue)" title={t('Runs, rides and matches from other apps')}

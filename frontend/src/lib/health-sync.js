@@ -20,7 +20,7 @@
 // The web build never gets here (MOBILE is a build-time flag).
 import { mergeHeartRate, mergeWeighIns, lacksHeartRate, mergeBodyComp } from './health-read.js'
 import { buildIngestSamples, batchesOf, mergeIngestQueue } from './health-ingest.js'
-import { mergeLocalSamples, pruneLocalSamples } from './health-local.js'
+import { mergeLocalSamples, pruneLocalSamples, replaceLocalStepsForDay } from './health-local.js'
 import { mergeVitals } from './vitals.js'
 import { mergeHealthActivities } from './activities.js'
 import { isoOf } from './format.js'
@@ -62,7 +62,22 @@ export async function loadHealth() {
   cached = f && typeof f === 'object' ? { ...OFF, ...f, written: map(f.written), seen: map(f.seen), hrTried: map(f.hrTried), body: map(f.body), vitals: map(f.vitals), localSamples: map(f.localSamples), ingestQueue: Array.isArray(f.ingestQueue) ? f.ingestQueue : [] } : { ...OFF }
   return cached
 }
-const saveHealth = h => { cached = h; return writeJsonFile(HEALTH_FILE, h) }
+/** A slice-save merged onto the current file state: writers that only own a few
+ * keys (syncOnce, readOnce, the ingest passes) can no longer clobber a switch
+ * flipped by enableRead while their native call was in flight — the lost-update
+ * that flipped read switches straight back off. Full saves (toggles) pass no keys. */
+export function mergeHealthPatch(prev, next, keys) {
+  if (!prev || !keys) return next
+  const out = { ...prev }
+  for (const k of keys) if (k in next) out[k] = next[k]
+  return out
+}
+const saveHealth = (h, patchKeys) => {
+  const merged = patchKeys ? mergeHealthPatch(cached || {}, h, patchKeys) : h
+  if (patchKeys) Object.assign(h, merged)
+  cached = merged
+  return writeJsonFile(HEALTH_FILE, merged)
+}
 
 /** { status: 'available' | 'update' | 'missing' | 'unsupported', granted, platform } */
 export async function healthStatus() {
@@ -136,7 +151,7 @@ async function kcalAllowed(p, h) {
   if (st?.calories !== false || !st.granted || h.kcalAsked || !onScreen) return { kcal: false, h }
   const res = await p.HC.requestPermissions({ read: [], write: ['calories'] }).catch(() => null)
   const out = { ...h, kcalAsked: true }
-  await saveHealth(out)
+  await saveHealth(out, ['kcalAsked'])
   return { kcal: res?.calories === true, h: out }
 }
 
@@ -154,7 +169,7 @@ async function syncOnce(S, h) {
     const st = await p.HC.status().catch(() => null)
     if (!(st?.status === 'available' && st.granted)) return h
     const out = { ...h, error: null }
-    await saveHealth(out)
+    await saveHealth(out, ['error'])
     told(out)
     return out
   }
@@ -185,7 +200,7 @@ async function syncOnce(S, h) {
   } catch (e) {
     out.error = e?.code === 'permission' ? 'permission' : e?.code === 'unavailable' ? 'unavailable' : 'failed'
   }
-  await saveHealth(out)
+  await saveHealth(out, ['written', 'refused', 'at', 'error'])
   told(out)
   return out
 }
@@ -275,15 +290,33 @@ export function syncHealthIngest(getState, { manual = false, now = Date.now() } 
  */
 export async function refreshLocalSamples(getState) {
   if (!MOBILE) return {}
+  const h0 = await loadHealth().catch(() => null)
   if (ingestRunning) {
     await Promise.race([ingestRunning.catch(() => {}), new Promise(r => setTimeout(r, 2500))])
-  } else if (cached && (cached.readVitals || cached.readHr || cached.readWeight)
+  } else if (h0 && (h0.readVitals || h0.readHr || h0.readWeight)
     && (!getState || isOn(getState(), 'health'))) {
     // manual=true: a pending push rate-limit must never block the local read.
     try { const { h } = await ingestReadPhase(getState, true, Date.now()); return h?.localSamples || {} } catch { /* fall through */ }
   }
   const h = await loadHealth().catch(() => null)
   return h?.localSamples || {}
+}
+
+// Fresh steps replace the stored ones for their day (never merge into the old
+// double-counted set from before the primary-origin filter).
+function mergeFreshSteps(base, incoming) {
+  let out = base || {}
+  const days = new Set()
+  for (const s of incoming || []) {
+    if (s?.metric !== 'steps') continue
+    const t = Date.parse(s.start_at || '')
+    if (Number.isFinite(t)) days.add(isoOf(new Date(t)))
+  }
+  for (const d of days) {
+    out = replaceLocalStepsForDay(out, d, (incoming || []).filter(s => s.metric === 'steps'
+      && isoOf(new Date(Date.parse(s.start_at || ''))) === d))
+  }
+  return mergeLocalSamples(out, incoming)
 }
 
 // The read half of an ingest pass: bridge import + Health Connect read, merged into
@@ -314,14 +347,14 @@ async function ingestReadPhase(getState, manual, now) {
     if (typeof p.HC.readWorkerSamples === 'function') {
       const wr = await p.HC.readWorkerSamples().catch(() => null)
       const ws = Array.isArray(wr?.samples) ? wr.samples : []
-      if (ws.length) h.localSamples = pruneLocalSamples(mergeLocalSamples(h.localSamples, ws), { now })
+      if (ws.length) h.localSamples = pruneLocalSamples(mergeFreshSteps(h.localSamples, ws), { now })
     }
   } catch { /* the bridge is best-effort; the read below still runs */ }
   try {
     const res = await p.HC.readIngest({ from, to })
     const built = buildIngestSamples(res || {})
     h.ingestQueue = mergeIngestQueue(h.ingestQueue, built)
-    h.localSamples = pruneLocalSamples(mergeLocalSamples(h.localSamples, built), { now })
+    h.localSamples = pruneLocalSamples(mergeFreshSteps(h.localSamples, built), { now })
   } catch (e) {
     error = e?.code === 'permission' ? 'permission' : e?.code === 'unavailable' ? 'unavailable' : 'failed'
     blocked = true
@@ -330,7 +363,7 @@ async function ingestReadPhase(getState, manual, now) {
   // it ended — a plugin failure must be visible, not swallowed by a catch.
   h.lastReadAt = now
   h.ingestError = error
-  await saveHealth(h)
+  await saveHealth(h, ['localSamples', 'ingestQueue', 'lastReadAt', 'ingestError'])
   return { h, p, blocked, error, to, skip: false }
 }
 
@@ -381,7 +414,7 @@ async function ingestOnce(getState, manual, now) {
     h.ingestAt = Date.now()
     h.ingestRetryAt = 0
   }
-  await saveHealth(h)
+  await saveHealth(h, ['ingestQueue', 'localSamples', 'ingestCursor', 'ingestAt', 'ingestError', 'ingestRetryAt', 'ingestDropped'])
   told(h)
   return h
 }
@@ -489,7 +522,7 @@ export async function enableRead(kind, getState, { apply = null, readTimeoutMs =
       console.warn('[health-sync] permission request denied', kind, JSON.stringify({ res: res || null, status: st2?.read || null }))
       try {
         const h0 = await loadHealth()
-        await saveHealth({ ...h0, readError: `permission denied: ${kind}` })
+        await saveHealth({ ...h0, readError: `permission denied: ${kind}` }, ['readError'])
       } catch { /* the log line above still stands */ }
       return { ok: false, reason: 'denied' }
     }
@@ -657,7 +690,7 @@ async function readOnce(getState, force, now, applyFn) {
   }
 
   h.readError = error
-  await saveHealth(h)
+  await saveHealth(h, ['readError', 'seen', 'hrTried', 'wCursor', 'wHistory', 'body', 'bCursor', 'vitals', 'sCursor'])
   told(h)
   return h
 }

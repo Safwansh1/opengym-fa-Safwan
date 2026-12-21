@@ -161,6 +161,22 @@ export function mergeMetricPoints(serverPoints = [], localPoints = []) {
   return [...byAt.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)))
 }
 
+/** The store with one day's steps swapped for the fresh filtered set: a re-read
+ * of today (primary origin only) replaces whatever mixed-origin samples an older
+ * build left behind, instead of merging into the double count (12,104 stays). */
+export function replaceLocalStepsForDay(store, day, freshSteps = []) {
+  const out = {}
+  for (const [k, v] of Object.entries(store || {})) {
+    const t = Date.parse(v?.start_at || '')
+    if (v?.metric === 'steps' && Number.isFinite(t) && isoOf(new Date(t)) === day) continue
+    out[k] = v
+  }
+  for (const s of Array.isArray(freshSteps) ? freshSteps : []) {
+    if (s?.idempotency_key) out[s.idempotency_key] = s
+  }
+  return out
+}
+
 /** Intraday points of one day from the local store, server day-samples shape
  * ({at, endAt, value, value2, value3, unit}). Sleep sessions count on their wake
  * day (and as one segment on their start day for the segment strip). */

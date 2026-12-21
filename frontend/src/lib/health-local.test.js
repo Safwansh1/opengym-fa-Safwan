@@ -3,7 +3,7 @@
 // same shapes the overview carries (steps sum, sleep on its wake day, HR/SpO2/skin means,
 // latest weight).
 import { describe, it, expect } from 'vitest'
-import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints } from './health-local.js'
+import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, replaceLocalStepsForDay } from './health-local.js'
 
 const s = (metric, at, value, key, extra = {}) => ({
   metric, start_at: at, end_at: extra.end_at || at, value,
@@ -108,6 +108,19 @@ describe('buildLocalOverview', () => {
     expect(row.sleep_min).toBe(400, 'a null local field keeps the cached value')
     expect(row.wakeTime).toBe('06:10')
     expect(merged.find(r => r.day === '2026-12-19').steps).toBe(5000)
+  })
+
+  it('replaceLocalStepsForDay swaps today for the fresh filtered set only', () => {
+    const store = {
+      old1: s('steps', at('2026-12-20', 9), 6000, 'old1', { unit: 'count' }),
+      old2: s('steps', at('2026-12-20', 18), 6104, 'old2', { unit: 'count' }),
+      keep: s('steps', at('2026-12-19', 9), 4000, 'keep', { unit: 'count' }),
+      hr: s('heart_rate', at('2026-12-20', 9), 70, 'hr', { unit: 'bpm' })
+    }
+    const fresh = [s('steps', at('2026-12-20', 12), 6740, 'fresh1', { unit: 'count', origin: 'com.huawei.health' })]
+    const out = replaceLocalStepsForDay(store, '2026-12-20', fresh)
+    expect(Object.keys(out).sort()).toEqual(['fresh1', 'hr', 'keep'])
+    expect(buildLocalOverview(out, { from: '2026-12-20', to: '2026-12-20' }).daily[0].steps).toBe(6740)
   })
 
   it('mergeMetricPoints layers local points over server points by timestamp', () => {

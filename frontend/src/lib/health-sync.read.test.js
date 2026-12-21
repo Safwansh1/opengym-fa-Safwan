@@ -479,6 +479,35 @@ describe('server ingest (Health Hub MVP)', () => {
     h.fail = null
   })
 
+  it('refresh replaces today\u2019s steps with the fresh primary-origin set (no stale double)', async () => {
+    const today = new Date(NOW); today.setHours(0, 0, 0, 0)
+    const isoAt = h => new Date(today.getTime() + h * 3600000).toISOString()
+    h.files.set('opengym-health.json', JSON.stringify({
+      readVitals: true,
+      localSamples: {
+        'hc-steps:old-phone': { metric: 'steps', start_at: isoAt(9), end_at: isoAt(9), value: 6104, unit: 'count', value_kind: 'delta', idempotency_key: 'hc-steps:old-phone', source: 'health_connect' },
+        'hc-steps:old-extra': { metric: 'steps', start_at: isoAt(18), end_at: isoAt(18), value: 6000, unit: 'count', value_kind: 'delta', idempotency_key: 'hc-steps:old-extra', source: 'health_connect' }
+      }
+    }))
+    h.ingest = {
+      steps: [{ start: today.getTime() + 3600000, end: today.getTime() + 7200000, count: 6740, id: 'hw-today', origin: 'com.huawei.health' }],
+      heartRate: [], sleep: []
+    }
+    const samples = await hs.refreshLocalSamples(getState)
+    const stepKeys = Object.keys(samples).filter(k => samples[k].metric === 'steps')
+    expect(stepKeys).toEqual(['hc-steps:hw-today'])
+    expect(samples['hc-steps:hw-today'].value).toBe(6740)
+  })
+
+  it('mergeHealthPatch keeps newer toggle state when a stale writer saves its slice', async () => {
+    const prev = { readBody: true, readVitals: true, written: { a: 1 } }
+    const stale = { readBody: false, readVitals: false, written: { b: 2 }, error: null }
+    const merged = hs.mergeHealthPatch(prev, stale, ['written', 'error'])
+    expect(merged.readBody).toBe(true)
+    expect(merged.readVitals).toBe(true)
+    expect(merged.written).toEqual({ b: 2 })
+  })
+
   it('does nothing without a read switch on', async () => {
     h.ingest = ingestData()
     await hs.loadHealth()
