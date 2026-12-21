@@ -34,7 +34,7 @@ import { speedUnitOf } from './speed.js'
 export const HEALTH_FILE = 'opengym-health.json'
 // How many ids of records the store refused are remembered (syncOnce, `refused`).
 export const REFUSED_MAX = 50
-const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0, ingestQueue: [], ingestCursor: 0, ingestAt: 0, ingestError: null, ingestRetryAt: 0, localSamples: {}, lastReadAt: 0 }
+const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0, ingestQueue: [], ingestCursor: 0, ingestAt: 0, ingestError: null, ingestRetryAt: 0, localSamples: {}, lastReadAt: 0, manualEntries: [] }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -59,7 +59,7 @@ export async function loadHealth() {
   if (cached) return cached
   const f = await readJsonFile(HEALTH_FILE)
   const map = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
-  cached = f && typeof f === 'object' ? { ...OFF, ...f, written: map(f.written), seen: map(f.seen), hrTried: map(f.hrTried), body: map(f.body), vitals: map(f.vitals), localSamples: map(f.localSamples), ingestQueue: Array.isArray(f.ingestQueue) ? f.ingestQueue : [] } : { ...OFF }
+  cached = f && typeof f === 'object' ? { ...OFF, ...f, written: map(f.written), seen: map(f.seen), hrTried: map(f.hrTried), body: map(f.body), vitals: map(f.vitals), localSamples: map(f.localSamples), manualEntries: Array.isArray(f.manualEntries) ? f.manualEntries : [], ingestQueue: Array.isArray(f.ingestQueue) ? f.ingestQueue : [] } : { ...OFF }
   return cached
 }
 /** A slice-save merged onto the current file state: writers that only own a few
@@ -367,6 +367,70 @@ async function ingestReadPhase(getState, manual, now) {
   return { h, p, blocked, error, to, skip: false }
 }
 
+/* Manual vital entries ("+ Wert eintragen"): saved on this phone first — into the
+ * push queue below and straight into the local sample store the Health tab renders
+ * from — and pushed to the server's /manual only when it answers. The server
+ * upserts by (metric, timestamp), so a re-push after a crash disappears into the
+ * same row instead of duplicating. */
+const MANUAL_UNITS = {
+  weight: 'kg', kcal_in: 'kcal', bp: 'mmHg', skin_temp: 'C', stress: 'score',
+  glucose: 'mmol/L', respiration: '/min', water: 'ml', resting_hr: 'bpm', heart_rate: 'bpm'
+}
+
+export async function saveManualEntry({ metric, value, value2 = null, at }) {
+  const h = await loadHealth()
+  const clientId = 'manual-' + (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`)
+  const entry = { clientId, metric, value, value2, at, updatedAt: Date.now(), pushedAt: null }
+  const samples = []
+  const push = (m, v) => samples.push({
+    metric: m, start_at: at, end_at: at, value: v, unit: MANUAL_UNITS[m] || '',
+    value_kind: 'delta', source: 'manual', idempotency_key: `${clientId}:${m}`
+  })
+  if (metric === 'bp') { push('bp_sys', value); push('bp_dia', value2) }
+  else push(metric, value)
+  const next = {
+    ...h,
+    manualEntries: [...(h.manualEntries || []), entry],
+    localSamples: pruneLocalSamples(mergeLocalSamples(h.localSamples, samples))
+  }
+  await saveHealth(next)
+  told(next)
+  return entry
+}
+
+export async function pushManualEntries({ fetchImpl = undefined } = {}) {
+  const h = await loadHealth().catch(() => null)
+  const pending = (h?.manualEntries || []).filter(e => !e.pushedAt)
+  if (!pending.length) return { pushed: 0 }
+  let healthHubSend
+  try {
+    ;({ healthHubSend } = await import('./healthhub-api.js'))
+  } catch { return { pushed: 0, failed: true } }
+  const marks = new Map()
+  let pushed = 0
+  for (const e of pending) {
+    try {
+      await healthHubSend('manual', 'POST',
+        { metric: e.metric, value: e.value, ...(e.value2 != null ? { value2: e.value2 } : {}), at: e.at },
+        fetchImpl ? { fetchImpl } : {})
+    } catch { break }
+    marks.set(e.clientId, Date.now())
+    pushed++
+  }
+  if (marks.size) {
+    const cur = await loadHealth().catch(() => null)
+    if (cur) {
+      const next = {
+        ...cur,
+        manualEntries: (cur.manualEntries || []).map(x => marks.has(x.clientId) ? { ...x, pushedAt: marks.get(x.clientId) } : x)
+      }
+      await saveHealth(next, ['manualEntries'])
+      told(next)
+    }
+  }
+  return { pushed, ...(pushed < pending.length ? { failed: true } : {}) }
+}
+
 async function ingestOnce(getState, manual, now) {
   const phase = await ingestReadPhase(getState, manual, now)
   if (phase.skip || !phase.p) return phase.h
@@ -428,7 +492,10 @@ export function initHealthSync(getState, apply = null) {
   applyRef = apply
   // The local Stay Fit/chronicle's own push (Phase 4) rides the same moments as the
   // ingest foreground flush: launch and return to the foreground.
-  const pushLocal = () => { import('./stayfit-sync.js').then(m => m.pushStayFitLocal()).catch(() => {}) }
+  const pushLocal = () => {
+    import('./stayfit-sync.js').then(m => m.pushStayFitLocal()).catch(() => {})
+    pushManualEntries().catch(() => {})
+  }
   import('@capacitor/app').then(({ App }) => {
     App.addListener('appStateChange', ({ isActive }) => {
       if (!isActive) return

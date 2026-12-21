@@ -67,6 +67,7 @@ vi.mock('@capacitor/core', () => ({
 // The ingest flush (lib/health-sync.js imports api() lazily for it): recorded, and failing the
 // way the server does — 429 with a retryAfter in the body, 401 when the session is gone.
 vi.mock('./api.js', () => ({
+  remoteAuth: () => null,
   api: async (path, opts) => {
     const body = JSON.parse(opts.body)
     h.calls.push(['api', path, body.samples])
@@ -506,6 +507,32 @@ describe('server ingest (Health Hub MVP)', () => {
     expect(merged.readBody).toBe(true)
     expect(merged.readVitals).toBe(true)
     expect(merged.written).toEqual({ b: 2 })
+  })
+
+  it('manual entries save locally first and push exactly once when the server answers', async () => {
+    const at = new Date(NOW).toISOString()
+    const entry = await hs.saveManualEntry({ metric: 'stress', value: 44, at })
+    expect(entry.clientId).toMatch(/^manual-/)
+    expect(file().manualEntries).toHaveLength(1)
+    expect(file().manualEntries[0].pushedAt).toBeNull()
+    expect(Object.values(file().localSamples).some(s => s.metric === 'stress' && s.value === 44)).toBe(true)
+
+    let calls = 0
+    const okFetch = async () => { calls++; return { ok: true, status: 200, json: async () => ({ ok: true }) } }
+    expect(await hs.pushManualEntries({ fetchImpl: okFetch })).toEqual({ pushed: 1 })
+    expect(calls).toBe(1)
+    expect(file().manualEntries[0].pushedAt).toBeGreaterThan(0)
+    // Second push: nothing pending, no second POST (no duplicate server sample).
+    expect(await hs.pushManualEntries({ fetchImpl: okFetch })).toEqual({ pushed: 0 })
+    expect(calls).toBe(1)
+  })
+
+  it('a failed push keeps the manual entry pending for the next sync', async () => {
+    await hs.saveManualEntry({ metric: 'weight', value: 81.5, at: new Date(NOW).toISOString() })
+    const failFetch = async () => { throw new TypeError('Failed to fetch') }
+    const out = await hs.pushManualEntries({ fetchImpl: failFetch })
+    expect(out.pushed).toBe(0)
+    expect(file().manualEntries[0].pushedAt).toBeNull()
   })
 
   it('does nothing without a read switch on', async () => {

@@ -32,7 +32,7 @@ import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
 import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin, originShortLabel } from '../../../frontend/src/lib/health-local.js'
 import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
-import { HEALTH_FILE, refreshLocalSamples, healthStatus } from '../../../frontend/src/lib/health-sync.js'
+import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
@@ -335,15 +335,18 @@ function ManualForm({ initialMetric = 'weight', defaultDay, onSaved }) {
     setMsg('')
     const v = parseNum(value)
     if (v == null) { setMsg('Bitte eine Zahl eingeben.'); return }
-    const body = { metric, value: v, day, time }
+    let v2 = null
     if (metric === 'bp') {
-      const d = parseNum(value2)
-      if (d == null) { setMsg('Bitte Systolisch und Diastolisch eingeben.'); return }
-      body.value2 = d
+      v2 = parseNum(value2)
+      if (v2 == null) { setMsg('Bitte Systolisch und Diastolisch eingeben.'); return }
     }
     setBusy(true)
     try {
-      await sendJson('manual', 'POST', body)
+      // Local first: saved on this phone straight away (and shown from there),
+      // the server push follows whenever it is reachable — never the other way round.
+      const at = new Date(`${day}T${time}:00`).toISOString()
+      await saveManualEntry({ metric, value: v, value2: v2, at })
+      await pushManualEntries().catch(() => {})
       onSaved(metric)
     } catch (e) {
       setMsg(e.message)
@@ -1207,6 +1210,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   const [seriesPoints, setSeriesPoints] = useState(null)
   const [spo2Daily, setSpo2Daily] = useState(null)
   const [estimatedStress, setEstimatedStress] = useState([])
+  const [manualStress, setManualStress] = useState([])
   const [heartRange, setHeartRange] = useState(null)
   const [bodyComp, setBodyComp] = useState(null)
   const [showAllSleep, setShowAllSleep] = useState(false)
@@ -1435,6 +1439,12 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
           byDay.set(day, cur)
         }
         if (alive) setEstimatedStress(estimateStressSeries([...byDay.values()]))
+        if (alive) {
+          setManualStress((hf?.manualEntries || [])
+            .filter(e => e.metric === 'stress')
+            .map(e => ({ day: isoOf(new Date(Date.parse(e.at))), value: Number(e.value) }))
+            .filter(e => Number.isFinite(e.value)))
+        }
       } catch { /* the comparison cards simply show no estimate */ }
     })()
     return () => { alive = false }
@@ -1808,13 +1818,18 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
 
     {metricKey === 'stress' && <>
       {(() => {
-        const hwVals = daily.filter(d => num(d.stress_avg) != null).map(d => num(d.stress_avg))
+        const byDay = new Map()
+        for (const d of daily) { const v = num(d.stress_avg); if (v != null) byDay.set(d.day, v) }
+        for (const m of manualStress) {
+          if (m.day >= period.from && m.day <= period.to) byDay.set(m.day, m.value)
+        }
+        const hwVals = [...byDay.values()]
         const hwAvg = hwVals.length ? Math.round(hwVals.reduce((a, b) => a + b, 0) / hwVals.length) : null
         const estVals = estimatedStress.filter(e => e.value != null && e.day >= period.from && e.day <= period.to).map(e => e.value)
         const estAvg = estVals.length ? Math.round(estVals.reduce((a, b) => a + b, 0) / estVals.length) : null
         const delta = hwAvg != null && estAvg != null ? estAvg - hwAvg : null
         return <div className="hh-grid">
-          <Stat label="Huawei (Import/Export)" value={hwAvg ?? '-'} sub={hwAvg != null ? stressBand(hwAvg) : 'kein Export vorhanden'} />
+          <Stat label="Huawei (Import/Export) / Manuell" value={hwAvg ?? '-'} sub={hwAvg != null ? stressBand(hwAvg) : 'kein Export vorhanden'} />
           <Stat label="Berechnet (HRV + Puls)" value={estAvg ?? '-'} sub={estAvg != null ? stressBand(estAvg) : 'nicht genug Daten'} />
           {delta != null && <div className="hh-note">Abweichung berechnet vs. Huawei: {delta > 0 ? '+' : ''}{delta} Punkte</div>}
         </div>
