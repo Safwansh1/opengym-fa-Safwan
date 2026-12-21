@@ -116,6 +116,7 @@ import { readOrientation, setOrientation } from '../lib/orientation.js'
 import { AvatarFace, AvatarSection } from '../components/Avatar.jsx'
 import { useOfflineBuild } from '../lib/use-offline-build.js'
 import { offlineBuild, healthHubAvailable } from '../lib/build-caps.js'
+import { hasHealthCache } from '../lib/health-cache.js'
 import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
@@ -1532,7 +1533,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
           {/* Health Hub (modules/health_hub): its own container, database and sync. The name is
               left as is on purpose; the screen behind it is the module's own. It needs the
               server, so the offline build and the demo keep it out of the list. */}
-          {g.title === 'Connections' && !DEMO && !ctx.offline && healthHubAvailable({ mobile: ctx.mobile, user: ctx.user, syncServer: ctx.syncServer }) && <Row icon="heart" iconTint="var(--red)" title="Health Hub"
+          {g.title === 'Connections' && !DEMO && !ctx.offline && healthHubAvailable({ mobile: ctx.mobile, user: ctx.user, syncServer: ctx.syncServer, hasCache: hasHealthCache() }) && <Row icon="heart" iconTint="var(--red)" title="Health Hub"
             accessory="chevron" onClick={() => nav('/health-hub')} className="sp-root-row" />}
         </Section>
       ))}

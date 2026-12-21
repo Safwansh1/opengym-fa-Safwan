@@ -16,6 +16,8 @@ describe('healthHubAvailable', () => {
     expect(healthHubAvailable({ mobile: true })).toBe(false)
     expect(healthHubAvailable({ mobile: true, user: { id: 'u1' } })).toBe(true)
     expect(healthHubAvailable({ mobile: true, syncServer: 'https://server.example' })).toBe(true)
+    // Paired-ever but currently unreachable: the on-device cache keeps the tab visible.
+    expect(healthHubAvailable({ mobile: true, hasCache: true })).toBe(true)
     setOfflineBuild(true)
     expect(healthHubAvailable()).toBe(false)
     expect(healthHubAvailable({ mobile: true, user: { id: 'u1' } })).toBe(false)

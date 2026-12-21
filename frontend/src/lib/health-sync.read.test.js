@@ -379,6 +379,23 @@ describe('server ingest (Health Hub MVP)', () => {
     expect(out.ingestCursor).toBe(0)
   })
 
+  it('a network failure keeps the buffer; the next sync sends the same keys and clears it', async () => {
+    h.ingest = ingestData()
+    h.ingestMode = 'fail'
+    const first = (await hs.enableRead('vitals', getState, { apply })).health
+    expect(first.ingestError).toBe('failed')
+    expect(first.ingestQueue).toHaveLength(3)
+    expect(first.ingestCursor).toBe(0)
+    expect(file().ingestQueue).toHaveLength(3)
+    vi.setSystemTime(NOW + 60000)
+    h.ingestMode = 'ok'
+    const second = await hs.syncHealthIngest(getState, { manual: true, now: NOW + 60000 })
+    expect(second.ingestQueue).toEqual([])
+    expect(second.ingestCursor).toBe(NOW + 60000)
+    expect(posts()).toHaveLength(2)
+    expect(posts()[1][2].map(x => x.idempotency_key)).toEqual(posts()[0][2].map(x => x.idempotency_key))
+  })
+
   it('turning the vitals read on starts an ingest pass right away', async () => {
     h.ingest = ingestData()
     const r = await hs.enableRead('vitals', getState, { apply })

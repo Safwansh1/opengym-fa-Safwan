@@ -8,6 +8,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StayFitBuffer } from '../../../frontend/src/components/StayFitBuffer.jsx'
 import { packagePortion, packageWeight } from '../../../frontend/src/lib/package-portion.js'
+import { useStore } from '../../../frontend/src/store/useStore.js'
+import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
+import { fmtAgo } from '../../../frontend/src/lib/format.js'
 
 function apiBase() {
   const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
@@ -1010,15 +1013,28 @@ function AiCoach({ day, settings }) {
 export function StayFitView({ day, onDay, action = null }) {
   const [summary, setSummary] = useState(null)
   const [error, setError] = useState('')
+  const [cacheInfo, setCacheInfo] = useState(null)
+  const userId = useStore(s => s.user?.id)
   const [entry, setEntry] = useState(null)
   const [panel, setPanel] = useState('day')
 
   const load = useCallback(async () => {
     try {
-      setSummary(await getJson(`nutrition/summary?day=${day}`))
+      const data = await getJson(`nutrition/summary?day=${day}`)
+      if (!data || !Array.isArray(data.meals)) throw new Error('server unreachable')
+      setSummary(data)
       setError('')
-    } catch (e) { setError(e.message) }
-  }, [day])
+      setCacheInfo(null)
+      writeHealthCache({ nutrition: { day, summary: data } })
+    } catch (e) {
+      // Offline: the cached summary for this exact day, marked as such.
+      const cached = readHealthCache()
+      if (cached?.nutrition?.day === day && cacheMatchesAccount(cached, userId)) {
+        setSummary(cached.nutrition.summary)
+        setCacheInfo(cached.savedAt)
+      } else { setError(e.message) }
+    }
+  }, [day, userId])
   useEffect(() => { load() }, [load])
 
   // A widget deep link (/#/health-hub?sub=nutrition&action=add|scan): scan opens
@@ -1063,6 +1079,7 @@ export function StayFitView({ day, onDay, action = null }) {
     </div>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
+    {cacheInfo && <div className="hh-note" role="status">Offline · zuletzt synchronisiert {fmtAgo(cacheInfo)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</div>}
     {!summary && !error && <div className="hh-loading">Stay Fit laden…</div>}
 
     {summary && <>

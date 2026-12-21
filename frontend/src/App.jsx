@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
 import { offlineBuild, healthHubAvailable } from './lib/build-caps.js'
+import { hasHealthCache } from './lib/health-cache.js'
 import { hideBoot } from './lib/boot.js'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
 import { useStore } from './store/useStore.js'
@@ -400,7 +401,7 @@ function Shell() {
   // Health Hub needs its server container: on the phone without a pairing or sign-in
   // (local-first/offline use) the routes stay hidden instead of fetching against the
   // bundled-assets origin, where every API path would answer index.html.
-  const healthHubOn = !DEMO && healthHubAvailable({ mobile: MOBILE, user, syncServer: sync?.server })
+  const healthHubOn = !DEMO && healthHubAvailable({ mobile: MOBILE, user, syncServer: sync?.server, hasCache: hasHealthCache() })
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       <Route path="/home" element={<Home />} />

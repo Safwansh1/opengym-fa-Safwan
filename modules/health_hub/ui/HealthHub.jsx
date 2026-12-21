@@ -22,6 +22,8 @@ import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
 import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl, extractWidgetToken } from '../../../frontend/src/lib/widget-links.js'
 import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
+import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
+import { fmtAgo } from '../../../frontend/src/lib/format.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -4034,6 +4036,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const [runs, setRuns] = useState(null)
   const [files, setFiles] = useState(null)
   const [error, setError] = useState('')
+  const [cacheInfo, setCacheInfo] = useState(null)
   const [busy, setBusy] = useState('')
   const [selActivity, setSelActivity] = useState(null)
   const [selMetric, setSelMetric] = useState(initialMetric || null)
@@ -4063,6 +4066,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const routinesTodayIds = useMemo(() => { try { return effectiveRoutineIds(coreS, effDay) } catch { return [] } }, [coreS, effDay])
   const from = addDays(effDay, -(days - 1))
 
+  const userId = coreUser?.id
   const load = useCallback(async () => {
     setError('')
     try {
@@ -4070,13 +4074,27 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         getJson(`overview?from=${from}&to=${effDay}`),
         getJson('status')
       ])
+      // Bundled-assets origin answers API paths with index.html (200, no fields):
+      // that is unreachable dressed as success, treat it like a failed fetch.
+      if (!ov || !Array.isArray(ov.daily)) throw new Error('server unreachable')
       setOverview(ov)
       setStatus(st)
       setGoalForm(g => g || ov.goals)
+      setCacheInfo(null)
+      writeHealthCache({ account: st?.account, overview: ov, status: st })
     } catch (e) {
-      setError(e.message)
+      // Offline (laptop away): fall back to the last successful stand on this phone.
+      const cached = readHealthCache()
+      if (cached?.overview && cacheMatchesAccount(cached, userId)) {
+        setOverview(cached.overview)
+        setStatus(cached.status)
+        setCacheInfo(cached.savedAt)
+        setGoalForm(g => g || cached.overview.goals)
+      } else {
+        setError(e.message)
+      }
     }
-  }, [from, effDay])
+  }, [from, effDay, userId])
 
   useEffect(() => { load() }, [load])
 
@@ -4293,6 +4311,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     <ErrorBoundary key={tab}>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
+    {cacheInfo && <div className="hh-note" role="status">Offline · zuletzt synchronisiert {fmtAgo(cacheInfo)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</div>}
     {!overview && !error && <div className="hh-loading">Loading health data…</div>}
 
     {overview && tab === 'today' && <>

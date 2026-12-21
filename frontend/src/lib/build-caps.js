@@ -34,8 +34,8 @@ export const networkBuilt = () => !offline
  * so a local-first/unpaired install does not offer screens that can only fail against
  * the bundled-assets origin. The demo gate stays with callers (DEMO lives elsewhere).
  */
-export function healthHubAvailable({ mobile = false, user = null, syncServer = null } = {}) {
-  return !offline && (!mobile || !!user || !!syncServer)
+export function healthHubAvailable({ mobile = false, user = null, syncServer = null, hasCache = false } = {}) {
+  return !offline && (!mobile || !!user || !!syncServer || !!hasCache)
 }
 
 export function setOfflineBuild(v) {
