@@ -31,6 +31,7 @@ import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../..
 import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
 import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin, originShortLabel } from '../../../frontend/src/lib/health-local.js'
+import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 import { HEALTH_FILE, refreshLocalSamples, healthStatus } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
@@ -1205,6 +1206,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   const [daySamples, setDaySamples] = useState(null)
   const [seriesPoints, setSeriesPoints] = useState(null)
   const [spo2Daily, setSpo2Daily] = useState(null)
+  const [estimatedStress, setEstimatedStress] = useState([])
   const [heartRange, setHeartRange] = useState(null)
   const [bodyComp, setBodyComp] = useState(null)
   const [showAllSleep, setShowAllSleep] = useState(false)
@@ -1406,6 +1408,37 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       })
     return () => { alive = false }
   }, [metricKey, sub, mode, period.from, period.to])
+
+  // The estimated stress series (source 'estimated'): computed on this phone from
+  // its own HRV/resting/average pulse against the trailing 14-day baseline. It is
+  // derived display data only — never written over the imported stress values.
+  useEffect(() => {
+    if (metricKey !== 'stress') return
+    let alive = true
+    ;(async () => {
+      try {
+        const [samples, hf] = await Promise.all([
+          loadLocalSamples(),
+          readJsonFile(HEALTH_FILE).catch(() => null)
+        ])
+        if (!alive) return
+        const fromB = addDays(period.from, -14)
+        const byDay = new Map()
+        for (const r of buildLocalOverview(samples, { from: fromB, to: period.to }).daily) {
+          byDay.set(r.day, { day: r.day, hrv: null, restingHr: r.resting_hr ?? null, hrAvg: r.hr_avg ?? null })
+        }
+        for (const [day, v] of Object.entries(hf?.vitals?.days || {})) {
+          if (day < fromB || day > period.to) continue
+          const cur = byDay.get(day) || { day, hrv: null, restingHr: null, hrAvg: null }
+          cur.hrv = v?.hrv ?? cur.hrv
+          cur.restingHr = v?.rhr ?? cur.restingHr
+          byDay.set(day, cur)
+        }
+        if (alive) setEstimatedStress(estimateStressSeries([...byDay.values()]))
+      } catch { /* the comparison cards simply show no estimate */ }
+    })()
+    return () => { alive = false }
+  }, [metricKey, period.from, period.to])
 
   useEffect(() => {
     if (metricKey !== 'weight') return
@@ -1774,6 +1807,18 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     </>}
 
     {metricKey === 'stress' && <>
+      {(() => {
+        const hwVals = daily.filter(d => num(d.stress_avg) != null).map(d => num(d.stress_avg))
+        const hwAvg = hwVals.length ? Math.round(hwVals.reduce((a, b) => a + b, 0) / hwVals.length) : null
+        const estVals = estimatedStress.filter(e => e.value != null && e.day >= period.from && e.day <= period.to).map(e => e.value)
+        const estAvg = estVals.length ? Math.round(estVals.reduce((a, b) => a + b, 0) / estVals.length) : null
+        const delta = hwAvg != null && estAvg != null ? estAvg - hwAvg : null
+        return <div className="hh-grid">
+          <Stat label="Huawei (Import/Export)" value={hwAvg ?? '-'} sub={hwAvg != null ? stressBand(hwAvg) : 'kein Export vorhanden'} />
+          <Stat label="Berechnet (HRV + Puls)" value={estAvg ?? '-'} sub={estAvg != null ? stressBand(estAvg) : 'nicht genug Daten'} />
+          {delta != null && <div className="hh-note">Abweichung berechnet vs. Huawei: {delta > 0 ? '+' : ''}{delta} Punkte</div>}
+        </div>
+      })()}
       <DonutChart
         parts={[
           { label: 'Niedrig', value: daily.filter(d => num(d.stress_avg) != null && num(d.stress_avg) < 25).length, color: '#4dabf7' },
