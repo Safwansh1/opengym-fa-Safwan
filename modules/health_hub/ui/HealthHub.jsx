@@ -79,7 +79,7 @@ function SyncInfoLine() {
           samples: Object.keys(hf?.localSamples || {}).length,
           perm,
           switches: { vital: !!hf?.readVitals, hr: !!hf?.readHr, weight: !!hf?.readWeight },
-          error: hf?.ingestError || null,
+          error: hf?.ingestError || hf?.readError || null,
           lastRead: hf?.lastReadAt || hf?.ingestAt || null,
           serverOk
         })

@@ -462,7 +462,7 @@ const anyRead = h => !!(h && (h.readHr || h.readWeight || h.readBody || h.readVi
  * Turns one of the reads on (`kind`: 'hr' | 'weight' | 'body' | 'vitals' | 'sport'): asks for that read permission
  * only, then reads once. Resolves with { ok, reason }; reason 'denied' when it was not granted.
  */
-export async function enableRead(kind, getState, { apply = null } = {}) {
+export async function enableRead(kind, getState, { apply = null, readTimeoutMs = 15000 } = {}) {
   const p = await plugin()
   if (!p) return { ok: false, reason: 'unsupported' }
   const st = await p.HC.status().catch(() => ({ status: 'unsupported' }))
@@ -474,24 +474,44 @@ export async function enableRead(kind, getState, { apply = null } = {}) {
   const res = await p.HC.requestPermissions({ read, write: [] }).catch(() => null)
   // Apple Health never says whether reading was allowed (that it was refused is itself private):
   // `read` is then missing, and a refusal just reads nothing. Body composition: any one of them.
-  const ok = res && (res.read ? res.read[perm] !== false : true)
+  let ok = res && (res.read ? res.read[perm] !== false : true)
   if (!ok) {
-    // Never silent: a switch that flips straight back off must say why in the log
-    // (the native side logs asker/result too — see HealthConnectPlugin).
-    console.warn('[health-sync] permission request denied', kind, JSON.stringify(res || null))
-    return { ok: false, reason: 'denied' }
+    // The contract answer can be empty/refused while Health Connect already holds the
+    // grant (granted earlier in HC's own settings, or an Android 16 answer quirk) —
+    // the status check is the ground truth, so ask it before calling this denied.
+    const st2 = await p.HC.status().catch(() => null)
+    if (st2?.read?.[perm] === true) ok = true
+    else {
+      // Never silent: a switch that flips straight back off must say why — in the log
+      // (native side logs asker/result too) and in the file the diagnosis line reads.
+      console.warn('[health-sync] permission request denied', kind, JSON.stringify({ res: res || null, status: st2?.read || null }))
+      try {
+        const h0 = await loadHealth()
+        await saveHealth({ ...h0, readError: `permission denied: ${kind}` })
+      } catch { /* the log line above still stands */ }
+      return { ok: false, reason: 'denied' }
+    }
   }
   const h = await loadHealth()
   const out = { ...h, [readKey(kind)]: true, readError: null }
   if (kind === 'weight') out.wHistory = history && res.read?.history === true
   await saveHealth(out)
   told(out)
-  if (getState) await readHealth(getState, { force: true, apply }).catch(() => {})
-  // Turning vitals/heart-rate reading on is the moment the server ingest becomes possible:
-  // the launch pass already ran with the switches off, so kick one now instead of waiting
-  // for the next app start (the live-test gap: values showed locally, nothing was sent).
-  if (getState && (kind === 'vitals' || kind === 'hr' || kind === 'weight')) {
-    await syncHealthIngest(getState).catch(() => {})
+  // The follow-up read + ingest kick must never wedge the switch: bound them, the
+  // read continues in the background and the next pass picks its results up.
+  const postRead = (async () => {
+    if (getState) await readHealth(getState, { force: true, apply }).catch(() => {})
+    // Turning vitals/heart-rate reading on is the moment the server ingest becomes possible:
+    // the launch pass already ran with the switches off, so kick one now instead of waiting
+    // for the next app start (the live-test gap: values showed locally, nothing was sent).
+    if (getState && (kind === 'vitals' || kind === 'hr' || kind === 'weight')) {
+      await syncHealthIngest(getState).catch(() => {})
+    }
+  })()
+  if (readTimeoutMs > 0) {
+    await Promise.race([postRead, new Promise(r => setTimeout(r, readTimeoutMs))])
+  } else {
+    await postRead
   }
   return { ok: true, reason: null, health: cached }
 }

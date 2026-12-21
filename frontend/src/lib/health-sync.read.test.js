@@ -26,6 +26,7 @@ vi.mock('@capacitor/core', () => ({
     status: async () => ({ status: 'available', granted: false, read: { ...h.granted } }),
     requestPermissions: async arg => {
       h.calls.push(['request', arg])
+      if (h.reqFalse) return { granted: false, read: { ...h.reqFalse } }
       return h.platform === 'ios' ? { granted: false } : { granted: false, read: { ...h.granted } }
     },
     readHeartRate: async arg => {
@@ -40,6 +41,7 @@ vi.mock('@capacitor/core', () => ({
     },
     readBody: async arg => {
       h.calls.push(['readBody', arg])
+      if (h.hangRead) return new Promise(() => {})
       if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
       return { records: (h.body || []).filter(r => r.t >= arg.since) }
     },
@@ -88,7 +90,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.resetModules()
-  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.ingest = null; h.ingestMode = 'ok'
+  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.ingest = null; h.ingestMode = 'ok'; h.reqFalse = null; h.hangRead = false
   S = { unit: 'kg', workouts: [workout('w1')], bodyweight: [] }
   applied = 0
   hs = await import('./health-sync.js')
@@ -124,7 +126,9 @@ describe('heart rate', () => {
     h.granted.heartRate = false
     expect(await hs.enableRead('hr', getState, { apply })).toEqual({ ok: false, reason: 'denied' })
     expect(reads('readHeartRate')).toEqual([])
-    expect(file()).toBeNull()
+    // The switch stays off, but the reason is persisted for the diagnosis line.
+    expect(file().readHr).toBe(false)
+    expect(file().readError).toMatch(/permission denied: hr/)
   })
 
   it('looks only at workouts of the last 24 hours, and not more than every few minutes', async () => {
@@ -316,6 +320,27 @@ describe('vitals (v1.4.5)', () => {
     expect(off.readVitals).toBe(false)
     expect(off.vitals.days['2026-10-15'].steps).toBe(6400)
   })
+  it('stays on when the dialog answer is empty but the status already grants (Android 16 contract quirk)', async () => {
+    h.granted = { heartRate: true, weight: true, body: true, vitals: true, exercise: true }
+    h.reqFalse = { body: false, vitals: false, exercise: false, heartRate: false, weight: false }
+    const r = await hs.enableRead('body', getState, { apply })
+    expect(r.ok).toBe(true)
+    expect(file().readBody).toBe(true)
+    const rv = await hs.enableRead('vitals', getState, { apply })
+    expect(rv.ok).toBe(true)
+    expect(file().readVitals).toBe(true)
+  })
+
+  it('a hanging follow-up read cannot wedge the switch (busy release via timeout)', async () => {
+    h.granted = { heartRate: true, weight: true, body: true }
+    h.hangRead = true
+    const started = Date.now()
+    const r = await hs.enableRead('body', getState, { apply, readTimeoutMs: 60 })
+    expect(r.ok).toBe(true)
+    expect(Date.now() - started).toBeLessThan(5000)
+    expect(file().readBody).toBe(true)
+  })
+
   it('turns down when none of the four was allowed', async () => {
     h.granted = { heartRate: false, weight: false, vitals: false }
     expect((await hs.enableRead('vitals', getState, { apply })).reason).toBe('denied')
