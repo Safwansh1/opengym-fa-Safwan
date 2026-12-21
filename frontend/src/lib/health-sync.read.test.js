@@ -55,6 +55,7 @@ vi.mock('@capacitor/core', () => ({
     },
     readIngest: async arg => {
       h.calls.push(['readIngest', arg])
+      if (h.hangIngest) return new Promise(() => {})
       if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
       return h.ingest || { steps: [], heartRate: [], sleep: [] }
     },
@@ -94,7 +95,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.resetModules()
-  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.ingest = null; h.ingestMode = 'ok'; h.reqFalse = null; h.hangRead = false; h.statusFail = false
+  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.ingest = null; h.ingestMode = 'ok'; h.reqFalse = null; h.hangRead = false; h.statusFail = false; h.hangIngest = false
   S = { unit: 'kg', workouts: [workout('w1')], bodyweight: [] }
   applied = 0
   hs = await import('./health-sync.js')
@@ -533,6 +534,33 @@ describe('server ingest (Health Hub MVP)', () => {
     const out = await hs.pushManualEntries({ fetchImpl: failFetch })
     expect(out.pushed).toBe(0)
     expect(file().manualEntries[0].pushedAt).toBeNull()
+  })
+
+  it('foreground refresh ticks every 60s, pauses on stop, and never overlaps a running read', async () => {
+    await hs.enableRead('vitals', getState, { apply })
+    h.calls = []
+    h.ingest = ingestData()
+    vi.useFakeTimers()
+    try {
+      hs.startForegroundRefresh(getState)
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(reads('readIngest')).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(reads('readIngest')).toHaveLength(2)
+      hs.stopForegroundRefresh()
+      await vi.advanceTimersByTimeAsync(180000)
+      expect(reads('readIngest')).toHaveLength(2)
+      // A hanging read blocks the next tick instead of piling up reads.
+      h.hangIngest = true
+      hs.startForegroundRefresh(getState)
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(reads('readIngest')).toHaveLength(3)
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(reads('readIngest')).toHaveLength(3)
+      hs.stopForegroundRefresh()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('does nothing without a read switch on', async () => {

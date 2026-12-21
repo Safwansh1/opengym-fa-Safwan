@@ -64,38 +64,41 @@ async function localDailyForRange(from, to) {
  * laptop answered just now. */
 function SyncInfoLine() {
   const [info, setInfo] = useState(null)
-  useEffect(() => {
-    let alive = true
-    ;(async () => {
-      try {
-        const [hf, st, serverOk] = await Promise.all([
-          readJsonFile(HEALTH_FILE).catch(() => null),
-          healthStatus().catch(() => null),
-          healthHubGet('status', { timeoutMs: 1500 }).then(() => true).catch(() => false)
-        ])
-        if (!alive) return
-        const read = st?.read || {}
-        const perm = !!(read.vitals || read.heartRate || read.weight || read.oxygenSaturation || read.skinTemperature || st?.granted)
-        const todayStr = isoOf(new Date())
-        const stepTotals = new Map()
-        for (const s of Object.values(hf?.localSamples || {})) {
-          if (s?.metric !== 'steps' || isoOf(new Date(Date.parse(s.start_at || ''))) !== todayStr) continue
-          const o = String(s.origin || '')
-          stepTotals.set(o, (stepTotals.get(o) || 0) + (Number(s.value) || 0))
-        }
-        setInfo({
-          samples: Object.keys(hf?.localSamples || {}).length,
-          perm,
-          switches: { vital: !!hf?.readVitals, hr: !!hf?.readHr, weight: !!hf?.readWeight },
-          error: hf?.ingestError || hf?.readError || null,
-          stepsOrigin: pickPrimaryOrigin(stepTotals),
-          lastRead: hf?.lastReadAt || hf?.ingestAt || null,
-          serverOk
-        })
-      } catch { /* the line simply stays hidden */ }
-    })()
-    return () => { alive = false }
+  const lastFetch = useRef(0)
+  const loadInfo = useCallback(async () => {
+    try {
+      const [hf, st, serverOk] = await Promise.all([
+        readJsonFile(HEALTH_FILE).catch(() => null),
+        healthStatus().catch(() => null),
+        healthHubGet('status', { timeoutMs: 1500 }).then(() => true).catch(() => false)
+      ])
+      lastFetch.current = Date.now()
+      const read = st?.read || {}
+      const perm = !!(read.vitals || read.heartRate || read.weight || read.oxygenSaturation || read.skinTemperature || st?.granted)
+      const todayStr = isoOf(new Date())
+      const stepTotals = new Map()
+      for (const smp of Object.values(hf?.localSamples || {})) {
+        if (smp?.metric !== 'steps' || isoOf(new Date(Date.parse(smp.start_at || ''))) !== todayStr) continue
+        const o = String(smp.origin || '')
+        stepTotals.set(o, (stepTotals.get(o) || 0) + (Number(smp.value) || 0))
+      }
+      setInfo({
+        samples: Object.keys(hf?.localSamples || {}).length,
+        perm,
+        switches: { vital: !!hf?.readVitals, hr: !!hf?.readHr, weight: !!hf?.readWeight },
+        error: hf?.ingestError || hf?.readError || null,
+        stepsOrigin: pickPrimaryOrigin(stepTotals),
+        lastRead: hf?.lastReadAt || hf?.ingestAt || null,
+        serverOk
+      })
+    } catch { /* the line simply stays hidden */ }
   }, [])
+  useEffect(() => { loadInfo() }, [loadInfo])
+  // Live tick: every health-file save (reads, toggles, pushes) refreshes the line,
+  // throttled so the status probe does not run on every save.
+  useEffect(() => onHealthChange(() => {
+    if (Date.now() - lastFetch.current > 5000) loadInfo()
+  }), [loadInfo])
   if (!info) return null
   const clock = info.lastRead ? new Date(info.lastRead).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'
   const sw = info.switches || {}

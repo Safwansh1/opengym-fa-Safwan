@@ -319,6 +319,28 @@ function mergeFreshSteps(base, incoming) {
   return mergeLocalSamples(out, incoming)
 }
 
+/* The foreground auto-refresh (60 s): while the app is open, Health Connect is
+ * re-read into the local store every minute so the Health tab never goes stale
+ * waiting for a manual tap. Paused the moment the app leaves the foreground
+ * (battery), restarted on return, and a tick that finds the previous read still
+ * running is skipped rather than piled up. */
+export const FOREGROUND_REFRESH_MS = 60000
+let fgTimer = null
+let fgRunning = false
+async function fgTick(getState) {
+  if (fgRunning) return
+  fgRunning = true
+  try { await refreshLocalSamples(getState) } catch { /* the next tick retries */ }
+  finally { fgRunning = false }
+}
+export function startForegroundRefresh(getState) {
+  stopForegroundRefresh()
+  fgTimer = setInterval(() => { fgTick(getState).catch(() => {}) }, FOREGROUND_REFRESH_MS)
+}
+export function stopForegroundRefresh() {
+  if (fgTimer) { clearInterval(fgTimer); fgTimer = null }
+}
+
 // The read half of an ingest pass: bridge import + Health Connect read, merged into
 // the queue and the local store and saved — before any network is touched, so the
 // local display store is current within moments even with the server unreachable.
@@ -498,11 +520,12 @@ export function initHealthSync(getState, apply = null) {
   }
   import('@capacitor/app').then(({ App }) => {
     App.addListener('appStateChange', ({ isActive }) => {
-      if (!isActive) return
+      if (!isActive) { stopForegroundRefresh(); return }
       syncHealth(getState()).catch(() => {})
       readHealth(getState, { force: true }).catch(() => {})
       syncHealthIngest(getState).catch(() => {})
       pushLocal()
+      startForegroundRefresh(getState)
     })
   }).catch(() => {})
   // Once at launch, for a workout finished just before the app was closed. Reading the file here
@@ -512,6 +535,7 @@ export function initHealthSync(getState, apply = null) {
     readHealth(getState, { force: true }).catch(() => {})
     syncHealthIngest(getState).catch(() => {})
     pushLocal()
+    startForegroundRefresh(getState)
     return syncHealth(getState())
   }).catch(() => {}), 3000)
 }
