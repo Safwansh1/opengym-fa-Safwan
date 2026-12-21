@@ -103,6 +103,10 @@ public class HealthConnectSyncWorker extends Worker {
             prefs.edit().putLong(KEY_CURSOR, now).apply();
             return Result.success();
         }
+        // Local first: the same samples land in the bridge file the foreground pass
+        // imports into the phone health file, so the Health tab shows today's numbers
+        // even while the server post below cannot get through yet.
+        try { writeLocalSamplesFile(ctx, samples); } catch (Exception ignored) { /* best-effort */ }
         JSONObject headers = parseHeaders(prefs.getString(KEY_HEADERS, ""));
         String url = base.replaceAll("/+$", "") + "/health-hub/api/ingest";
         for (int i = 0; i < samples.size(); i += BATCH) {
@@ -194,22 +198,54 @@ public class HealthConnectSyncWorker extends Worker {
         catch (Exception e) { return new JSONObject(); }
     }
 
+    private static JSONObject sampleObject(HealthRead.IngestSample s) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("metric", s.metric);
+        o.put("start_at", Instant.ofEpochMilli(s.start).toString());
+        o.put("end_at", Instant.ofEpochMilli(s.end).toString());
+        o.put("value", s.value);
+        o.put("unit", s.unit);
+        o.put("source", "health_connect");
+        o.put("value_kind", s.kind);
+        o.put("idempotency_key", s.key);
+        return o;
+    }
+
+    // The bridge file (opengym-health-ingest-local.json in the app files dir): samples
+    // merged by idempotency key, capped at the last 20,000, written temp-then-rename.
+    // HealthConnectPlugin.readWorkerSamples reads and clears it on the next foreground pass.
+    static final String LOCAL_FILE = "opengym-health-ingest-local.json";
+    private static final int LOCAL_MAX = 20000;
+
+    private static void writeLocalSamplesFile(Context ctx, List<HealthRead.IngestSample> samples) throws Exception {
+        java.util.LinkedHashMap<String, JSONObject> byKey = new java.util.LinkedHashMap<>();
+        java.io.File file = new java.io.File(ctx.getFilesDir(), LOCAL_FILE);
+        if (file.exists()) {
+            try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+                JSONArray prev = new JSONArray(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                for (int i = 0; i < prev.length(); i++) {
+                    JSONObject o = prev.optJSONObject(i);
+                    if (o != null) byKey.put(o.optString("idempotency_key", ""), o);
+                }
+            } catch (Exception ignored) { /* a corrupt bridge restarts empty */ }
+        }
+        for (HealthRead.IngestSample s : samples) byKey.put(s.key, sampleObject(s));
+        java.util.List<JSONObject> all = new ArrayList<>(byKey.values());
+        if (all.size() > LOCAL_MAX) all = all.subList(all.size() - LOCAL_MAX, all.size());
+        JSONArray arr = new JSONArray();
+        for (JSONObject o : all) arr.put(o);
+        java.io.File tmp = new java.io.File(ctx.getFilesDir(), LOCAL_FILE + ".tmp");
+        try (java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+            out.write(arr.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        if (!tmp.renameTo(file)) throw new java.io.IOException("bridge rename failed");
+    }
+
     private static int post(Context ctx, String url, List<HealthRead.IngestSample> batch,
             JSONObject headers) throws Exception {
         JSONObject body = new JSONObject();
         JSONArray arr = new JSONArray();
-        for (HealthRead.IngestSample s : batch) {
-            JSONObject o = new JSONObject();
-            o.put("metric", s.metric);
-            o.put("start_at", Instant.ofEpochMilli(s.start).toString());
-            o.put("end_at", Instant.ofEpochMilli(s.end).toString());
-            o.put("value", s.value);
-            o.put("unit", s.unit);
-            o.put("source", "health_connect");
-            o.put("value_kind", s.kind);
-            o.put("idempotency_key", s.key);
-            arr.put(o);
-        }
+        for (HealthRead.IngestSample s : batch) arr.put(sampleObject(s));
         body.put("samples", arr);
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {

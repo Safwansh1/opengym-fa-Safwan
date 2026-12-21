@@ -19,19 +19,27 @@ export function healthHubUrl(path, apiBase) {
   return `${base}/health-hub/api/${path}`
 }
 
-async function request(path, { method = 'GET', body = null } = {}, { fetchImpl = globalThis.fetch, apiBase = undefined } = {}) {
+async function request(path, { method = 'GET', body = null } = {}, { fetchImpl = globalThis.fetch, apiBase = undefined, timeoutMs = 4000 } = {}) {
   const ra = remoteAuth()
   const headers = {
     ...(ra?.headers || {}),
     accept: 'application/json',
     ...(body != null ? { 'content-type': 'application/json' } : {})
   }
-  const res = await fetchImpl(healthHubUrl(path, apiBase), {
-    method,
-    headers,
-    credentials: ra ? 'omit' : 'include',
-    ...(body != null ? { body: JSON.stringify(body) } : {})
-  })
+  // Short timeout: on the road the server is out of reach, and the screens must fall
+  // back to cache/local data at once instead of hanging on a dead connection.
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null
+  const timer = ctl && timeoutMs > 0 ? setTimeout(() => ctl.abort(), timeoutMs) : null
+  let res
+  try {
+    res = await fetchImpl(healthHubUrl(path, apiBase), {
+      method,
+      headers,
+      credentials: ra ? 'omit' : 'include',
+      ...(ctl ? { signal: ctl.signal } : {}),
+      ...(body != null ? { body: JSON.stringify(body) } : {})
+    })
+  } finally { if (timer) clearTimeout(timer) }
   const out = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`)
   return out

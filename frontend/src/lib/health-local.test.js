@@ -1,0 +1,86 @@
+// The local Health Connect store's day aggregation (lib/health-local.js): samples from the
+// JS read and the background worker merge by idempotency key, and the day rows are the
+// same shapes the overview carries (steps sum, sleep on its wake day, HR/SpO2/skin means,
+// latest weight).
+import { describe, it, expect } from 'vitest'
+import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview } from './health-local.js'
+
+const s = (metric, at, value, key, extra = {}) => ({
+  metric, start_at: at, end_at: extra.end_at || at, value,
+  unit: extra.unit || '', value_kind: extra.value_kind || 'delta', idempotency_key: key,
+  source: 'health_connect'
+})
+const at = (day, h, m = 0) => `${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`
+
+describe('mergeLocalSamples', () => {
+  it('dedupes by idempotency key, first write wins', () => {
+    const a = s('steps', at('2026-12-20', 10), 100, 'hc-steps:1')
+    const b = s('steps', at('2026-12-20', 10), 999, 'hc-steps:1')
+    let m = mergeLocalSamples({}, [a])
+    m = mergeLocalSamples(m, [b, s('steps', at('2026-12-20', 11), 50, 'hc-steps:2')])
+    expect(Object.keys(m)).toHaveLength(2)
+    expect(m['hc-steps:1'].value).toBe(100)
+  })
+
+  it('prunes by age and by cap, oldest first', () => {
+    const now = Date.parse('2026-12-20T12:00:00Z')
+    const m = {
+      old: s('steps', at('2026-10-01', 10), 1, 'old'),
+      fresh: s('steps', at('2026-12-20', 10), 1, 'fresh'),
+      mid: s('steps', at('2026-12-01', 10), 1, 'mid')
+    }
+    const pruned = pruneLocalSamples(m, { now, days: 45 })
+    expect(Object.keys(pruned).sort()).toEqual(['fresh', 'mid'])
+    const capped = pruneLocalSamples(m, { now, days: 9999, cap: 2 })
+    expect(Object.keys(capped).sort()).toEqual(['fresh', 'mid'])
+  })
+})
+
+describe('buildLocalOverview', () => {
+  const samples = {
+    a: s('steps', at('2026-12-20', 9), 1000, 'a'),
+    b: s('steps', at('2026-12-20', 10), 500, 'b'),
+    c: s('heart_rate', at('2026-12-20', 9, 30), 70, 'c', { unit: 'bpm' }),
+    d: s('heart_rate', at('2026-12-20', 10, 30), 80, 'd', { unit: 'bpm' }),
+    e: s('spo2', at('2026-12-20', 9), 97, 'e', { unit: '%' }),
+    f: s('spo2', at('2026-12-20', 10), 99, 'f', { unit: '%' }),
+    g: s('skin_temp', at('2026-12-20', 1), 33, 'g', { unit: 'C', end_at: at('2026-12-20', 5) }),
+    h: s('skin_temp', at('2026-12-20', 5), 35, 'h', { unit: 'C', end_at: at('2026-12-20', 9) }),
+    i: s('weight', at('2026-12-20', 7), 80.5, 'i', { unit: 'kg' }),
+    j: s('weight', at('2026-12-20', 20), 81.0, 'j', { unit: 'kg' }),
+    // Sleep started 19.12. 23:00 local evening (22:00Z) and ended 20.12. 06:00 (05:00Z):
+    // the wake day is the 20th wherever the device sits in Europe.
+    k: s('sleep', at('2026-12-19', 22), 420, 'k', { unit: 'min', end_at: at('2026-12-20', 5), value_kind: 'total' })
+  }
+
+  it('aggregates one day in overview shape', () => {
+    const ov = buildLocalOverview(samples, { from: '2026-12-20', to: '2026-12-20' })
+    expect(ov.daily).toHaveLength(1)
+    const row = ov.daily[0]
+    expect(row.day).toBe('2026-12-20')
+    expect(row.steps).toBe(1500)
+    expect(row.hr_avg).toBe(75)
+    expect(row.spo2_avg).toBe(98)
+    expect(row.skin_temp_c).toBe(34)
+    expect(row.weight_kg).toBe(81)
+    expect(row.sleep_min).toBe(420)
+    expect(row.wakeTime).toBeTruthy()
+  })
+
+  it('a day total beats its intervals, other days stay empty/absent', () => {
+    const withTotal = {
+      ...samples,
+      t: s('steps', at('2026-12-20', 0), 9000, 't', { unit: 'count', value_kind: 'total' })
+    }
+    // Samples are stored with their unit from the builder ('count' for steps); the total
+    // row above carries no unit in this fixture shorthand, the builder shape always does.
+    const ov = buildLocalOverview(withTotal, { from: '2026-12-20', to: '2026-12-21' })
+    expect(ov.daily.map(r => r.day)).toEqual(['2026-12-20'])
+    expect(ov.daily[0].steps).toBe(9000)
+  })
+
+  it('reports the newest sample time for the offline banner', () => {
+    const ov = buildLocalOverview(samples, { from: '2026-12-20', to: '2026-12-20' })
+    expect(ov.localLatestAt).toBe(Date.parse(at('2026-12-20', 20)))
+  })
+})

@@ -41,6 +41,13 @@ describe('healthHubGet/Send', () => {
     expect(seen[2][1].body).toBe(JSON.stringify({ x: 1 }))
   })
 
+  it('aborts after the timeout so a hung server cannot block the screen', async () => {
+    const fetchImpl = (url, init) => new Promise((_, reject) => {
+      init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
+    })
+    await expect(healthHubGet('status', { fetchImpl, timeoutMs: 20 })).rejects.toThrow()
+  })
+
   it('throws the server error message on a failed answer', async () => {
     const fetchImpl = async () => ({ ok: false, status: 401, json: async () => ({ error: 'not signed in' }) })
     await expect(healthHubGet('status', { fetchImpl })).rejects.toThrow('not signed in')

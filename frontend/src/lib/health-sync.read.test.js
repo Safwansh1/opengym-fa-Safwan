@@ -344,6 +344,8 @@ describe('server ingest (Health Hub MVP)', () => {
     expect(out.ingestQueue).toEqual([])
     expect(out.ingestCursor).toBe(NOW)
     expect(file().ingestCursor).toBe(NOW)
+    // The same samples are kept locally for the offline Health tab.
+    expect(Object.keys(file().localSamples).sort()).toEqual(posts()[0][2].map(x => x.idempotency_key).sort())
   })
 
   it('keeps the buffer on a 429, honours Retry-After automatically, and a manual retry sends the same keys', async () => {

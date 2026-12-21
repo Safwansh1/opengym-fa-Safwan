@@ -647,6 +647,42 @@ public class HealthConnectPlugin extends Plugin {
     }
 
     /**
+     * The background worker's bridge file (HealthConnectSyncWorker.writeLocalSamplesFile):
+     * the samples it read since the last foreground pass, as ingest-shaped objects. Reading
+     * clears the file (rename-aside first, so a worker appending meanwhile is not lost:
+     * its next write recreates the file and the margin re-read covers any overlap).
+     */
+    @PluginMethod
+    public void readWorkerSamples(PluginCall call) {
+        worker.execute(() -> {
+            JSArray samples = new JSArray();
+            try {
+                java.io.File file = new java.io.File(getContext().getFilesDir(),
+                        HealthConnectSyncWorker.LOCAL_FILE);
+                if (file.exists()) {
+                    java.io.File taken = new java.io.File(getContext().getFilesDir(),
+                            HealthConnectSyncWorker.LOCAL_FILE + ".taken");
+                    if (file.renameTo(taken)) {
+                        String text;
+                        try (java.io.InputStream in = new java.io.FileInputStream(taken)) {
+                            text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                        }
+                        org.json.JSONArray parsed = new org.json.JSONArray(text);
+                        for (int i = 0; i < parsed.length(); i++) {
+                            org.json.JSONObject o = parsed.optJSONObject(i);
+                            if (o != null) samples.put(new JSObject(o.toString()));
+                        }
+                        taken.delete();
+                    }
+                }
+            } catch (Exception ignored) { /* a lost bridge only delays local display */ }
+            JSObject out = new JSObject();
+            out.put("samples", samples);
+            call.resolve(out);
+        });
+    }
+
+    /**
      * Exercise sessions since `since` (ms) that any app saved, openGym's own included (JS skips
      * those, lib/activities.js isOwnRecord), with the sport as lib/activities.js names it
      * (HealthRead.sportName). Only with READ_EXERCISE granted; distance needs a permission of its

@@ -25,6 +25,9 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
+import { buildLocalOverview } from '../../../frontend/src/lib/health-local.js'
+import { HEALTH_FILE } from '../../../frontend/src/lib/health-sync.js'
+import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -4069,16 +4072,27 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       setCacheInfo(null)
       writeHealthCache({ account: st?.account, overview: ov, status: st })
     } catch (e) {
-      // Offline (laptop away): fall back to the last successful stand on this phone.
+      // Offline (laptop away): last successful stand on this phone first …
       const cached = readHealthCache()
       if (cached?.overview && cacheMatchesAccount(cached, userId)) {
         setOverview(cached.overview)
         setStatus(cached.status)
-        setCacheInfo(cached.savedAt)
+        setCacheInfo({ savedAt: cached.savedAt })
         setGoalForm(g => g || cached.overview.goals)
-      } else {
-        setError(e.message)
+        return
       }
+      // … then the day rows computed from the Health Connect samples this phone
+      // itself read (foreground + background worker), so today stays current.
+      try {
+        const hf = await readJsonFile(HEALTH_FILE)
+        const local = hf?.localSamples ? buildLocalOverview(hf.localSamples, { from, to: effDay }) : null
+        if (local?.daily?.length) {
+          setOverview(local)
+          setCacheInfo({ savedAt: local.localLatestAt, local: true })
+          return
+        }
+      } catch { /* fall through to the error */ }
+      setError(e.message)
     }
   }, [from, effDay, userId])
 
@@ -4297,7 +4311,9 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     <ErrorBoundary key={tab}>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
-    {cacheInfo && <div className="hh-note" role="status">Offline · zuletzt synchronisiert {fmtAgo(cacheInfo)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</div>}
+    {cacheInfo && <div className="hh-note" role="status">{cacheInfo.local
+      ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
+      : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
     {!overview && !error && <div className="hh-loading">Loading health data…</div>}
 
     {overview && tab === 'today' && <>

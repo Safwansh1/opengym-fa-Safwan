@@ -20,6 +20,7 @@
 // The web build never gets here (MOBILE is a build-time flag).
 import { mergeHeartRate, mergeWeighIns, lacksHeartRate, mergeBodyComp } from './health-read.js'
 import { buildIngestSamples, batchesOf, mergeIngestQueue } from './health-ingest.js'
+import { mergeLocalSamples, pruneLocalSamples } from './health-local.js'
 import { mergeVitals } from './vitals.js'
 import { mergeHealthActivities } from './activities.js'
 import { isoOf } from './format.js'
@@ -33,7 +34,7 @@ import { speedUnitOf } from './speed.js'
 export const HEALTH_FILE = 'opengym-health.json'
 // How many ids of records the store refused are remembered (syncOnce, `refused`).
 export const REFUSED_MAX = 50
-const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0, ingestQueue: [], ingestCursor: 0, ingestAt: 0, ingestError: null, ingestRetryAt: 0 }
+const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0, ingestQueue: [], ingestCursor: 0, ingestAt: 0, ingestError: null, ingestRetryAt: 0, localSamples: {} }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -58,7 +59,7 @@ export async function loadHealth() {
   if (cached) return cached
   const f = await readJsonFile(HEALTH_FILE)
   const map = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
-  cached = f && typeof f === 'object' ? { ...OFF, ...f, written: map(f.written), seen: map(f.seen), hrTried: map(f.hrTried), body: map(f.body), vitals: map(f.vitals), ingestQueue: Array.isArray(f.ingestQueue) ? f.ingestQueue : [] } : { ...OFF }
+  cached = f && typeof f === 'object' ? { ...OFF, ...f, written: map(f.written), seen: map(f.seen), hrTried: map(f.hrTried), body: map(f.body), vitals: map(f.vitals), localSamples: map(f.localSamples), ingestQueue: Array.isArray(f.ingestQueue) ? f.ingestQueue : [] } : { ...OFF }
   return cached
 }
 const saveHealth = h => { cached = h; return writeJsonFile(HEALTH_FILE, h) }
@@ -277,9 +278,21 @@ async function ingestOnce(getState, manual, now) {
     : now - INGEST_FIRST_MS
   let blocked = false
   let error = null
+  // Samples the background worker wrote to its bridge file since the last foreground
+  // pass: into the local display store only (pushing stays with the queue/worker paths,
+  // and the same keys dedupe there). The plugin clears the bridge file as it reads it.
+  try {
+    if (typeof p.HC.readWorkerSamples === 'function') {
+      const wr = await p.HC.readWorkerSamples().catch(() => null)
+      const ws = Array.isArray(wr?.samples) ? wr.samples : []
+      if (ws.length) h.localSamples = pruneLocalSamples(mergeLocalSamples(h.localSamples, ws), { now })
+    }
+  } catch { /* the bridge is best-effort; the read below still runs */ }
   try {
     const res = await p.HC.readIngest({ from, to })
-    h.ingestQueue = mergeIngestQueue(h.ingestQueue, buildIngestSamples(res || {}))
+    const built = buildIngestSamples(res || {})
+    h.ingestQueue = mergeIngestQueue(h.ingestQueue, built)
+    h.localSamples = pruneLocalSamples(mergeLocalSamples(h.localSamples, built), { now })
   } catch (e) {
     error = e?.code === 'permission' ? 'permission' : e?.code === 'unavailable' ? 'unavailable' : 'failed'
     blocked = true
