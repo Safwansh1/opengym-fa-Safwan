@@ -12,6 +12,22 @@ import { useStore } from '../../../frontend/src/store/useStore.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
+import { readJsonFile, writeJsonFile } from '../../../frontend/src/lib/mobile.js'
+import {
+  STAYFIT_LOCAL_FILE, emptyStayFitLocal, cleanStayFitLocal, pruneStayFitLocal,
+  upsertMeal, tombstoneEntry, mealsForDay, mealTotalsForDay, mealTotalsFromLines
+} from '../../../frontend/src/lib/stayfit-local.js'
+
+// The on-device Stay Fit/chronicle file (P2b): read fresh wherever a server call
+// has just failed, written by the offline fallbacks below. Server stays authoritative
+// whenever it answers; this file only ever fills the offline gap.
+export async function loadStayFitLocalFile() {
+  try { return cleanStayFitLocal(await readJsonFile(STAYFIT_LOCAL_FILE)) }
+  catch { return emptyStayFitLocal() }
+}
+export async function saveStayFitLocalFile(store) {
+  try { await writeJsonFile(STAYFIT_LOCAL_FILE, pruneStayFitLocal(store)) } catch { /* best-effort */ }
+}
 
 // API calls go through lib/healthhub-api.js (paired base + bearer, else relative) —
 // see HealthHub.jsx for why the relative fetch alone breaks in the bundled app.
@@ -326,7 +342,23 @@ function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
       }
       onSaved?.()
       onClose?.()
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
+    } catch (e) {
+      // Offline: keep the entry on this phone instead of losing it; the next
+      // successful load (or the Phase-4 push) reconciles it with the server.
+      try {
+        const totals = mode === 'quick' ? {
+          kcal: Number(String(quick.kcal).replace(',', '.')) || 0,
+          protein_g: Number(String(quick.protein).replace(',', '.')) || 0,
+          carbs_g: Number(String(quick.carbs).replace(',', '.')) || 0,
+          fat_g: Number(String(quick.fat).replace(',', '.')) || 0
+        } : mealTotalsFromLines(lines)
+        const name = mode === 'quick' ? (quick.name || slotLabel(mealSlot)) : (lines[0]?.food?.name || 'Mahlzeit')
+        const store = await loadStayFitLocalFile()
+        await saveStayFitLocalFile(upsertMeal(store, { day, slot: mealSlot, name, ...totals }))
+        onSaved?.()
+        onClose?.()
+      } catch { setError(e.message) }
+    } finally { setBusy(false) }
   }
 
   const foodRow = f => <button key={f.id} type="button" className="hh-sf-food" onClick={() => addFood(f)}>
@@ -1008,11 +1040,28 @@ export function StayFitView({ day, onDay, action = null }) {
       setCacheInfo(null)
       writeHealthCache({ nutrition: { day, summary: data } })
     } catch (e) {
-      // Offline: the cached summary for this exact day, marked as such.
+      // Offline: the cached summary for this exact day first …
       const cached = readHealthCache()
       if (cached?.nutrition?.day === day && cacheMatchesAccount(cached, userId)) {
         setSummary(cached.nutrition.summary)
-        setCacheInfo(cached.savedAt)
+        setCacheInfo({ savedAt: cached.savedAt })
+        return
+      }
+      // … then the meals logged on this phone itself.
+      const store = await loadStayFitLocalFile()
+      const meals = mealsForDay(store, day)
+      if (meals.length) {
+        const totals = mealTotalsForDay(store, day)
+        setSummary({
+          day,
+          meals: meals.map(m => ({ ...m, id: m.clientId })),
+          totals,
+          settings: {},
+          intake: { kcal: totals.kcal, protein_g: totals.protein_g, carbs_g: totals.carbs_g, fat_g: totals.fat_g, fiber_g: totals.fiber_g },
+          free: 0, trainingBonus: 0, bmr: 0, rest: 0, activity: 0, training: 0, consumption: 0,
+          target: null, series: [], photoProof: null, proofMissing: false
+        })
+        setCacheInfo({ savedAt: Math.max(0, ...meals.map(m => m.updatedAt || 0)) || Date.now(), local: true })
       } else { setError(e.message) }
     }
   }, [day, userId])
@@ -1041,7 +1090,17 @@ export function StayFitView({ day, onDay, action = null }) {
     try {
       await sendJson(`nutrition/meals/${meal.id}`, 'DELETE', {})
       load()
-    } catch (e) { setError(e.message) }
+    } catch (e) {
+      // Offline: tombstone locally (clientId, or srv-<id> for a server meal) so the
+      // entry disappears here now and Phase 4 can carry the deletion up.
+      try {
+        const store = await loadStayFitLocalFile()
+        const key = meal.clientId || `srv-${meal.id}`
+        await saveStayFitLocalFile(tombstoneEntry(store, 'meals', key, Date.now(),
+          { day: meal.day || day, slot: meal.slot || 'lunch', name: meal.name || '', kcal: 0 }))
+        load()
+      } catch { setError(e.message) }
+    }
   }
 
   const free = summary ? Math.round(summary.free) : 0
@@ -1060,7 +1119,9 @@ export function StayFitView({ day, onDay, action = null }) {
     </div>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
-    {cacheInfo && <div className="hh-note" role="status">Offline · zuletzt synchronisiert {fmtAgo(cacheInfo)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</div>}
+    {cacheInfo && <div className="hh-note" role="status">{cacheInfo.local
+      ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
+      : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
     {!summary && !error && <div className="hh-loading">Stay Fit laden…</div>}
 
     {summary && <>

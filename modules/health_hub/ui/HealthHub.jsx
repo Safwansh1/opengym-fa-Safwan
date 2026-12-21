@@ -19,7 +19,12 @@ import { exportPlanIcs, GOOGLE_CALENDAR_IMPORT_URL } from '../../../frontend/src
 import { startFlow } from '../../../frontend/src/sheets.jsx'
 import ErrorBoundary from '../../../frontend/src/components/ErrorBoundary.jsx'
 import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
-import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel } from './StayFit.jsx'
+import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel, loadStayFitLocalFile, saveStayFitLocalFile } from './StayFit.jsx'
+import {
+  upsertIllnessDay as upsertLocalIllness, upsertMedication as upsertLocalMedication,
+  tombstoneEntry as tombstoneLocal,
+  illnessInRange as localIllnessInRange, doctorSummaryFromLocal
+} from '../../../frontend/src/lib/stayfit-local.js'
 import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl, extractWidgetToken } from '../../../frontend/src/lib/widget-links.js'
 import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
@@ -339,7 +344,14 @@ function IllnessForm({ defaultDay, onSaved }) {
     try {
       await sendJson('illness-days', 'POST', { day, symptoms: picked, cause, meds, notes })
       onSaved()
-    } catch (e) { setMsg(e.message) } finally { setBusy(false) }
+    } catch (e) {
+      // Offline: keep the sick day on this phone; Phase 4 pushes it up.
+      try {
+        const store = await loadStayFitLocalFile()
+        await saveStayFitLocalFile(upsertLocalIllness(store, { day, symptoms: picked, cause, meds, notes }))
+        onSaved()
+      } catch { setMsg(e.message) }
+    } finally { setBusy(false) }
   }
   return <>
     <label className="hh-field"><span>Tag</span>
@@ -435,23 +447,45 @@ function IllnessLists({ refreshKey, onAdd }) {
   const [days, setDays] = useState(null)
   const [reports, setReports] = useState(null)
   const [err, setErr] = useState('')
+  const [localMode, setLocalMode] = useState(false)
+  const loadLocal = useCallback(async () => {
+    const store = await loadStayFitLocalFile()
+    const local = illnessInRange(store, '0000-01-01', '9999-12-31')
+    setDays(local.map(d => ({ ...d, id: d.clientId })))
+    setReports([])
+    setLocalMode(true)
+    setErr('')
+  }, [])
   const load = useCallback(async () => {
     try {
       const [d, r] = await Promise.all([getJson('illness-days'), getJson('doctor-reports')])
       setDays(d.days || [])
       setReports(r.reports || [])
       setErr('')
+      setLocalMode(false)
     } catch (e) {
-      setErr(e.message)
+      // Offline: the illness diary kept on this phone (doctor reports stay server-only).
+      try { await loadLocal() } catch { setErr(e.message) }
     }
-  }, [])
+  }, [loadLocal])
   useEffect(() => { load() }, [load, refreshKey])
   const del = async (path, id) => {
     try { await sendJson(path + '/' + id, 'DELETE', {}); await load() }
-    catch (e) { setErr(e.message) }
+    catch (e) {
+      if (path !== 'illness-days') { setErr(e.message); return }
+      try {
+        const entry = (days || []).find(d => String(d.id) === String(id))
+        const store = await loadStayFitLocalFile()
+        const key = entry?.clientId || `srv-${id}`
+        await saveStayFitLocalFile(tombstoneLocal(store, 'illnessDays', key, Date.now(),
+          entry ? { day: entry.day, symptoms: entry.symptoms || [] } : {}))
+        await loadLocal()
+      } catch { setErr(e.message) }
+    }
   }
   return <>
     {err && <div className="hh-error small" role="alert">{err}</div>}
+    {localMode && <div className="hh-note" role="status">Offline · lokale Handy-Daten, kein Server nötig — der Sync folgt automatisch.</div>}
     <div className="hh-actions">
       <button type="button" className="hh-btn secondary" onClick={() => onAdd('krank')}>+ Krankentag</button>
       <button type="button" className="hh-btn secondary" onClick={() => onAdd('arzt')}>+ Arztbericht</button>
@@ -490,42 +524,78 @@ function MedicationsSection({ refreshKey }) {
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [editingId, setEditingId] = useState(null)
-  const load = useCallback(async () => {
-    try { setMeds((await getJson('medications')).medications || []); setErr('') }
-    catch (e) { setErr(e.message) }
+  const [localMode, setLocalMode] = useState(false)
+  const toDisplay = m => ({ ...m, id: m.clientId || m.id, start_day: m.startDay ?? m.start_day ?? '', end_day: m.endDay ?? m.end_day ?? '' })
+  const loadLocal = useCallback(async () => {
+    const store = await loadStayFitLocalFile()
+    const local = store.medications.filter(m => !m.deletedAt)
+      .sort((a, b) => (b.active !== false) - (a.active !== false) || String(a.name).localeCompare(String(b.name)))
+    setMeds(local.map(toDisplay))
+    setLocalMode(true)
+    setErr('')
   }, [])
+  const load = useCallback(async () => {
+    try {
+      setMeds((await getJson('medications')).medications || [])
+      setErr(''); setLocalMode(false)
+    } catch (e) {
+      try { await loadLocal() } catch { setErr(e.message) }
+    }
+  }, [loadLocal])
   useEffect(() => { load() }, [load, refreshKey])
   const clearForm = () => {
     setName(''); setDose(''); setSchedule(''); setFrequency('daily'); setStartDay(''); setEndDay(''); setNotes(''); setEditingId(null)
   }
+  const persistLocalMed = async fields => {
+    const store = await loadStayFitLocalFile()
+    await saveStayFitLocalFile(upsertLocalMedication(store, fields))
+  }
   const submit = async () => {
     if (!name.trim()) { setErr('Bitte Medikamentennamen angeben.'); return }
     setBusy(true); setErr('')
+    const body = { name, dose, schedule, frequency, startDay, endDay, notes, active: true }
+    const localEdit = typeof editingId === 'string'
     try {
-      const body = { name, dose, schedule, frequency, startDay, endDay, notes, active: true }
-      if (editingId) await sendJson('medications/' + editingId, 'PUT', body)
+      if (localEdit) await persistLocalMed({ ...body, clientId: editingId })
+      else if (editingId) await sendJson('medications/' + editingId, 'PUT', body)
       else await sendJson('medications', 'POST', body)
       clearForm()
       await load()
-    } catch (e) { setErr(e.message) } finally { setBusy(false) }
+    } catch (e) {
+      // Offline: keep the entry on this phone (Phase 4 pushes it up).
+      try {
+        await persistLocalMed({ ...body, clientId: localEdit ? editingId : undefined })
+        clearForm()
+        await loadLocal()
+      } catch { setErr(e.message) }
+    } finally { setBusy(false) }
   }
   const edit = m => {
-    setEditingId(m.id); setName(m.name || ''); setDose(m.dose || ''); setSchedule(m.schedule || '')
-    setFrequency(m.frequency || 'daily'); setStartDay(m.start_day || ''); setEndDay(m.end_day || ''); setNotes(m.notes || '')
+    setEditingId(m.clientId || m.id); setName(m.name || ''); setDose(m.dose || ''); setSchedule(m.schedule || '')
+    setFrequency(m.frequency || 'daily'); setStartDay(m.startDay ?? m.start_day ?? ''); setEndDay(m.endDay ?? m.end_day ?? ''); setNotes(m.notes || '')
     setErr('')
   }
-  const del = async id => {
+  const del = async m => {
     try {
-      await sendJson('medications/' + id, 'DELETE', {})
-      if (editingId === id) clearForm()
+      if (typeof m.id !== 'string') await sendJson('medications/' + m.id, 'DELETE', {})
+      else throw new Error('local entry')
+      if (editingId === m.id || editingId === m.clientId) clearForm()
       await load()
+    } catch (e) {
+      try {
+        const store = await loadStayFitLocalFile()
+        const key = m.clientId || `srv-${m.id}`
+        await saveStayFitLocalFile(tombstoneLocal(store, 'medications', key, Date.now(), { name: m.name || '' }))
+        if (editingId === m.id || editingId === m.clientId) clearForm()
+        await loadLocal()
+      } catch { setErr(e.message) }
     }
-    catch (e) { setErr(e.message) }
   }
   const freqLabel = f => (MED_FREQUENCIES.find(([v]) => v === f) || [])[1] || f
   return <div style={{ marginTop: 18 }}>
     <h3>Medikamente</h3>
     {err && <div className="hh-error small" role="alert">{err}</div>}
+    {localMode && <div className="hh-note" role="status">Offline · lokale Handy-Daten, kein Server nötig — der Sync folgt automatisch.</div>}
     {meds && meds.length === 0 && <Empty>Keine Medikamente eingetragen.</Empty>}
     {meds && meds.map(m => <div key={m.id} className="hh-row">
       <span><b>{m.name}</b>{m.dose ? ` ${m.dose}` : ''}
@@ -533,7 +603,7 @@ function MedicationsSection({ refreshKey }) {
       </span>
       <span>
         <button type="button" className="hh-link" onClick={() => edit(m)}>Bearbeiten</button>{' '}
-        <button type="button" className="hh-link" onClick={() => del(m.id)}>Löschen</button>
+        <button type="button" className="hh-link" onClick={() => del(m)}>Löschen</button>
       </span>
     </div>)}
     <label className="hh-field"><span>Medikament</span>
@@ -577,7 +647,19 @@ function DoctorExportButtons() {
     try {
       const summary = await getJson('doctor-summary?days=' + days)
       await printDoctorSummary(summary)
-    } catch (e) { setErr(e.message) } finally { setBusy(0) }
+    } catch (e) {
+      // Offline: build the same one-page summary from this phone's own data.
+      try {
+        const [hf, store] = await Promise.all([
+          readJsonFile(HEALTH_FILE).catch(() => null),
+          loadStayFitLocalFile()
+        ])
+        const to = todayISO()
+        const from = addDays(to, -(days - 1))
+        const ov = buildLocalOverview(hf?.localSamples || {}, { from, to })
+        await printDoctorSummary(doctorSummaryFromLocal(store, ov.daily, days, to))
+      } catch { setErr(e.message) }
+    } finally { setBusy(0) }
   }
   return <div style={{ marginTop: 22 }}>
     <h3>Zusammenfassung für den Arzttermin</h3>
