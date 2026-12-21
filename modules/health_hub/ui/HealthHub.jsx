@@ -78,7 +78,7 @@ const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok
  * profile, breathing studio, connections, backup — is bundled in the account
  * view behind the bottom Konto tab (/health-hub/account). */
 const TABS = [
-  ['today', 'Today'], ['stayfit', 'Stay Fit'], ['kiplan', 'KI-Plan'], ['trends', 'Statistik'], ['breathing', 'Breathing'], ['goal', 'Goal'], ['activities', 'Activities'], ['data', 'Data']
+  ['today', 'Heute'], ['stayfit', 'Stay Fit'], ['kiplan', 'KI-Plan'], ['trends', 'Statistik'], ['breathing', 'Atmung'], ['goal', 'Ziel'], ['activities', 'Aktivitäten'], ['data', 'Daten']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -89,7 +89,8 @@ function Tabs({ value, onChange }) {
   return <div className="hh-tabs" role="tablist" aria-label="Health Hub">
     {TABS.map(([id, label]) => (
       <button key={id} type="button" role="tab" aria-selected={value === id}
-        className={'hh-tab' + (value === id ? ' on' : '')} onClick={() => onChange(id)}>
+        className={'hh-tab' + (value === id ? ' on' : '')}
+        onClick={e => { e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); onChange(id) }}>
         {label}
       </button>
     ))}
@@ -168,7 +169,7 @@ function TrendRow({ metric, daily, onSelect }) {
       <span className="hh-trend-val">{last == null ? '-' : fmt(last, metric.digits)}<small>{metric.unit}</small></span>
     </span>
     <Spark points={points} color={metric.color} />
-    <span className="hh-trend-foot">avg {avg == null ? '-' : fmt(avg, metric.digits)}{metric.unit} · {points.length} days</span>
+    <span className="hh-trend-foot">Ø {avg == null ? '-' : fmt(avg, metric.digits)}{metric.unit} · {points.length} Tage</span>
   </button>
 }
 
@@ -176,39 +177,39 @@ function TrendRow({ metric, daily, onSelect }) {
  * column, display shape, tile colour/icon, and which manual-entry metric (if any)
  * feeds it. `manual` is the key the manual sheet posts to /manual. */
 const METRIC_META = {
-  sleep: { label: 'Sleep', col: 'sleep_min', unit: ' min', digits: 0, color: 'var(--blue)', icon: '🌙' },
-  steps: { label: 'Steps', col: 'steps', unit: '', digits: 0, color: 'var(--green)', icon: '👣' },
-  heart_rate: { label: 'Pulse', col: 'hr_avg', unit: ' bpm', digits: 0, color: 'var(--red)', icon: '❤️' },
+  sleep: { label: 'Schlaf', col: 'sleep_min', unit: ' min', digits: 0, color: 'var(--blue)', icon: '🌙' },
+  steps: { label: 'Schritte', col: 'steps', unit: '', digits: 0, color: 'var(--green)', icon: '👣' },
+  heart_rate: { label: 'Puls', col: 'hr_avg', unit: ' bpm', digits: 0, color: 'var(--red)', icon: '❤️' },
   spo2: { label: 'SpO2', col: 'spo2_avg', unit: ' %', digits: 0, color: 'var(--teal)', icon: '🫁' },
-  weight: { label: 'Weight', col: 'weight_kg', unit: ' kg', digits: 1, color: 'var(--purple)', icon: '⚖️', manual: 'weight' },
-  bp: { label: 'Blood pressure', col: 'bp_sys', unit: ' mmHg', digits: 0, color: 'var(--orange)', icon: '🩺', manual: 'bp' },
-  skin_temp: { label: 'Skin temperature', col: 'skin_temp_c', unit: ' °C', digits: 1, color: 'var(--teal)', icon: '🌡️', manual: 'skin_temp' },
+  weight: { label: 'Gewicht', col: 'weight_kg', unit: ' kg', digits: 1, color: 'var(--purple)', icon: '⚖️', manual: 'weight' },
+  bp: { label: 'Blutdruck', col: 'bp_sys', unit: ' mmHg', digits: 0, color: 'var(--orange)', icon: '🩺', manual: 'bp' },
+  skin_temp: { label: 'Hauttemperatur', col: 'skin_temp_c', unit: ' °C', digits: 1, color: 'var(--teal)', icon: '🌡️', manual: 'skin_temp' },
   stress: { label: 'Stress', col: 'stress_avg', unit: '', digits: 0, color: 'var(--orange)', icon: '🧘', manual: 'stress' },
-  glucose: { label: 'Blood glucose', col: 'glucose', unit: ' mmol/L', digits: 1, color: 'var(--orange)', icon: '🍬', manual: 'glucose' },
-  respiration: { label: 'Respiration', col: 'respiration', unit: ' /min', digits: 0, color: 'var(--teal)', icon: '🌬️', manual: 'respiration' },
-  water: { label: 'Water', col: 'water_ml', unit: ' ml', digits: 0, color: 'var(--blue)', icon: '💧', manual: 'water' },
-  resting_hr: { label: 'Resting pulse', col: 'resting_hr', unit: ' bpm', digits: 0, color: 'var(--red)', icon: '💓', manual: 'resting_hr' }
+  glucose: { label: 'Blutzucker', col: 'glucose', unit: ' mmol/L', digits: 1, color: 'var(--orange)', icon: '🍬', manual: 'glucose' },
+  respiration: { label: 'Atmung', col: 'respiration', unit: ' /min', digits: 0, color: 'var(--teal)', icon: '🌬️', manual: 'respiration' },
+  water: { label: 'Wasser', col: 'water_ml', unit: ' ml', digits: 0, color: 'var(--blue)', icon: '💧', manual: 'water' },
+  resting_hr: { label: 'Ruhepuls', col: 'resting_hr', unit: ' bpm', digits: 0, color: 'var(--red)', icon: '💓', manual: 'resting_hr' }
 }
 
 const MANUAL_OPTIONS = [
-  ['weight', 'Weight (kg)'],
+  ['weight', 'Gewicht (kg)'],
   ['kcal_in', 'Mahlzeit / Kalorien (kcal)'],
-  ['bp', 'Blood pressure (mmHg)'],
-  ['skin_temp', 'Skin temperature (°C)'],
+  ['bp', 'Blutdruck (mmHg)'],
+  ['skin_temp', 'Hauttemperatur (°C)'],
   ['stress', 'Stress (0-100)'],
-  ['glucose', 'Blood glucose (mmol/L)'],
-  ['respiration', 'Respiration (/min)'],
-  ['water', 'Water (ml)'],
-  ['resting_hr', 'Resting pulse (bpm)']
+  ['glucose', 'Blutzucker (mmol/L)'],
+  ['respiration', 'Atmung (/min)'],
+  ['water', 'Wasser (ml)'],
+  ['resting_hr', 'Ruhepuls (bpm)']
 ]
 
 /* The sleep-phase strip: deep, light, REM and awake as shares of the night. */
 function SleepPhaseBar({ row }) {
   const parts = [
-    ['Deep', row?.sleep_deep, 'var(--blue)'],
-    ['Light', row?.sleep_light, 'var(--teal)'],
+    ['Tief', row?.sleep_deep, 'var(--blue)'],
+    ['Leicht', row?.sleep_light, 'var(--teal)'],
     ['REM', row?.sleep_rem, 'var(--purple)'],
-    ['Awake', row?.sleep_awake, 'var(--label-3)']
+    ['Wach', row?.sleep_awake, 'var(--label-3)']
   ].filter(([, v]) => num(v) > 0)
   const total = parts.reduce((sum, [, v]) => sum + num(v), 0)
   if (!total) return null
@@ -2426,7 +2427,7 @@ function BreathingForm({ initial, onClose, onSaved }) {
       onClick={e => e.stopPropagation()}>
       <div className="hh-sheet-head">
         <h2>{editing ? 'Übung bearbeiten' : 'Eigene Übung'}</h2>
-        <button type="button" className="hh-link" onClick={onClose}>Cancel</button>
+        <button type="button" className="hh-link" onClick={onClose}>Abbrechen</button>
       </div>
       <label className="hh-field"><span>Name</span>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="z. B. Abendruhe" />
@@ -2457,7 +2458,7 @@ function BreathingForm({ initial, onClose, onSaved }) {
       </label>
       {msg && <div className="hh-error small" role="alert">{msg}</div>}
       <button type="button" className="hh-btn primary hh-sheet-save" disabled={busy} onClick={submit}>
-        {busy ? 'Saving…' : editing ? 'Änderungen speichern' : 'Übung speichern'}
+        {busy ? 'Wird gespeichert…' : editing ? 'Änderungen speichern' : 'Übung speichern'}
       </button>
     </div>
   </div>
@@ -2760,19 +2761,19 @@ function ActivityDetail({ id, onClose }) {
     return pts.map(p => `${((p.lon - minLon) / dLon) * 100},${((maxLat - p.lat) / dLat) * 60}`).join(' ')
   }, [data])
   const a = data?.activity
-  return <Card title={`Activity ${id}`} right={<button type="button" className="hh-btn secondary hh-backbtn" onClick={onClose}>← Zurück zur Übersicht</button>}>
+  return <Card title={`Aktivität ${id}`} right={<button type="button" className="hh-btn secondary hh-backbtn" onClick={onClose}>← Zurück zur Übersicht</button>}>
     {error && <Empty>{error}</Empty>}
-    {!data && !error && <Empty>Loading…</Empty>}
+    {!data && !error && <Empty>Lädt…</Empty>}
     {a && <>
       <div className="hh-grid">
-        <Stat label="Date" value={dayLabel(String(a.start_at).slice(0, 10))} />
-        <Stat label="Duration" value={fmtClock(a.duration_s)} />
-        <Stat label="Distance" value={a.distance_m == null ? '-' : fmt(a.distance_m / 1000, 2)} unit=" km" />
-        <Stat label="Calories" value={fmt(a.calories)} unit=" kcal" />
-        <Stat label="Avg HR" value={fmt(a.avg_hr)} unit=" bpm" />
-        <Stat label="Max HR" value={fmt(a.max_hr)} unit=" bpm" />
-        <Stat label="Pace" value={a.pace_s_per_km == null ? '-' : fmtClock(a.pace_s_per_km)} unit="/km" />
-        <Stat label="Ascent" value={fmt(a.elevation_gain_m)} unit=" m" />
+        <Stat label="Datum" value={dayLabel(String(a.start_at).slice(0, 10))} />
+        <Stat label="Dauer" value={fmtClock(a.duration_s)} />
+        <Stat label="Distanz" value={a.distance_m == null ? '-' : fmt(a.distance_m / 1000, 2)} unit=" km" />
+        <Stat label="Kalorien" value={fmt(a.calories)} unit=" kcal" />
+        <Stat label="Ø Puls" value={fmt(a.avg_hr)} unit=" bpm" />
+        <Stat label="Max. Puls" value={fmt(a.max_hr)} unit=" bpm" />
+        <Stat label="Tempo" value={a.pace_s_per_km == null ? '-' : fmtClock(a.pace_s_per_km)} unit="/km" />
+        <Stat label="Anstieg" value={fmt(a.elevation_gain_m)} unit=" m" />
       </div>
       {track && <svg className="hh-track" viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="Route">
         <polyline points={track} fill="none" stroke="var(--acc)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
@@ -2786,37 +2787,37 @@ function ConnectionsPage({ status, busy, onSync }) {
   const drive = status?.sources?.find(s => s.kind === 'drive')
   const local = status?.sources?.find(s => s.kind === 'local')
   return <>
-    <Card title="Google Drive sync" sub="Reads Huawei Health exports from your Drive folder">
+    <Card title="Google-Drive-Sync" sub="Liest Huawei-Health-Exporte aus deinem Drive-Ordner">
       {drive?.configured
-        ? <div className="hh-callout">Connected. New files are read on every sync.</div>
-        : <div className="hh-callout muted">Not configured yet. Follow the steps below, then restart the health-hub container.</div>}
+        ? <div className="hh-callout">Verbunden. Neue Dateien werden bei jedem Sync gelesen.</div>
+        : <div className="hh-callout muted">Noch nicht eingerichtet. Folge den Schritten unten und starte den health-hub-Container neu.</div>}
       <ol className="hh-notes">
-        <li>Add <code>GDRIVE_FOLDER_ID</code> and <code>GDRIVE_SERVICE_ACCOUNT_FILE</code> to your <code>.env</code>.</li>
-        <li>Save the Google service account JSON as <code>data/health-hub/secrets/gdrive.json</code> (chmod 700).</li>
-        <li>Share the Drive folder with the service account email.</li>
-        <li>Set <code>HEALTH_HUB_UID</code> to your openGym account id.</li>
-        <li>Run <code>docker compose up -d health-hub</code> to restart with the new values.</li>
+        <li>Füge <code>GDRIVE_FOLDER_ID</code> und <code>GDRIVE_SERVICE_ACCOUNT_FILE</code> zu deiner <code>.env</code> hinzu.</li>
+        <li>Speichere die Google-Service-Account-JSON als <code>data/health-hub/secrets/gdrive.json</code> (chmod 700).</li>
+        <li>Teile den Drive-Ordner mit der E-Mail des Service-Accounts.</li>
+        <li>Setze <code>HEALTH_HUB_UID</code> auf deine openGym-Account-ID.</li>
+        <li>Führe <code>docker compose up -d health-hub</code> aus, um mit den neuen Werten neu zu starten.</li>
       </ol>
       <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={onSync}>
-        {busy === 'sync' ? 'Syncing…' : 'Sync now'}
+        {busy === 'sync' ? 'Synchronisiert…' : 'Jetzt synchronisieren'}
       </button>
     </Card>
 
-    <Card title="Local folder" sub="Files dropped on the server">
+    <Card title="Lokaler Ordner" sub="Dateien auf dem Server abgelegt">
       {local?.configured
-        ? <div className="hh-callout">Configured. Files in <code>data/health-inbox</code> are read on every sync.</div>
-        : <div className="hh-callout muted">Not configured. Put files in <code>data/health-inbox</code> and set <code>HEALTH_LOCAL_DIR=/inbox</code>.</div>}
+        ? <div className="hh-callout">Eingerichtet. Dateien in <code>data/health-inbox</code> werden bei jedem Sync gelesen.</div>
+        : <div className="hh-callout muted">Nicht eingerichtet. Lege Dateien in <code>data/health-inbox</code> und setze <code>HEALTH_LOCAL_DIR=/inbox</code>.</div>}
     </Card>
 
-    <Card title="Accepted files" sub="Huawei Health and Health Connect exports">
+    <Card title="Akzeptierte Dateien" sub="Exporte von Huawei Health und Health Connect">
       <ul className="hh-notes">
-        <li>Daily / periodic CSVs: steps, sleep, pulse, weight, blood pressure, glucose, SpO2, respiration, skin temperature, nutrition, water, stress.</li>
-        <li>Activities: CSV, FIT, TCX, GPX, KML.</li>
-        <li>Files are deduplicated by timestamp and workout id across devices.</li>
+        <li>Tages-/periodische CSVs: Schritte, Schlaf, Puls, Gewicht, Blutdruck, Glukose, SpO₂, Atmung, Hauttemperatur, Ernährung, Wasser, Stress.</li>
+        <li>Aktivitäten: CSV, FIT, TCX, GPX, KML.</li>
+        <li>Dateien werden geräteübergreifend per Zeitstempel und Workout-ID dedupliziert.</li>
       </ul>
     </Card>
 
-    <Card title="Health Sync Android app" sub="So the phone pushes to the cloud and openGym picks it up">
+    <Card title="Health-Sync-Android-App" sub="Damit das Handy in die Cloud pusht und openGym es abholt">
       <ol className="hh-notes">
         <li>Health Sync App: Automatisch synchronisieren auf 1 Stunde stellen.</li>
         <li>Im Schritt-Beleg nur Schritte, Schlaf, Herzfrequenz und Gewicht aktivieren.</li>
@@ -4352,11 +4353,11 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   }
 
   const trendMetrics = [
-    { key: 'weight_kg', label: 'Weight', unit: ' kg', digits: 1, color: 'var(--purple)' },
-    { key: 'sleep_min', label: 'Sleep', unit: ' min', digits: 0, color: 'var(--blue)' },
-    { key: 'resting_hr', label: 'Resting HR', unit: ' bpm', digits: 0, color: 'var(--red)' },
-    { key: 'steps', label: 'Steps', unit: '', digits: 0, color: 'var(--green)' },
-    { key: 'active_kcal', label: 'Active energy', unit: ' kcal', digits: 0, color: 'var(--orange)' },
+    { key: 'weight_kg', label: 'Gewicht', unit: ' kg', digits: 1, color: 'var(--purple)' },
+    { key: 'sleep_min', label: 'Schlaf', unit: ' min', digits: 0, color: 'var(--blue)' },
+    { key: 'resting_hr', label: 'Ruhepuls', unit: ' bpm', digits: 0, color: 'var(--red)' },
+    { key: 'steps', label: 'Schritte', unit: '', digits: 0, color: 'var(--green)' },
+    { key: 'active_kcal', label: 'Aktive Energie', unit: ' kcal', digits: 0, color: 'var(--orange)' },
     { key: 'spo2_avg', label: 'SpO2', unit: ' %', digits: 0, color: 'var(--teal)' }
   ]
 
@@ -4396,16 +4397,16 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     {cacheInfo && <div className="hh-note" role="status">{cacheInfo.local
       ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
       : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
-    {!overview && !error && <div className="hh-loading">Loading health data…</div>}
+    {!overview && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
     {overview && tab === 'today' && <>
-      {(status?.counts?.days || 0) === 0 && <Card title="Get started" sub="No health data imported yet">
-        <p className="hh-note">Connect Google Drive or a local folder, then run a sync. Every tile below shows your latest values once a file has been imported.</p>
+      {(status?.counts?.days || 0) === 0 && <Card title="Los geht’s" sub="Noch keine Gesundheitsdaten importiert">
+        <p className="hh-note">Verbinde Google Drive oder einen lokalen Ordner und starte dann einen Sync. Jede Kachel unten zeigt ihre neuesten Werte, sobald eine Datei importiert ist.</p>
         <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={syncNow}>
-          {busy === 'sync' ? 'Syncing…' : 'Connect & sync now'}
+          {busy === 'sync' ? 'Synchronisiert…' : 'Server verbinden & jetzt synchronisieren'}
         </button>
         <button type="button" className="hh-btn secondary" onClick={() => setTab('connections')} style={{ marginLeft: 8 }}>
-          Setup guide
+          Einrichtungs-Anleitung
         </button>
       </Card>}
       <HeroHealth effDay={effDay} todayReal={today} row={todayRow} healthGoals={healthGoals}
@@ -4528,60 +4529,60 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       onStart={(exercise, minutes) => setPlayer({ exercise, minutes })} />}
 
     {overview && tab === 'goal' && goalForm && <>
-      <Card title="Goal" sub="What the calorie target is built on">
-        <div className="hh-seg" role="group" aria-label="Focus">
-          {[['cut', 'Fat loss'], ['maintain', 'Maintain'], ['bulk', 'Muscle gain']].map(([id, label]) =>
+      <Card title="Ziel" sub="Worauf das Kalorienziel aufbaut">
+        <div className="hh-seg" role="group" aria-label="Schwerpunkt">
+          {[['cut', 'Fett abbauen'], ['maintain', 'Erhalten'], ['bulk', 'Muskelaufbau']].map(([id, label]) =>
             <button key={id} type="button" className={'hh-seg-btn' + (goalForm.focus === id ? ' on' : '')}
               onClick={() => setGoalForm({ ...goalForm, focus: id })}>{label}</button>)}
         </div>
-        <label className="hh-field"><span>Target rate (kg per week)</span>
-          <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="e.g. -0.5"
+        <label className="hh-field"><span>Zielrate (kg pro Woche)</span>
+          <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="z. B. -0.5"
             onChange={e => setGoalForm({ ...goalForm, targetRateKgWeek: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
-        <label className="hh-field"><span>Protein (g per kg body weight)</span>
+        <label className="hh-field"><span>Eiweiß (g pro kg Körpergewicht)</span>
           <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="1.7"
             onChange={e => setGoalForm({ ...goalForm, proteinPerKg: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
-        <label className="hh-field"><span>TDEE override (kcal, optional)</span>
-          <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leave empty to calculate"
+        <label className="hh-field"><span>TDEE-Überschreibung (kcal, optional)</span>
+          <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leer lassen zum Berechnen"
             onChange={e => setGoalForm({ ...goalForm, tdeeOverride: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
         <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={saveGoals}>
-          {busy === 'goals' ? 'Saving…' : 'Save goal'}
+          {busy === 'goals' ? 'Wird gespeichert…' : 'Ziel speichern'}
         </button>
       </Card>
 
-      <Card title="Body facts" sub="Mifflin-St Jeor needs these. A value your openGym profile already has wins.">
-        <div className="hh-seg" role="group" aria-label="Sex">
-          {[['male', 'Male'], ['female', 'Female'], ['other', 'Other']].map(([id, label]) =>
+      <Card title="Körperdaten" sub="Die Mifflin-St-Jeor-Formel braucht sie. Ein Wert aus deinem openGym-Profil gewinnt.">
+        <div className="hh-seg" role="group" aria-label="Geschlecht">
+          {[['male', 'Männlich'], ['female', 'Weiblich'], ['other', 'Divers']].map(([id, label]) =>
             <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
               onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
         </div>
-        <label className="hh-field"><span>Birth year</span>
-          <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="e.g. 1995"
+        <label className="hh-field"><span>Geburtsjahr</span>
+          <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="z. B. 1995"
             onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
-        <label className="hh-field"><span>Height (cm)</span>
-          <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="e.g. 180"
+        <label className="hh-field"><span>Größe (cm)</span>
+          <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
             onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
         <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={saveGoals}>
-          {busy === 'goals' ? 'Saving…' : 'Save body facts'}
+          {busy === 'goals' ? 'Wird gespeichert…' : 'Körperdaten speichern'}
         </button>
       </Card>
 
-      <Card title="Model" sub="Transparent, not a black box">
+      <Card title="Modell" sub="Transparent statt Blackbox">
         <div className="hh-breakdown">
           <div><span>BMR</span><b>{fmt(energy?.bmr)} kcal</b></div>
-          <div><span>BMR floor (TEF + NEAT)</span><b>{fmt(energy?.base)} kcal</b></div>
-          <div><span>Active energy</span><b>{fmt(energy?.activeKcal)} kcal</b></div>
-          <div><span>Strength work added</span><b>{fmt(energy?.strengthKcal)} kcal</b></div>
-          <div><span>TDEE used</span><b>{fmt(energy?.tdee)} kcal</b></div>
+          <div><span>BMR-Untergrenze (TEF + NEAT)</span><b>{fmt(energy?.base)} kcal</b></div>
+          <div><span>Aktive Energie</span><b>{fmt(energy?.activeKcal)} kcal</b></div>
+          <div><span>Krafttraining dazu</span><b>{fmt(energy?.strengthKcal)} kcal</b></div>
+          <div><span>Genutzter TDEE</span><b>{fmt(energy?.tdee)} kcal</b></div>
         </div>
         {energy?.notes?.length > 0 && <ul className="hh-notes">{energy.notes.map(n => <li key={n}>{n}</li>)}</ul>}
         {overview.adaptive
-          ? <div className="hh-callout">Measured TDEE from the last {overview.adaptive.days} days: <b>{fmt(overview.adaptive.tdee)} kcal</b> (avg intake {fmt(overview.adaptive.avgIntake)}, weight change {overview.adaptive.deltaKg > 0 ? '+' : ''}{overview.adaptive.deltaKg} kg).</div>
-          : <div className="hh-callout muted">Adaptive TDEE needs at least 10 days of nutrition and 3 weigh-ins in two weeks. It will appear here once there is enough.</div>}
+          ? <div className="hh-callout">Gemessener TDEE aus den letzten {overview.adaptive.days} Tagen: <b>{fmt(overview.adaptive.tdee)} kcal</b> (Ø Aufnahme {fmt(overview.adaptive.avgIntake)}, Gewichtsänderung {overview.adaptive.deltaKg > 0 ? '+' : ''}{overview.adaptive.deltaKg} kg).</div>
+          : <div className="hh-callout muted">Der adaptive TDEE braucht mindestens 10 Tage Ernährung und 3 Wiegen in zwei Wochen. Er erscheint hier, sobald genug vorhanden ist.</div>}
       </Card>
 
       <Card title="This week">
@@ -4598,12 +4599,12 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
 
     {tab === 'activities' && <>
       {selActivity != null && <ActivityDetail id={selActivity} onClose={() => setSelActivity(null)} />}
-      <Card title="Imported activities" sub="From Health Sync files">
-        {!activities && <Empty>Loading…</Empty>}
-        {activities && activities.length === 0 && <Empty>No activity files imported yet. Drop a CSV, FIT, GPX, TCX or KML in the sync folder.</Empty>}
+      <Card title="Importierte Aktivitäten" sub="Aus Health-Sync-Dateien">
+        {!activities && <Empty>Lädt…</Empty>}
+        {activities && activities.length === 0 && <Empty>Noch keine Aktivitätsdateien importiert. Lege eine CSV-, FIT-, GPX-, TCX- oder KML-Datei in den Sync-Ordner.</Empty>}
         {activities && activities.map(a => <button key={a.id} type="button" className="hh-act" onClick={() => setSelActivity(a.id)}>
           <span className="hh-act-main">
-            <b>{a.activity || 'activity'}</b>
+            <b>{a.activity || 'Aktivität'}</b>
             <small>{dayLabel(String(a.start_at).slice(0, 10))} {timeLabel(a.start_at)}</small>
           </span>
           <span className="hh-act-side">
@@ -4612,10 +4613,10 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           </span>
         </button>)}
       </Card>
-      <Card title="Strength training" sub="Read only, from openGym, last 90 days">
+      <Card title="Krafttraining" sub="Nur lesend, aus openGym, letzte 90 Tage">
         {overview?.strength?.length ? overview.strength.slice(-20).reverse().map(s =>
-          <div key={s.id} className="hh-row"><span>{dayLabel(s.day)} · {s.name}</span><span>{fmtDur(s.durationMin)} · {s.sets} sets</span></div>)
-          : <Empty>No strength sessions in this range.</Empty>}
+          <div key={s.id} className="hh-row"><span>{dayLabel(s.day)} · {s.name}</span><span>{fmtDur(s.durationMin)} · {s.sets} Sätze</span></div>)
+          : <Empty>Keine Krafttrainings-Einheiten in diesem Zeitraum.</Empty>}
       </Card>
     </>}
 
@@ -4632,30 +4633,30 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         {status && !status.canSync && <div className="hh-callout">Set HEALTH_HUB_UID and either HEALTH_LOCAL_DIR or the Google Drive values in .env, then restart the health-hub container.</div>}
       </Card>
 
-      <Card title="Upload a file" sub="CSV, FIT, GPX, TCX or KML">
+      <Card title="Datei hochladen" sub="CSV, FIT, GPX, TCX oder KML">
         <input ref={fileRef} type="file" accept=".csv,.fit,.gpx,.tcx,.kml" disabled={busy === 'upload'}
           onChange={e => upload(e.target.files?.[0])} />
         {uploadMsg && <div className="hh-note">{uploadMsg}</div>}
       </Card>
 
-      <Card title="Sync history" right={<button type="button" className="hh-link" onClick={syncNow} disabled={!!busy || !status?.canSync}>Sync now</button>}>
-        {!runs && <Empty>Loading…</Empty>}
-        {runs && runs.length === 0 && <Empty>No sync has run yet.</Empty>}
+      <Card title="Sync-Verlauf" right={<button type="button" className="hh-link" onClick={syncNow} disabled={!!busy || !status?.canSync}>Jetzt synchronisieren</button>}>
+        {!runs && <Empty>Lädt…</Empty>}
+        {runs && runs.length === 0 && <Empty>Noch kein Sync gelaufen.</Empty>}
         {runs && runs.map(r => <div key={r.id} className="hh-row">
           <span>{timeLabel(r.started_at)} · {r.trigger}</span>
-          <span className={'hh-status ' + r.status}>{r.status} · {r.rows_written} rows · {r.files_new}/{r.files_seen} new</span>
+          <span className={'hh-status ' + r.status}>{r.status} · {r.rows_written} Zeilen · {r.files_new}/{r.files_seen} neu</span>
         </div>)}
       </Card>
 
-      <Card title="Files" sub="Newest first, with diagnostics for unknown formats">
-        {!files && <Empty>Loading…</Empty>}
-        {files && files.length === 0 && <Empty>No file read yet.</Empty>}
+      <Card title="Dateien" sub="Neueste zuerst, mit Diagnose für unbekannte Formate">
+        {!files && <Empty>Lädt…</Empty>}
+        {files && files.length === 0 && <Empty>Noch keine Datei gelesen.</Empty>}
         {files && files.map(f => <details key={f.id} className="hh-file">
           <summary>
             <span>{f.name}</span>
             <span className={'hh-status ' + f.status}>{f.status}</span>
           </summary>
-          <div className="hh-file-meta">{f.ext} · {f.size == null ? '-' : fmt(f.size / 1024, 1) + ' KB'} · {f.imported_at ? timeLabel(f.imported_at) : 'not imported'}</div>
+          <div className="hh-file-meta">{f.ext} · {f.size == null ? '-' : fmt(f.size / 1024, 1) + ' KB'} · {f.imported_at ? timeLabel(f.imported_at) : 'nicht importiert'}</div>
           {f.error && <div className="hh-error small">{f.error}</div>}
           {f.preview && <pre className="hh-preview">{f.preview}</pre>}
         </details>)}
