@@ -267,11 +267,34 @@ export function syncHealthIngest(getState, { manual = false, now = Date.now() } 
   return ingestRunning
 }
 
-async function ingestOnce(getState, manual, now) {
+/**
+ * Reads Health Connect straight into the local sample store — no server involved —
+ * and returns it. This is the Health tab's first move on open and on "Sync now":
+ * whatever the server last knew, the phone's own newest readings win locally.
+ * (The push side still rides syncHealthIngest's queue/worker paths.)
+ */
+export async function refreshLocalSamples(getState) {
+  if (!MOBILE) return {}
+  if (ingestRunning) {
+    await Promise.race([ingestRunning.catch(() => {}), new Promise(r => setTimeout(r, 2500))])
+  } else if (cached && (cached.readVitals || cached.readHr || cached.readWeight)
+    && (!getState || isOn(getState(), 'health'))) {
+    try { const { h } = await ingestReadPhase(getState, false, Date.now()); return h?.localSamples || {} } catch { /* fall through */ }
+  }
+  const h = await loadHealth().catch(() => null)
+  return h?.localSamples || {}
+}
+
+// The read half of an ingest pass: bridge import + Health Connect read, merged into
+// the queue and the local store and saved — before any network is touched, so the
+// local display store is current within moments even with the server unreachable.
+async function ingestReadPhase(getState, manual, now) {
   const p = await plugin()
-  if (!p || p.platform !== 'android' || typeof p.HC.readIngest !== 'function') return cached
+  if (!p || p.platform !== 'android' || typeof p.HC.readIngest !== 'function') {
+    return { h: cached, p, blocked: false, error: null, to: now, skip: true }
+  }
   let h = { ...(await loadHealth()) }
-  if (!manual && h.ingestRetryAt > now) return h
+  if (!manual && h.ingestRetryAt > now) return { h, p, blocked: false, error: null, to: now, skip: true }
   const to = now
   const from = h.ingestCursor > 0
     ? Math.max(h.ingestCursor - INGEST_MARGIN_MS, now - INGEST_BACK_MS)
@@ -298,6 +321,14 @@ async function ingestOnce(getState, manual, now) {
     blocked = true
   }
   await saveHealth(h)
+  return { h, p, blocked, error, to, skip: false }
+}
+
+async function ingestOnce(getState, manual, now) {
+  const phase = await ingestReadPhase(getState, manual, now)
+  if (phase.skip || !phase.p) return phase.h
+  let { blocked, error } = phase
+  const { h, p, to } = phase
   // Hand the background worker (15-min WorkManager) its server — only from a real pairing
   // (remoteAuth: base + bearer/Access headers). Without one (local mode, or the sideload
   // cookie session) the worker stays unconfigured: posting against the page origin would

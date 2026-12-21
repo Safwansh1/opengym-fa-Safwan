@@ -408,6 +408,16 @@ describe('server ingest (Health Hub MVP)', () => {
     expect(file().ingestQueue).toEqual([])
   })
 
+  it('refreshLocalSamples reads Health Connect straight into the local store', async () => {
+    await hs.enableRead('vitals', getState, { apply })
+    h.calls = []
+    h.ingest = ingestData()
+    const samples = await hs.refreshLocalSamples(getState)
+    expect(reads('readIngest')).toHaveLength(1)
+    expect(Object.keys(samples).sort()).toEqual(['hc-heart-rate:hr-1:' + (NOW - 1800e3), 'hc-sleep:sleep-1', 'hc-steps:steps-1'])
+    expect(file().localSamples['hc-steps:steps-1'].value).toBe(420)
+  })
+
   it('does nothing without a read switch on', async () => {
     h.ingest = ingestData()
     await hs.loadHealth()

@@ -101,6 +101,20 @@ export function buildLocalOverview(store, { from, to } = {}) {
   return { daily, localLatestAt: latest, local: true }
 }
 
+/** Cache rows under local rows, per day: a local non-null field wins (it was read
+ * from Health Connect just now), a null local field never erases a cached value. */
+export function mergeDailyRows(cachedRows = [], localRows = []) {
+  const byDay = new Map()
+  for (const r of cachedRows || []) if (r?.day) byDay.set(r.day, { ...r })
+  for (const r of localRows || []) {
+    if (!r?.day) continue
+    const merged = { ...(byDay.get(r.day) || { day: r.day }) }
+    for (const [k, v] of Object.entries(r)) if (v != null) merged[k] = v
+    byDay.set(r.day, merged)
+  }
+  return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))
+}
+
 /** Intraday points of one day from the local store, server day-samples shape
  * ({at, endAt, value, value2, value3, unit}). Sleep sessions count on their wake
  * day (and as one segment on their start day for the segment strip). */

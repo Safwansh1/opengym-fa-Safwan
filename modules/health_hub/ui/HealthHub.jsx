@@ -30,8 +30,8 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
-import { buildLocalOverview, localDaySamples, localMetricPoints } from '../../../frontend/src/lib/health-local.js'
-import { HEALTH_FILE } from '../../../frontend/src/lib/health-sync.js'
+import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows } from '../../../frontend/src/lib/health-local.js'
+import { HEALTH_FILE, refreshLocalSamples } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
@@ -4168,6 +4168,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const [runs, setRuns] = useState(null)
   const [files, setFiles] = useState(null)
   const [error, setError] = useState('')
+  const [offlineEmpty, setOfflineEmpty] = useState(false)
   const [cacheInfo, setCacheInfo] = useState(() => {
     const c = readHealthCache()
     return c?.overview && cacheMatchesAccount(c, useStore.getState().user?.id) ? { savedAt: c.savedAt } : null
@@ -4204,6 +4205,18 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const userId = coreUser?.id
   const load = useCallback(async () => {
     setError('')
+    setOfflineEmpty(false)
+    // First move, always: read Health Connect into the local store. The phone's own
+    // newest readings must win over a minutes-old server cache (6547 cached vs
+    // 6735 real steps was exactly that ordering bug).
+    let local = null
+    try {
+      const samples = await refreshLocalSamples(() => useStore.getState().S)
+      if (samples && Object.keys(samples).length) {
+        const built = buildLocalOverview(samples, { from, to: effDay })
+        if (built.daily.length) local = built
+      }
+    } catch { /* local read is best-effort; the server fetch below still runs */ }
     try {
       const [ov, st] = await Promise.all([
         getJson(`overview?from=${from}&to=${effDay}`),
@@ -4211,33 +4224,35 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       ])
       // Bundled-assets origin answers API paths with index.html (200, no fields):
       // that is unreachable dressed as success, treat it like a failed fetch.
-      if (!ov || !Array.isArray(ov.daily)) throw new Error('server unreachable')
+      if (!ov || !Array.isArray(ov.daily)) throw Object.assign(new Error('server unreachable'), { code: 'offline' })
       setOverview(ov)
       setStatus(st)
       setGoalForm(g => g || ov.goals)
       setCacheInfo(null)
       writeHealthCache({ account: st?.account, overview: ov, status: st })
     } catch (e) {
-      // Offline (laptop away): last successful stand on this phone first …
+      // Offline (laptop away): local rows layered over the last server stand …
       const cached = readHealthCache()
-      if (cached?.overview && cacheMatchesAccount(cached, userId)) {
+      const cacheOk = cached?.overview && cacheMatchesAccount(cached, userId)
+      if (local?.daily?.length) {
+        const cacheRows = cacheOk ? (cached.overview.daily || []).filter(r => r.day >= from && r.day <= effDay) : []
+        setOverview(cacheOk ? { ...cached.overview, daily: mergeDailyRows(cacheRows, local.daily) } : local)
+        if (cacheOk) setStatus(cached.status)
+        const localNewer = (local.localLatestAt || 0) > (cached?.savedAt || 0)
+        setCacheInfo(localNewer ? { savedAt: local.localLatestAt, local: true } : { savedAt: cached.savedAt })
+        if (cacheOk) setGoalForm(g => g || cached.overview.goals)
+        return
+      }
+      // … then the cache alone …
+      if (cacheOk) {
         setOverview(cached.overview)
         setStatus(cached.status)
         setCacheInfo({ savedAt: cached.savedAt })
         setGoalForm(g => g || cached.overview.goals)
         return
       }
-      // … then the day rows computed from the Health Connect samples this phone
-      // itself read (foreground + background worker), so today stays current.
-      try {
-        const hf = await readJsonFile(HEALTH_FILE)
-        const local = hf?.localSamples ? buildLocalOverview(hf.localSamples, { from, to: effDay }) : null
-        if (local?.daily?.length) {
-          setOverview(local)
-          setCacheInfo({ savedAt: local.localLatestAt, local: true })
-          return
-        }
-      } catch { /* fall through to the error */ }
+      // … and with nothing to show, a quiet offline note instead of a red error box.
+      if (e.code === 'offline') { setOfflineEmpty(true); return }
       setError(e.message)
     }
   }, [from, effDay, userId])
@@ -4301,12 +4316,17 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   }, [tab, today, activities, runs, files])
 
   const syncNow = async () => {
-    setBusy('sync'); setError('')
+    setBusy('sync'); setError(''); setOfflineEmpty(false)
+    // Local Health Connect first (works with the laptop off), then the server sync.
+    await refreshLocalSamples(() => useStore.getState().S).catch(() => {})
     try {
       await sendJson('sync', 'POST', {})
-      await load()
       setRuns(null); setFiles(null); setActivities(null)
-    } catch (e) { setError(e.message) } finally { setBusy('') }
+    } catch (e) {
+      if (e.code !== 'offline') setError(e.message)
+    }
+    await load()
+    setBusy('')
   }
 
   const saveGoals = async () => {
@@ -4477,6 +4497,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     {cacheInfo && <div className="hh-note" role="status">{cacheInfo.local
       ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
       : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
+    {offlineEmpty && !overview && <div className="hh-note" role="status">Offline · keine lokalen Daten vorhanden – verbinde dich mit dem Server oder lies Health Connect ein.</div>}
     {!overview && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
     {overview && tab === 'today' && <>

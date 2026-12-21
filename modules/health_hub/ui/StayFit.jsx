@@ -1083,6 +1083,8 @@ export function StayFitView({ day, onDay, action = null }) {
           target: null, series: [], photoProof: null, proofMissing: false
         })
         setCacheInfo({ savedAt: Math.max(0, ...meals.map(m => m.updatedAt || 0)) || Date.now(), local: true })
+      } else if (e.code === 'offline') {
+        setCacheInfo({ savedAt: 0, empty: true })
       } else { setError(e.message) }
     }
   }, [day, userId])
@@ -1140,9 +1142,11 @@ export function StayFitView({ day, onDay, action = null }) {
     </div>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
-    {cacheInfo && <div className="hh-note" role="status">{cacheInfo.local
-      ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
-      : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
+    {cacheInfo && <div className="hh-note" role="status">{cacheInfo.empty
+      ? <>Offline · keine lokalen Daten vorhanden – verbinde dich mit dem Server oder lies Health Connect ein.</>
+      : cacheInfo.local
+        ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
+        : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
     {!summary && !error && <div className="hh-loading">Stay Fit laden…</div>}
 
     {summary && <>
