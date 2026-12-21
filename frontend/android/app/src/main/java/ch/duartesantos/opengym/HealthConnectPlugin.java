@@ -211,6 +211,10 @@ public class HealthConnectPlugin extends Plugin {
             return;
         }
         if (!historyAvailable()) asked.remove(READ_HISTORY);
+        // Logged: a request that comes straight back with nothing granted (no dialog)
+        // is otherwise invisible — this line is the difference between "user declined"
+        // and "Health Connect refused to show the dialog" in logcat.
+        android.util.Log.w("openGym", "Health Connect permission request: asked=" + asked);
         ActivityResultContract<Set<String>, Set<String>> contract = PermissionController.createRequestPermissionResultContract(PROVIDER);
         Intent intent = contract.createIntent(getContext(), asked);
         startActivityForResult(call, intent, "permissionsResult");
@@ -221,12 +225,15 @@ public class HealthConnectPlugin extends Plugin {
         if (call == null) return;
         ActivityResultContract<Set<String>, Set<String>> contract = PermissionController.createRequestPermissionResultContract(PROVIDER);
         Set<String> got = contract.parseResult(result.getResultCode(), result.getData());
+        android.util.Log.w("openGym", "Health Connect permission result: code=" + result.getResultCode()
+                + " granted=" + got);
         // The dialog answers only for this time; ask Health Connect what stands now, since the
         // user may also have granted one of the two and not the other.
         worker.execute(() -> {
             try {
                 Set<String> now = new HashSet<>(granted());
                 if (got != null) now.addAll(got);
+                android.util.Log.w("openGym", "Health Connect permissions now: " + readState(now));
                 JSObject r = new JSObject();
                 r.put("granted", now.containsAll(permissions()));
                 r.put("calories", now.contains(WRITE_CALORIES));

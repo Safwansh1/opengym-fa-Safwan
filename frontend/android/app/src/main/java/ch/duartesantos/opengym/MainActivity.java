@@ -60,6 +60,9 @@ public class MainActivity extends BridgeActivity {
         // until JS has handed it a server (HealthConnectPlugin.configureBackgroundSync).
         HealthConnectSyncScheduler.schedule(this);
         passSystemBarsToPage();
+        // Cold start through the Health Connect rationale alias lands here, not in
+        // onNewIntent: show the privacy policy the same way.
+        showHealthPrivacy(getIntent());
     }
 
     @Override

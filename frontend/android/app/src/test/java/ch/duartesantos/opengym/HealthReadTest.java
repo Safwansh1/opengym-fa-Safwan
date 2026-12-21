@@ -130,6 +130,8 @@ public class HealthReadTest {
         assertEquals("android.permission.health.READ_RESTING_HEART_RATE", HealthRead.readPermission("restingHeartRate"));
         assertEquals("android.permission.health.READ_HEART_RATE_VARIABILITY", HealthRead.readPermission("hrv"));
         assertEquals("android.permission.health.READ_STEPS", HealthRead.readPermission("steps"));
+        assertEquals("android.permission.health.READ_OXYGEN_SATURATION", HealthRead.readPermission("oxygenSaturation"));
+        assertEquals("android.permission.health.READ_SKIN_TEMPERATURE", HealthRead.readPermission("skinTemperature"));
         assertNull(HealthRead.readPermission("menstruation"));
     }
 }

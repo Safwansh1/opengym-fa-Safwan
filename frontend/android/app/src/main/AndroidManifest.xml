@@ -220,6 +220,8 @@
                 <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
+            <meta-data android:name="android.permission.health.health_permissions"
+                android:resource="@array/health_permissions" />
         </activity-alias>
         <activity-alias
             android:name="HealthPermissionsRationaleActivity"

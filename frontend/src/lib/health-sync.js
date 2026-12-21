@@ -475,7 +475,12 @@ export async function enableRead(kind, getState, { apply = null } = {}) {
   // Apple Health never says whether reading was allowed (that it was refused is itself private):
   // `read` is then missing, and a refusal just reads nothing. Body composition: any one of them.
   const ok = res && (res.read ? res.read[perm] !== false : true)
-  if (!ok) return { ok: false, reason: 'denied' }
+  if (!ok) {
+    // Never silent: a switch that flips straight back off must say why in the log
+    // (the native side logs asker/result too — see HealthConnectPlugin).
+    console.warn('[health-sync] permission request denied', kind, JSON.stringify(res || null))
+    return { ok: false, reason: 'denied' }
+  }
   const h = await loadHealth()
   const out = { ...h, [readKey(kind)]: true, readError: null }
   if (kind === 'weight') out.wHistory = history && res.read?.history === true

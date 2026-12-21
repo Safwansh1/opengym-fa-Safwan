@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every Health Connect permission the manifest declares, for the Android 14+
+     VIEW_PERMISSION_USAGE rationale screen (see the alias in AndroidManifest.xml).
+     Without this list Health Connect does not recognize the app: it never appears
+     under "Your health apps" and permission requests return immediately denied. -->
+<resources>
+    <string-array name="health_permissions">
+        <item>android.permission.health.WRITE_EXERCISE</item>
+        <item>android.permission.health.WRITE_WEIGHT</item>
+        <item>android.permission.health.WRITE_ACTIVE_CALORIES_BURNED</item>
+        <item>android.permission.health.READ_HEART_RATE</item>
+        <item>android.permission.health.READ_WEIGHT</item>
+        <item>android.permission.health.READ_HEALTH_DATA_HISTORY</item>
+        <item>android.permission.health.READ_BODY_FAT</item>
+        <item>android.permission.health.READ_LEAN_BODY_MASS</item>
+        <item>android.permission.health.READ_BONE_MASS</item>
+        <item>android.permission.health.READ_BODY_WATER_MASS</item>
+        <item>android.permission.health.READ_BASAL_METABOLIC_RATE</item>
+        <item>android.permission.health.READ_SLEEP</item>
+        <item>android.permission.health.READ_RESTING_HEART_RATE</item>
+        <item>android.permission.health.READ_HEART_RATE_VARIABILITY</item>
+        <item>android.permission.health.READ_STEPS</item>
+        <item>android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND</item>
+        <item>android.permission.health.READ_OXYGEN_SATURATION</item>
+        <item>android.permission.health.READ_SKIN_TEMPERATURE</item>
+        <item>android.permission.health.READ_EXERCISE</item>
+    </string-array>
+</resources>
