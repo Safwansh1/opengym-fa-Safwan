@@ -1,7 +1,7 @@
 // openGym Offline (lib/build-caps.js): the build without the INTERNET permission hides everything
 // that needs a network, and the modules that are nothing but network are off whatever S says.
 import { afterEach, describe, expect, it } from 'vitest'
-import { setOfflineBuild, offlineBuild, networkBuilt, subscribeBuildCaps, OFFLINE_OFF_CARDS } from './build-caps.js'
+import { setOfflineBuild, offlineBuild, networkBuilt, subscribeBuildCaps, OFFLINE_OFF_CARDS, healthHubAvailable } from './build-caps.js'
 import { isOn, moduleBuilt, presetOf, applyPreset } from './modules.js'
 import { youtubeId, youtubeSearchUrl, youtubeLinks } from './youtube.js'
 import { directory } from './integrations.js'
@@ -9,6 +9,18 @@ import { coachAvailable } from './coach.js'
 import { findPlaces, addressAt } from './gym-places.js'
 
 afterEach(() => setOfflineBuild(false))
+
+describe('healthHubAvailable', () => {
+  it('is on in the browser and on a paired/signed-in phone, off in local mode and offline', () => {
+    expect(healthHubAvailable()).toBe(true)
+    expect(healthHubAvailable({ mobile: true })).toBe(false)
+    expect(healthHubAvailable({ mobile: true, user: { id: 'u1' } })).toBe(true)
+    expect(healthHubAvailable({ mobile: true, syncServer: 'https://server.example' })).toBe(true)
+    setOfflineBuild(true)
+    expect(healthHubAvailable()).toBe(false)
+    expect(healthHubAvailable({ mobile: true, user: { id: 'u1' } })).toBe(false)
+  })
+})
 
 describe('openGym Offline', () => {
   it('is off by default and says so to listeners once', () => {

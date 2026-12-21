@@ -42,12 +42,15 @@ import { ChallengesCard } from '../components/Challenges.jsx'
 import { StayFitBuffer } from '../components/StayFitBuffer.jsx'
 import { aiProgramSheet } from '../components/AiProgramStudio.jsx'
 import { isOn } from '../lib/modules.js'
+import { healthHubAvailable } from '../lib/build-caps.js'
+import { MOBILE } from '../lib/mobile.js'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  const syncServer = useStore(s => s.sync?.server)
   const update = useStore(s => s.update)
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
@@ -265,7 +268,7 @@ export default function Home() {
         under the plan card, with the live training buffer, the ingredient calculator, the AI
         photo scan and recipe suggestions. It draws nothing when Health Hub is unreachable or
         the health module is off, so Start never breaks over it. */}
-    {on('health') && <StayFitBuffer onOnboarding={() => nav('/health-hub/onboarding')} onOpenFull={() => nav('/health-hub/stayfit')} />}
+    {on('health') && healthHubAvailable({ mobile: MOBILE, user, syncServer }) && <StayFitBuffer onOnboarding={() => nav('/health-hub/onboarding')} onOpenFull={() => nav('/health-hub/stayfit')} />}
 
     {/* Monday: Your week; the 1st: Your month (lib/recap.js). Off in Settings → Look & Home. */}
     <RecapHomeCard S={S} />

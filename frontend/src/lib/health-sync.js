@@ -285,16 +285,16 @@ async function ingestOnce(getState, manual, now) {
     blocked = true
   }
   await saveHealth(h)
-  // Hand the background worker (15-min WorkManager) its server: the paired base + headers when
-  // paired, else this page's origin (the sideload server.url mode, where the worker falls back
-  // to the WebView session cookie). Best-effort: the foreground flush below is the primary path.
+  // Hand the background worker (15-min WorkManager) its server — only from a real pairing
+  // (remoteAuth: base + bearer/Access headers). Without one (local mode, or the sideload
+  // cookie session) the worker stays unconfigured: posting against the page origin would
+  // retry forever, and the foreground flush below is the path that works there.
   let apiMod = null
   try {
     apiMod = await import('./api.js')
     const ra = apiMod.remoteAuth?.()
-    const base = ra?.base || (typeof location !== 'undefined' ? location.origin : '')
-    if (base && typeof p.HC.configureBackgroundSync === 'function') {
-      await p.HC.configureBackgroundSync({ base, headers: ra?.headers || {}, enabled: !!(h.readVitals || h.readHr || h.readWeight) }).catch(() => {})
+    if (ra?.base && typeof p.HC.configureBackgroundSync === 'function') {
+      await p.HC.configureBackgroundSync({ base: ra.base, headers: ra.headers || {}, enabled: !!(h.readVitals || h.readHr || h.readWeight) }).catch(() => {})
     }
   } catch { /* worker configuration is best-effort */ }
   let queue = Array.isArray(h.ingestQueue) ? h.ingestQueue : []

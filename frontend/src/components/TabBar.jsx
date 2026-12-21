@@ -6,7 +6,8 @@ import { todayISO } from '../lib/format.js'
 import { dayApart, nextSessionIds } from '../lib/day-sessions.js'
 import { t } from '../lib/i18n.js'
 import { DEMO } from '../lib/demo.js'
-import { offlineBuild } from '../lib/build-caps.js'
+import { offlineBuild, healthHubAvailable } from '../lib/build-caps.js'
+import { MOBILE } from '../lib/mobile.js'
 import Icon from './Icon.jsx'
 import Elapsed from './Elapsed.jsx'
 import { useUI } from '../store/useUI.js'
@@ -104,7 +105,8 @@ export default function TabBar({ onStart, onPick }) {
   // the Settings row out. The name stays English like the module's own screen. Its Account
   // tab (profile, goals, connections) is the seventh bar item, so with three tabs on each
   // side the Start button sits exactly in the middle, as in Huawei Health.
-  const showHealth = !DEMO && !offlineBuild()
+  const syncServer = useStore(s => s.sync?.server)
+  const showHealth = !DEMO && healthHubAvailable({ mobile: MOBILE, user, syncServer })
   const onAccount = loc.pathname.startsWith('/health-hub/account')
   const running = !!S.active && cur !== 'workout' && !S.active.editingWorkoutId && !S.active.backfill && S.active.start > 0
   const startWorkout = () => {

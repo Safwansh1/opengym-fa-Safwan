@@ -28,6 +28,16 @@ export const offlineBuild = () => offline
 /** Whether something that needs the network may be offered in this build. */
 export const networkBuilt = () => !offline
 
+/**
+ * Whether the Health Hub (its own server container) may be shown. Never in the offline
+ * build. On the phone only with a server behind it — a signed-in user or a paired base —
+ * so a local-first/unpaired install does not offer screens that can only fail against
+ * the bundled-assets origin. The demo gate stays with callers (DEMO lives elsewhere).
+ */
+export function healthHubAvailable({ mobile = false, user = null, syncServer = null } = {}) {
+  return !offline && (!mobile || !!user || !!syncServer)
+}
+
 export function setOfflineBuild(v) {
   v = !!v
   if (v === offline) return

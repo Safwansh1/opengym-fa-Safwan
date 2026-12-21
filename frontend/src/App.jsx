@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
-import { offlineBuild } from './lib/build-caps.js'
+import { offlineBuild, healthHubAvailable } from './lib/build-caps.js'
 import { hideBoot } from './lib/boot.js'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
 import { useStore } from './store/useStore.js'
@@ -155,7 +155,7 @@ function Shell() {
   const navigate = useNavigate()
   const loc = useLocation()
   const navType = useNavigationType()
-  const { S, user, ready } = useStore()
+  const { S, user, ready, sync } = useStore()
   // iOS: whether timer sounds get past the ring/silent switch (Settings → Sounds). Page-level,
   // so it is applied here on load and on change rather than at each beep.
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
@@ -397,6 +397,10 @@ function Shell() {
     </div>
   )
 
+  // Health Hub needs its server container: on the phone without a pairing or sign-in
+  // (local-first/offline use) the routes stay hidden instead of fetching against the
+  // bundled-assets origin, where every API path would answer index.html.
+  const healthHubOn = !DEMO && healthHubAvailable({ mobile: MOBILE, user, syncServer: sync?.server })
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       <Route path="/home" element={<Home />} />
@@ -428,14 +432,14 @@ function Shell() {
       <Route path="/settings/:page" element={<SettingsRoute />} />
       {/* Health Hub runs in its own container, so the demo and the offline build have nothing
           behind this route; there the tab is hidden too and a deep link lands on Home. */}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub" element={<HealthHub />} />}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub/stayfit" element={<HealthHub initialTab="stayfit" />} />}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub/onboarding" element={<HealthHub initialTab="kiplan" />} />}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub/account" element={<HealthHub initialTab="account" />} />}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub/breathing" element={<HealthHub initialTab="breathing" />} />}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub/sleep" element={<HealthHub initialMetric="sleep" />} />}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub/manual" element={<HealthHub initialManual="weight" />} />}
-      {!DEMO && !offlineBuild() && <Route path="/health-hub/stats" element={<HealthHub initialTab="trends" />} />}
+      {healthHubOn && <Route path="/health-hub" element={<HealthHub />} />}
+      {healthHubOn && <Route path="/health-hub/stayfit" element={<HealthHub initialTab="stayfit" />} />}
+      {healthHubOn && <Route path="/health-hub/onboarding" element={<HealthHub initialTab="kiplan" />} />}
+      {healthHubOn && <Route path="/health-hub/account" element={<HealthHub initialTab="account" />} />}
+      {healthHubOn && <Route path="/health-hub/breathing" element={<HealthHub initialTab="breathing" />} />}
+      {healthHubOn && <Route path="/health-hub/sleep" element={<HealthHub initialMetric="sleep" />} />}
+      {healthHubOn && <Route path="/health-hub/manual" element={<HealthHub initialManual="weight" />} />}
+      {healthHubOn && <Route path="/health-hub/stats" element={<HealthHub initialTab="trends" />} />}
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}
