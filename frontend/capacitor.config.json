@@ -17,12 +17,5 @@
       "backgroundColor": "#0c0e12",
       "showSpinner": false
     }
-  },
-  "server": {
-    "url": "https://pop-os.tail94eb9d.ts.net",
-    "cleartext": false,
-    "allowNavigation": [
-      "pop-os.tail94eb9d.ts.net"
-    ]
   }
 }
