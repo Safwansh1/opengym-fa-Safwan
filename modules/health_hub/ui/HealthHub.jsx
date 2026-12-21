@@ -30,7 +30,7 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
-import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin } from '../../../frontend/src/lib/health-local.js'
+import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin, originShortLabel } from '../../../frontend/src/lib/health-local.js'
 import { HEALTH_FILE, refreshLocalSamples, healthStatus } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
@@ -99,7 +99,7 @@ function SyncInfoLine() {
   const clock = info.lastRead ? new Date(info.lastRead).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'
   const sw = info.switches || {}
   return <div className="hh-note" role="status">
-    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} (Vital {sw.vital ? 'an' : 'aus'}, Puls {sw.hr ? 'an' : 'aus'}, Gewicht {sw.weight ? 'an' : 'aus'}) · Letzter Read: {clock} · Schritte von: {info.stepsOrigin || '-'} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}{info.error ? ` · Fehler: ${info.error}` : ''}
+    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} (Vital {sw.vital ? 'an' : 'aus'}, Puls {sw.hr ? 'an' : 'aus'}, Gewicht {sw.weight ? 'an' : 'aus'}) · Letzter Read: {clock} · Schritte von: {info.stepsOrigin ? originShortLabel(info.stepsOrigin) : '-'} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}{info.error ? ` · Fehler: ${info.error}` : ''}
   </div>
 }
 

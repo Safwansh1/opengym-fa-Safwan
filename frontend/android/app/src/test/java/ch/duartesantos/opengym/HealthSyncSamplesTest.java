@@ -81,6 +81,22 @@ public class HealthSyncSamplesTest {
     }
 
     @Test
+    public void healthSyncBridgeBeatsThePhoneSensor() {
+        // Live case: the watch's steps arrive via Health Sync (6,768), the phone's own
+        // sensor counted the same day lower (5,381) — the bridge must win, the phone
+        // sensor is only the last fallback.
+        List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
+                Arrays.asList(
+                        new HealthRead.Step(1_000, 61_000, 5381, "ph-1", "com.android.healthconnect.phone.j574691b3f548301bb9d28", null),
+                        new HealthRead.Step(1_000, 61_000, 6768, "hs-1", "nl.appyhapps.healthsync", null)),
+                Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+        assertEquals(1, out.size());
+        assertEquals("nl.appyhapps.healthsync", out.get(0).origin);
+        assertEquals(6768.0, out.get(0).value, 0.0);
+    }
+
+    @Test
     public void spo2SkinTempAndWeight() {
         List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
                 Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),

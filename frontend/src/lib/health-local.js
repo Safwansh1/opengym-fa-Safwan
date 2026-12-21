@@ -46,14 +46,28 @@ export function pruneLocalSamples(store, { now = Date.now(), days = LOCAL_SAMPLE
 
 const avg1 = xs => xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10 : null
 
-/** Data-origin priority for steps: the watch's own app first (Huawei Health writes
- * straight to Health Connect on this phone), then unknown/other writers, then the
- * Health Sync bridge — its records re-count steps another origin already wrote. */
+/** Data-origin priority for steps, best writer first: Huawei Health direct, then
+ * the Health Sync bridge (on this phone the watch's steps land via Health Sync,
+ * because Huawei does not write under com.huawei.health), then other apps, and
+ * the phone's built-in sensor last — it is the least accurate counter of the day
+ * (5,381 phone steps vs the watch's 6,768 on 2026-12-21). */
 export function originRank(origin) {
   const s = String(origin || '')
   if (/huawei/i.test(s)) return 0
-  if (/healthsync|appyhapps/i.test(s)) return 2
-  return 1
+  if (/healthsync|appyhapps/i.test(s)) return 1
+  if (/healthconnect\.phone/i.test(s)) return 3
+  return 2
+}
+
+/** Short display name for an origin (the diagnosis line has no room for packages). */
+export function originShortLabel(origin) {
+  const s = String(origin || '')
+  if (!s) return 'unbekannt'
+  if (/huawei/i.test(s)) return 'Huawei Health'
+  if (/healthsync|appyhapps/i.test(s)) return 'Health Sync'
+  if (/healthconnect\.phone/i.test(s)) return 'Handy-Sensor'
+  const parts = s.split('.').filter(Boolean)
+  return parts.length > 2 ? parts.slice(-2).join('.') : s
 }
 
 /** The primary origin for one day's steps from per-origin totals ([origin, sum]

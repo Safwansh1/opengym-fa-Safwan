@@ -85,10 +85,15 @@ describe('buildIngestSamples', () => {
     const noHuawei = buildIngestSamples({
       steps: [
         rec('nl.appyhapps.healthsync', 9, 1500, 'hs-1'),
-        rec('com.google.android.apps.healthdata', 9, 1400, 'ph-1')
+        rec('com.android.healthconnect.phone.j574691b3f548301bb9d28', 9, 1400, 'ph-1')
       ]
     })
-    expect(noHuawei.map(x => x.idempotency_key)).toEqual(['hc-steps:ph-1'])
+    expect(noHuawei.map(x => x.idempotency_key)).toEqual(['hc-steps:hs-1'], 'Health Sync beats the phone sensor')
+
+    const phoneOnly = buildIngestSamples({
+      steps: [rec('com.android.healthconnect.phone.j574691b3f548301bb9d28', 9, 1400, 'ph-1')]
+    })
+    expect(phoneOnly.map(x => x.idempotency_key)).toEqual(['hc-steps:ph-1'], 'phone sensor still counts when it is the only writer')
   })
 
   it('falls back to origin and times when a record has no id, and skips empty values', () => {

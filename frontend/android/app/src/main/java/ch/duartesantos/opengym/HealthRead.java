@@ -152,12 +152,14 @@ final class HealthRead {
     }
 
     /** Data-origin priority for steps, mirroring lib/health-local.js originRank:
-     * Huawei Health direct first, unknown writers next, the Health Sync bridge last. */
+     * Huawei Health direct first, then the Health Sync bridge (this watch's steps
+     * land through it), other apps, and the phone sensor last. */
     static int originRank(String origin) {
         String s = origin == null ? "" : origin.toLowerCase(java.util.Locale.ROOT);
         if (s.contains("huawei")) return 0;
-        if (s.contains("healthsync") || s.contains("appyhapps")) return 2;
-        return 1;
+        if (s.contains("healthsync") || s.contains("appyhapps")) return 1;
+        if (s.contains("healthconnect.phone")) return 3;
+        return 2;
     }
 
     private static String ingestKey(String kind, String id, String origin, String tail) {

@@ -3,7 +3,7 @@
 // same shapes the overview carries (steps sum, sleep on its wake day, HR/SpO2/skin means,
 // latest weight).
 import { describe, it, expect } from 'vitest'
-import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, replaceLocalStepsForDay } from './health-local.js'
+import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, replaceLocalStepsForDay, originShortLabel } from './health-local.js'
 
 const s = (metric, at, value, key, extra = {}) => ({
   metric, start_at: at, end_at: extra.end_at || at, value,
@@ -151,6 +151,24 @@ describe('buildLocalOverview', () => {
       hs1: s('steps', at('2026-12-20', 9), 3000, 'hs1', { unit: 'count', origin: 'nl.appyhapps.healthsync' })
     }
     expect(buildLocalOverview(syncOnly, { from: '2026-12-20', to: '2026-12-20' }).daily[0].steps).toBe(3000)
+
+    // Phone sensor vs Health Sync bridge (live case 2026-12-21): the watch's steps
+    // arrive via Health Sync and must beat the phone's own counter (5,381 < 6,768).
+    const bridge = {
+      ph: s('steps', at('2026-12-20', 9), 5381, 'ph1', { unit: 'count', origin: 'com.android.healthconnect.phone.j574691b3f548301bb9d28' }),
+      hs: s('steps', at('2026-12-20', 9), 6768, 'hs1', { unit: 'count', origin: 'nl.appyhapps.healthsync' })
+    }
+    const ov2 = buildLocalOverview(bridge, { from: '2026-12-20', to: '2026-12-20' })
+    expect(ov2.daily[0].steps).toBe(6768)
+    expect(ov2.daily[0].stepsOrigin).toBe('nl.appyhapps.healthsync')
+  })
+
+  it('originShortLabel keeps the diagnosis line readable', () => {
+    expect(originShortLabel('com.huawei.health')).toBe('Huawei Health')
+    expect(originShortLabel('nl.appyhapps.healthsync')).toBe('Health Sync')
+    expect(originShortLabel('com.android.healthconnect.phone.j574691b3f548301bb9d28')).toBe('Handy-Sensor')
+    expect(originShortLabel('')).toBe('unbekannt')
+    expect(originShortLabel('com.google.android.apps.healthdata')).toBe('apps.healthdata')
   })
 
   it('reports the newest sample time for the offline banner', () => {
