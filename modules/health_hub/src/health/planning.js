@@ -161,7 +161,7 @@ export function saveHealthGoals(uid, body = {}) {
 }
 
 export function listIllnessDays(uid) {
-  return all('SELECT * FROM illness_days WHERE uid = ? ORDER BY day DESC', uid)
+  return all('SELECT * FROM illness_days WHERE uid = ? AND deleted_at IS NULL ORDER BY day DESC', uid)
     .map(r => ({ ...r, symptoms: JSON.parse(r.symptoms || '[]') }))
 }
 
@@ -221,7 +221,7 @@ export function parseMedicationInput(body = {}) {
 const shapeMedication = row => row ? { ...row, active: !!row.active } : null
 
 export function listMedications(uid) {
-  return all('SELECT * FROM medications WHERE uid = ? ORDER BY active DESC, name COLLATE NOCASE, id', uid).map(shapeMedication)
+  return all('SELECT * FROM medications WHERE uid = ? AND deleted_at IS NULL ORDER BY active DESC, name COLLATE NOCASE, id', uid).map(shapeMedication)
 }
 
 export function createMedication(uid, body) {
@@ -259,7 +259,7 @@ export function doctorSummary(uid, daysRaw, today) {
   const illness = listIllnessDays(uid)
     .filter(d => d.day >= from && d.day <= to)
     .map(d => ({ day: d.day, symptoms: d.symptoms, cause: d.cause, meds: d.meds, notes: d.notes }))
-  const medications = all(`SELECT * FROM medications WHERE uid = ? AND active = 1
+  const medications = all(`SELECT * FROM medications WHERE uid = ? AND active = 1 AND deleted_at IS NULL
       AND (start_day = '' OR start_day <= ?) AND (end_day = '' OR end_day >= ?)
       ORDER BY name COLLATE NOCASE`, uid, to, from).map(shapeMedication)
   const rows = all('SELECT * FROM daily_metrics WHERE uid = ? AND day BETWEEN ? AND ?', uid, from, to)

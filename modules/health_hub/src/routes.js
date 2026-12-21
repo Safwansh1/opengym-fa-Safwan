@@ -13,6 +13,7 @@ import { extensionOf, parseFile, HEALTH_EXTENSIONS } from './parsers/index.js'
 import { sha256 } from './util/hash.js'
 import { ensureSources, sourceId, registerFile, importParsed, finishFile, insertManualSample } from './sync/importer.js'
 import { INGEST_MAX_BATCH, ingestLimiter, ingestSamples } from './sync/ingest.js'
+import { applyLocalSync, SYNC_MAX_PER_KIND } from './sync/local-sync.js'
 import { runSync, lastRun } from './sync/scheduler.js'
 import { overview, goalsOf, saveGoals } from './health/summary.js'
 import { widgetSummary, activityHeatmap, phoneWidgetSummary } from './health/widgets.js'
@@ -672,6 +673,22 @@ export async function handle(req, res, url) {
       }
       if (method === 'GET' && route === '/doctor-summary') {
         return json(res, 200, doctorSummary(uid, params.get('days') || '30', today))
+      }
+      // The phone's local Stay Fit/chronicle entries, pushed up idempotently
+      // (sync/local-sync.js): clientId identity + updatedAt last-write-wins.
+      if (method === 'POST' && route === '/sync-local') {
+        const gate = ingestLimiter.check(uid)
+        if (!gate.ok) {
+          return json(res, 429, { error: 'too many sync requests; retry later, nothing was stored from this batch', retryAfter: gate.retryAfterSec },
+            { 'Retry-After': String(gate.retryAfterSec) })
+        }
+        const body = await readJson(req)
+        for (const kind of ['meals', 'medications', 'illnessDays']) {
+          if (Array.isArray(body?.[kind]) && body[kind].length > SYNC_MAX_PER_KIND) {
+            return fail(res, 400, `at most ${SYNC_MAX_PER_KIND} ${kind} per sync`)
+          }
+        }
+        return json(res, 200, { ok: true, ...applyLocalSync(uid, body || {}) })
       }
       if (method === 'GET' && route === '/doctor-reports') return json(res, 200, { reports: listDoctorReports(uid) })
       if (method === 'POST' && route === '/doctor-reports') {

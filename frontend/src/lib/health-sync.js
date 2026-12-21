@@ -352,12 +352,16 @@ export function initHealthSync(getState, apply = null) {
   if (!MOBILE || started) return
   started = true
   applyRef = apply
+  // The local Stay Fit/chronicle's own push (Phase 4) rides the same moments as the
+  // ingest foreground flush: launch and return to the foreground.
+  const pushLocal = () => { import('./stayfit-sync.js').then(m => m.pushStayFitLocal()).catch(() => {}) }
   import('@capacitor/app').then(({ App }) => {
     App.addListener('appStateChange', ({ isActive }) => {
       if (!isActive) return
       syncHealth(getState()).catch(() => {})
       readHealth(getState, { force: true }).catch(() => {})
       syncHealthIngest(getState).catch(() => {})
+      pushLocal()
     })
   }).catch(() => {})
   // Once at launch, for a workout finished just before the app was closed. Reading the file here
@@ -366,6 +370,7 @@ export function initHealthSync(getState, apply = null) {
     mirrorOn(h.on)
     readHealth(getState, { force: true }).catch(() => {})
     syncHealthIngest(getState).catch(() => {})
+    pushLocal()
     return syncHealth(getState())
   }).catch(() => {}), 3000)
 }

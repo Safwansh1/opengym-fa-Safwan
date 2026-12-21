@@ -6,6 +6,7 @@ import {
   emptyStayFitLocal, upsertMeal, upsertMedication, upsertIllnessDay, tombstoneEntry,
   mergeStayFitLocal, pruneStayFitLocal, mealTotalsForDay, mealsForDay,
   activeMedications, illnessInRange, doctorSummaryFromLocal, mealTotalsFromLines,
+  pendingSyncEntries, buildSyncPayload, applySyncResponse,
   STAYFIT_LOCAL_FILE
 } from './stayfit-local.js'
 
@@ -104,6 +105,34 @@ describe('day views', () => {
     expect(sum.medications[0].start_day).toBe('2026-12-01')
     expect(sum.vitals).toMatchObject({ sleepAvgMin: 450, restingHrAvg: 55, hrAvg: 72, spo2Avg: 98, stepsAvg: 9000, daysWithData: 2 })
     expect(() => doctorSummaryFromLocal(s, daily, 10, '2026-12-20')).toThrow()
+  })
+
+  it('sync payload: pending only, server ids and stamps applied back', () => {
+    const idFn = ids()
+    let s = upsertMeal(emptyStayFitLocal(), { day: '2026-12-20', slot: 'lunch', name: 'A', kcal: 420 }, { now: NOW, idFn })
+    const cid = s.meals[0].clientId
+    expect(pendingSyncEntries(s).meals).toHaveLength(1)
+    const payload = buildSyncPayload(s)
+    expect(payload.meals).toEqual([{
+      clientId: cid, day: '2026-12-20', slot: 'lunch', name: 'A', kcal: 420,
+      protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0, updatedAt: NOW, deletedAt: null
+    }])
+
+    s = applySyncResponse(s, { serverIds: { meals: { [cid]: 77 } } })
+    expect(s.meals[0].serverId).toBe(77)
+    expect(s.meals[0].pushedAt).toBe(NOW)
+    expect(pendingSyncEntries(s).meals).toHaveLength(0, 'nothing pending after a confirmed push')
+
+    // Editing again makes it pending again, serverId preserved.
+    s = upsertMeal(s, { clientId: cid, day: '2026-12-20', slot: 'lunch', name: 'A2', kcal: 500 }, { now: NOW + 5000, idFn })
+    expect(s.meals[0].serverId).toBe(77)
+    expect(pendingSyncEntries(s).meals).toHaveLength(1)
+
+    // Tombstone after a confirmed push is pending again.
+    s = tombstoneEntry(s, 'meals', cid, NOW + 9000)
+    expect(pendingSyncEntries(s).meals).toHaveLength(1)
+    s = applySyncResponse(s, { serverIds: { meals: { [cid]: 77 } } })
+    expect(pendingSyncEntries(s).meals).toHaveLength(0)
   })
 
   it('illness in range respects the window', () => {

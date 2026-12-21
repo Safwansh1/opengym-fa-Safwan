@@ -68,6 +68,8 @@ export function upsertMeal(store, input = {}, { now = Date.now(), idFn = null } 
     carbs_g: num(input.carbs_g ?? prev?.carbs_g),
     fat_g: num(input.fat_g ?? prev?.fat_g),
     fiber_g: num(input.fiber_g ?? prev?.fiber_g),
+    serverId: input.serverId ?? prev?.serverId ?? null,
+    pushedAt: null,
     updatedAt: now,
     deletedAt: null
   })
@@ -82,6 +84,7 @@ export function upsertMedication(store, input = {}, { now = Date.now(), idFn = n
   const endDay = dayOk(input.endDay ?? input.end_day, 'end day')
   if (startDay && endDay && endDay < startDay) bad('end day is before start day')
   const clientId = str(input.clientId, 80) || (idFn ? idFn() : newId()) || fallbackId(now)
+  const prev = cleanStayFitLocal(store).medications.find(m => m.clientId === clientId)
   return upsert(store, 'medications', {
     clientId,
     name,
@@ -92,6 +95,8 @@ export function upsertMedication(store, input = {}, { now = Date.now(), idFn = n
     endDay,
     notes: str(input.notes, 500),
     active: input.active === false || input.active === 0 ? false : true,
+    serverId: input.serverId ?? prev?.serverId ?? null,
+    pushedAt: null,
     updatedAt: now,
     deletedAt: null
   })
@@ -113,6 +118,8 @@ export function upsertIllnessDay(store, input = {}, { now = Date.now(), idFn = n
     cause: str(input.cause, 500),
     meds: str(input.meds, 500),
     notes: str(input.notes, 500),
+    serverId: input.serverId ?? prev?.serverId ?? null,
+    pushedAt: null,
     updatedAt: now,
     deletedAt: null
   })
@@ -125,9 +132,9 @@ export function tombstoneEntry(store, kind, clientId, now = Date.now(), patch = 
   const s = cleanStayFitLocal(store)
   const i = s[kind].findIndex(e => e.clientId === clientId)
   if (i >= 0) {
-    s[kind][i] = { ...s[kind][i], ...patch, updatedAt: Math.max(now, Number(s[kind][i].updatedAt) || 0), deletedAt: now }
+    s[kind][i] = { ...s[kind][i], ...patch, pushedAt: null, updatedAt: Math.max(now, Number(s[kind][i].updatedAt) || 0), deletedAt: now }
   } else {
-    s[kind].push({ clientId, ...patch, updatedAt: now, deletedAt: now })
+    s[kind].push({ clientId, ...patch, pushedAt: null, updatedAt: now, deletedAt: now })
   }
   return s
 }
@@ -249,4 +256,56 @@ export function doctorSummaryFromLocal(store, dailyRows = [], days = 30, today) 
       daysWithData: rows.filter(r => r.sleep_min != null || r.steps != null || r.hr_avg != null).length
     }
   }
+}
+
+/* ---------------------------------------------------------- Phase-4 push -- */
+
+// An entry is pending when the server has not confirmed its current stamp yet
+// (never pushed, or edited/deleted after the last confirmed push).
+const pending = e => e.pushedAt == null || (Number(e.updatedAt) || 0) > Number(e.pushedAt || 0)
+
+export function pendingSyncEntries(store) {
+  const s = cleanStayFitLocal(store)
+  return {
+    meals: s.meals.filter(pending),
+    medications: s.medications.filter(pending),
+    illnessDays: s.illnessDays.filter(pending)
+  }
+}
+
+/** The /sync-local body: pending entries in the server's field shapes. */
+export function buildSyncPayload(store) {
+  const p = pendingSyncEntries(store)
+  return {
+    meals: p.meals.map(m => ({
+      clientId: m.clientId, day: m.day, slot: m.slot, name: m.name, kcal: m.kcal,
+      protein_g: m.protein_g, carbs_g: m.carbs_g, fat_g: m.fat_g, fiber_g: m.fiber_g,
+      updatedAt: m.updatedAt, deletedAt: m.deletedAt || null
+    })),
+    medications: p.medications.map(m => ({
+      clientId: m.clientId, name: m.name, dose: m.dose, schedule: m.schedule,
+      frequency: m.frequency, startDay: m.startDay, endDay: m.endDay, notes: m.notes,
+      active: m.active !== false, updatedAt: m.updatedAt, deletedAt: m.deletedAt || null
+    })),
+    illnessDays: p.illnessDays.map(d => ({
+      clientId: d.clientId, day: d.day, symptoms: d.symptoms || [], cause: d.cause || '',
+      meds: d.meds || '', notes: d.notes || '', updatedAt: d.updatedAt, deletedAt: d.deletedAt || null
+    }))
+  }
+}
+
+/** After a successful push: record the server ids and mark the pushed stamps confirmed. */
+export function applySyncResponse(store, response) {
+  const s = cleanStayFitLocal(store)
+  for (const kind of KINDS) {
+    const ids = response?.serverIds?.[kind] || {}
+    for (const e of s[kind]) {
+      const sid = ids[e.clientId]
+      if (sid != null) {
+        e.serverId = sid
+        e.pushedAt = Number(e.updatedAt) || 0
+      }
+    }
+  }
+  return s
 }

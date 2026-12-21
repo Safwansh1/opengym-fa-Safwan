@@ -16,6 +16,7 @@ import { askAddDeviceData, menuSheet } from '../sheets.jsx'
 import { ConnectSheet, CfAccessSheet } from '../views/MobileOnboarding.jsx'
 import { passwordOn, openPasswordSignIn } from './PasswordAuth.jsx'
 import { syncHealthIngest } from '../lib/health-sync.js'
+import { pushStayFitLocal } from '../lib/stayfit-sync.js'
 import { Section, Row, Button } from './ui.jsx'
 
 const ui = () => useUI.getState()
@@ -116,6 +117,7 @@ export const actionLabel = view => (view.label !== undefined ? view.label : ({ r
 export async function syncNowWithToast() {
   const sync = await useStore.getState().syncNow()
   await syncHealthIngest(() => useStore.getState().S, { manual: true }).catch(() => {})
+  await pushStayFitLocal().catch(() => {})
   const view = connectionView(sync)
   if (view) toast(view.line)
   return sync

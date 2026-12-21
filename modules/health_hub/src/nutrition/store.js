@@ -237,7 +237,7 @@ const shapeMeal = r => ({
 })
 
 export function listMeals(uid, day) {
-  const rows = all('SELECT * FROM meals WHERE uid = ? AND day = ? ORDER BY id', uid, day)
+  const rows = all('SELECT * FROM meals WHERE uid = ? AND day = ? AND deleted_at IS NULL ORDER BY id', uid, day)
   const meals = rows.map(shapeMeal)
   if (meals.length) {
     const ids = meals.map(m => m.id)
@@ -317,11 +317,12 @@ export function createMeal(uid, body = {}) {
     || (items.length === 1 ? items[0].name : slotLabel(slot))
   if (!(totals.kcal > 0)) throw bad('a meal needs calories')
   const source = ['manual', 'builder', 'photo', 'recipe', 'coach'].includes(body.source) ? body.source : (items.length ? 'builder' : 'manual')
+  const stamp = nowIso()
   const res = run(`INSERT INTO meals (uid, day, slot, name, kcal, protein_g, carbs_g, fat_g, source,
-       photo_file, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       photo_file, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   uid, day, slot, name, totals.kcal, totals.protein_g, totals.carbs_g, totals.fat_g, source,
     body.photoFile ? String(body.photoFile).slice(0, 200) : null,
-    String(body.notes || '').trim().slice(0, 500), nowIso())
+    String(body.notes || '').trim().slice(0, 500), stamp, stamp)
   const mealId = Number(res.lastInsertRowid)
   for (const it of items) {
     run(`INSERT INTO meal_items (uid, meal_id, name, qty, unit, grams, kcal, protein_g, carbs_g,
@@ -345,7 +346,7 @@ export function deleteMeal(uid, id) {
 export function intakeByDay(uid, from, to) {
   const rows = all(`SELECT day, SUM(kcal) AS kcal, SUM(protein_g) AS protein_g,
        SUM(carbs_g) AS carbs_g, SUM(fat_g) AS fat_g, SUM(fiber_g) AS fiber_g, COUNT(*) AS meals
-       FROM meals WHERE uid = ? AND day BETWEEN ? AND ? GROUP BY day ORDER BY day`, uid, from, to)
+       FROM meals WHERE uid = ? AND day BETWEEN ? AND ? AND deleted_at IS NULL GROUP BY day ORDER BY day`, uid, from, to)
   return rows.map(r => ({
     day: r.day, kcal: Math.round(Number(r.kcal) || 0), protein_g: Math.round(Number(r.protein_g) || 0),
     carbs_g: Math.round(Number(r.carbs_g) || 0), fat_g: Math.round(Number(r.fat_g) || 0),
