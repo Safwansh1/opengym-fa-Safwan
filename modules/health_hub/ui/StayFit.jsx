@@ -979,7 +979,28 @@ function AiCoach({ day, settings }) {
       const out = await sendJson('nutrition/coach', 'POST', { day, prompt, days })
       setPlan(out.plan)
       setText(out.plan ? '' : out.text)
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
+    } catch (e) {
+      // Server weg (unterwegs): der Ernährungs-Coach direkt vom Handy mit dem eigenen
+      // Schlüssel. In den Prompt kommen nur Tage, Ausschlüsse und der eigene Wunsch —
+      // keine Gesundheitswerte, erst recht keine Krankheits-/Medikamentendaten.
+      try {
+        const { runDeviceHealthAi, parseJsonText } = await import('../../../frontend/src/lib/health-ai-device.js')
+        const exclusions = (settings?.options?.exclusions || [])
+          .filter(o => settings?.exclusions?.includes(o.id)).map(o => o.label)
+        const text = await runDeviceHealthAi({
+          system: 'Du bist ein nüchterner Ernährungscoach. Du hältst Ausschlüsse strikt ein und antwortest auf Deutsch nur mit gültigem JSON.',
+          instruction: `Erstelle einen Ernährungsplan für ${days} Tag(e) ab ${day}. Antworte ausschließlich mit JSON in dieser Form: {"summary":"...","days":[{"day":"YYYY-MM-DD","training":"...","meals":[{"slot":"breakfast|lunch|dinner|snack","name":"...","kcal":123}]}]}`,
+          payload: { day, days, exclusions, wish: prompt || undefined }
+        })
+        const parsed = parseJsonText(text)
+        if (parsed && Array.isArray(parsed.days)) { setPlan(parsed); setText('') }
+        else setText(text)
+      } catch (e2) {
+        setError(e2.code === 'no-device-key'
+          ? 'Server nicht erreichbar und kein eigener API-Schlüssel auf diesem Handy hinterlegt (Einstellungen → Coach).'
+          : (e2.message || e.message))
+      }
+    } finally { setBusy(false) }
   }
   const toShopping = async () => {
     const items = (plan?.shopping || []).map(i => ({ name: i.name, amount: i.amount, unit: i.unit }))

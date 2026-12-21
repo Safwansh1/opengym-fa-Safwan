@@ -76,10 +76,28 @@ export default function AiHealthAnalysis({ id = 'ai-health' }) {
     try {
       const out = await post('ai-health-analysis', { payload })
       setReport(out.report)
-    } catch (e) { setError(e.message) } finally { setBusy('') }
+    } catch (e) {
+      // Server weg (unterwegs): dieselbe Analyse direkt vom Handy mit dem eigenen
+      // Schlüssel. Der Payload wird im Device-Client von Symptom-/Krankheitsfeldern
+      // befreit, bevor er das Handy verlässt.
+      try {
+        const { runDeviceHealthAi, parseJsonText, normalizeAnalysis } = await import('../lib/health-ai-device.js')
+        const text = await runDeviceHealthAi({
+          system: 'Du bist ein vorsichtiger Gesundheits- und Trainingsanalyst. Du arbeitest nur mit aggregierten, anonymisierten Kennzahlen. Du stellst keine Diagnosen, sondern nennst mögliche Zusammenhänge, Risikofaktoren und Prävention. Antworte auf Deutsch und nur mit gültigem JSON.',
+          instruction: 'Analysiere diese anonymisierten Gesundheits- und Trainingskennzahlen. Antworte ausschließlich mit JSON in dieser Form: {"summary":"3-4 Sätze","findings":[{"area":"Schlaf|Herz|Blutdruck|Temperatur|Stress|Erkrankung","observation":"...","possibleCauses":["..."],"riskFactors":["..."],"recommendation":"..."}],"prevention":["..."],"plan":{},"disclaimer":"..."} Der Hinweis "Ersetzt keine ärztliche Diagnose – bei anhaltenden Beschwerden bitte Arzt konsultieren" gehört in disclaimer.',
+          payload
+        })
+        setReport({ analysis: normalizeAnalysis(parseJsonText(text)), applied: [], local: true })
+      } catch (e2) {
+        setError(e2.code === 'no-device-key'
+          ? 'Server nicht erreichbar und kein eigener API-Schlüssel auf diesem Handy hinterlegt (Einstellungen → Coach).'
+          : (e2.message || e.message))
+      }
+    } finally { setBusy('') }
   }
   const applyPlan = async () => {
     if (!report) return
+    if (!report.id) { setMsg('Diese Analyse kam vom Handy (lokal) – die Übernahme braucht den Server.'); return }
     setBusy('plan'); setError(''); setMsg('')
     try {
       const out = await post('ai-health-plan', { reportId: report.id })
