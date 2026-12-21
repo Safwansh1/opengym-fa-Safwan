@@ -209,6 +209,16 @@ final class HealthRead {
         return out;
     }
 
+    /** The ingest read window's start: cursor minus margin (first run 24 h, at most
+     * 7 days back), but never after today's local midnight — a cursor that jumped
+     * ahead must not lose the rest of today (the JS pass does the same). */
+    static long ingestWindowFrom(long cursor, long now, long todayStart) {
+        long from = cursor > 0
+                ? Math.max(cursor - 5 * 60_000L, now - 7 * 24 * 3600_000L)
+                : now - 24 * 3600_000L;
+        return Math.min(from, todayStart);
+    }
+
     /** One weigh-in as JS gets it. */
     static final class Weight {
         final long t;

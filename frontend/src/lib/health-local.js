@@ -115,6 +115,15 @@ export function mergeDailyRows(cachedRows = [], localRows = []) {
   return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))
 }
 
+/** Server points under local points, keyed by timestamp: the phone's own reading
+ * of the same moment wins over the server's copy. */
+export function mergeMetricPoints(serverPoints = [], localPoints = []) {
+  const byAt = new Map()
+  for (const p of serverPoints || []) if (p?.at) byAt.set(p.at, p)
+  for (const p of localPoints || []) if (p?.at) byAt.set(p.at, p)
+  return [...byAt.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)))
+}
+
 /** Intraday points of one day from the local store, server day-samples shape
  * ({at, endAt, value, value2, value3, unit}). Sleep sessions count on their wake
  * day (and as one segment on their start day for the segment strip). */

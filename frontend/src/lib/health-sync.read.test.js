@@ -418,6 +418,22 @@ describe('server ingest (Health Hub MVP)', () => {
     expect(file().localSamples['hc-steps:steps-1'].value).toBe(420)
   })
 
+  it('refresh reads from today 00:00 even with a cursor ahead and a push rate-limit pending', async () => {
+    await hs.enableRead('vitals', getState, { apply })
+    // Simulate: cursor already at NOW (a completed pass jumped ahead) and a 429 wait set.
+    const f = file()
+    f.ingestCursor = NOW
+    f.ingestRetryAt = NOW + 3600000
+    h.files.set('opengym-health.json', JSON.stringify(f))
+    await hs.loadHealth()
+    h.calls = []
+    h.ingest = ingestData()
+    const samples = await hs.refreshLocalSamples(getState)
+    const todayStart = new Date(NOW); todayStart.setHours(0, 0, 0, 0)
+    expect(reads('readIngest')[0][1].from).toBeLessThanOrEqual(todayStart.getTime())
+    expect(Object.keys(samples)).toHaveLength(3)
+  })
+
   it('does nothing without a read switch on', async () => {
     h.ingest = ingestData()
     await hs.loadHealth()

@@ -3,7 +3,7 @@
 // same shapes the overview carries (steps sum, sleep on its wake day, HR/SpO2/skin means,
 // latest weight).
 import { describe, it, expect } from 'vitest'
-import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows } from './health-local.js'
+import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints } from './health-local.js'
 
 const s = (metric, at, value, key, extra = {}) => ({
   metric, start_at: at, end_at: extra.end_at || at, value,
@@ -107,6 +107,19 @@ describe('buildLocalOverview', () => {
     expect(row.sleep_min).toBe(400, 'a null local field keeps the cached value')
     expect(row.wakeTime).toBe('06:10')
     expect(merged.find(r => r.day === '2026-12-19').steps).toBe(5000)
+  })
+
+  it('mergeMetricPoints layers local points over server points by timestamp', () => {
+    const server = [
+      { day: '2026-12-20', at: '2026-12-20T09:00:00.000Z', value: 60 },
+      { day: '2026-12-20', at: '2026-12-20T10:00:00.000Z', value: 70 }
+    ]
+    const local = [
+      { day: '2026-12-20', at: '2026-12-20T10:00:00.000Z', value: 75 },
+      { day: '2026-12-20', at: '2026-12-20T11:00:00.000Z', value: 80 }
+    ]
+    const merged = mergeMetricPoints(server, local)
+    expect(merged.map(p => p.value)).toEqual([60, 75, 80])
   })
 
   it('reports the newest sample time for the offline banner', () => {

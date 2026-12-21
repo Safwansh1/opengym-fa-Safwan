@@ -87,7 +87,9 @@ public class HealthConnectSyncWorker extends Worker {
         if (!available(ctx)) return Result.success();
         long now = System.currentTimeMillis();
         long cursor = prefs.getLong(KEY_CURSOR, 0);
-        long from = cursor > 0 ? Math.max(cursor - MARGIN_MS, now - BACK_MS) : now - FIRST_MS;
+        long todayStart = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault())
+                .toInstant().toEpochMilli();
+        long from = HealthRead.ingestWindowFrom(cursor, now, todayStart);
         HealthConnectClient client = HealthConnectClient.Companion.getOrCreate(ctx, PROVIDER);
         List<HealthRead.IngestSample> samples;
         try {

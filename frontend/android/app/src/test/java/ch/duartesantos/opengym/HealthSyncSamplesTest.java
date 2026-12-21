@@ -52,6 +52,18 @@ public class HealthSyncSamplesTest {
     }
 
     @Test
+    public void windowNeverStartsAfterTodayMidnight() {
+        long now = 100_000_000_000L;
+        long todayStart = now - 5 * 3600_000L;
+        // Cursor ahead of today (jumped past the morning): still read from 00:00.
+        assertEquals(todayStart, HealthRead.ingestWindowFrom(now + 3600_000L, now, todayStart));
+        // First run (no cursor): 24 h back, but not before today's start either way.
+        assertEquals(now - 24 * 3600_000L, HealthRead.ingestWindowFrom(0, now, todayStart));
+        // Old cursor: the max(7-day cap) bound applies, todayStart is the later bound.
+        assertEquals(now - 7 * 24 * 3600_000L, HealthRead.ingestWindowFrom(now - 30 * 24 * 3600_000L, now, todayStart));
+    }
+
+    @Test
     public void spo2SkinTempAndWeight() {
         List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
                 Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),

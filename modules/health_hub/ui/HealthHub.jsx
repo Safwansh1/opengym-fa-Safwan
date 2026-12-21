@@ -30,8 +30,8 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
-import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows } from '../../../frontend/src/lib/health-local.js'
-import { HEALTH_FILE, refreshLocalSamples } from '../../../frontend/src/lib/health-sync.js'
+import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints } from '../../../frontend/src/lib/health-local.js'
+import { HEALTH_FILE, refreshLocalSamples, healthStatus } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
@@ -46,13 +46,50 @@ async function loadLocalSamples() {
   } catch { return {} }
 }
 async function localDailyForRange(from, to) {
+  // Local-first: the phone's own Health Connect rows sit on top of the server
+  // cache per day when both exist (mergeDailyRows: local non-null wins).
+  const samples = await loadLocalSamples()
+  const localRows = buildLocalOverview(samples, { from, to }).daily
   const c = readHealthCache()
   if (c?.overview && cacheMatchesAccount(c, useStore.getState().user?.id)) {
-    const rows = (c.overview.daily || []).filter(r => r.day >= from && r.day <= to)
-    if (rows.length) return rows
+    const cacheRows = (c.overview.daily || []).filter(r => r.day >= from && r.day <= to)
+    return mergeDailyRows(cacheRows, localRows)
   }
-  const samples = await loadLocalSamples()
-  return buildLocalOverview(samples, { from, to }).daily
+  return localRows
+}
+
+/** One-line local-first diagnosis for the Daten tab: what the phone actually has,
+ * whether Health Connect may be read, when it was last read, and whether the
+ * laptop answered just now. */
+function SyncInfoLine() {
+  const [info, setInfo] = useState(null)
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const [hf, st, serverOk] = await Promise.all([
+          readJsonFile(HEALTH_FILE).catch(() => null),
+          healthStatus().catch(() => null),
+          healthHubGet('status', { timeoutMs: 1500 }).then(() => true).catch(() => false)
+        ])
+        if (!alive) return
+        const read = st?.read || {}
+        const perm = !!(read.vitals || read.heartRate || read.weight || read.oxygenSaturation || read.skinTemperature || st?.granted)
+        setInfo({
+          samples: Object.keys(hf?.localSamples || {}).length,
+          perm,
+          lastRead: hf?.ingestAt || null,
+          serverOk
+        })
+      } catch { /* the line simply stays hidden */ }
+    })()
+    return () => { alive = false }
+  }, [])
+  if (!info) return null
+  const clock = info.lastRead ? new Date(info.lastRead).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'
+  return <div className="hh-note" role="status">
+    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} · Letzter Read: {clock} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}
+  </div>
 }
 
 function apiBase() {
@@ -1207,6 +1244,22 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     let alive = true
     setPicked(null)
     if (mode === 'tag') {
+      // Local-first: this day's own Health Connect samples render immediately;
+      // the server answer merges underneath when it arrives (local wins per stamp).
+      const localP = loadLocalSamples()
+      if (metricKey !== 'bp') {
+        localP.then(samples => {
+          if (!alive) return
+          if (metricKey === 'sleep') {
+            const segs = localDaySamples(samples, period.to, 'sleep_segment')
+            const sl = localDaySamples(samples, period.to, 'sleep')
+            if (segs.length || sl.length) setDaySamples({ segments: segs, sleep: sl })
+          } else {
+            const pts = localDaySamples(samples, period.to, sampleMetric)
+            if (pts.length) setDaySamples(pts)
+          }
+        }).catch(() => {})
+      }
       const reqs = metricKey === 'bp'
         ? [['bp_sys'], ['bp_dia']].map(([m]) => getJson(`day-samples?day=${period.to}&metric=${m}`).catch(() => ({ samples: [] })))
         : [getJson(`day-samples?day=${period.to}&metric=${sampleMetric}`).catch(() => ({ samples: [] }))]
@@ -1216,20 +1269,22 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       Promise.all(reqs).then(async rs => {
         if (!alive) return
         if (metricKey === 'bp') { setDaySamples({ sys: rs[0].samples || [], dia: rs[1].samples || [] }); return }
-        if (rs.every(r => !(r.samples || []).length)) {
-          // Offline: the day's own samples from this phone (sleep as its sessions).
-          const samples = await loadLocalSamples()
-          if (!alive) return
-          if (metricKey === 'sleep') setDaySamples({ segments: localDaySamples(samples, period.to, 'sleep_segment'), sleep: localDaySamples(samples, period.to, 'sleep') })
-          else setDaySamples(localDaySamples(samples, period.to, sampleMetric))
-          return
+        const samples = await localP.catch(() => ({}))
+        if (!alive) return
+        if (metricKey === 'sleep') {
+          const localSegs = localDaySamples(samples, period.to, 'sleep_segment')
+          const localSleep = localDaySamples(samples, period.to, 'sleep')
+          setDaySamples({
+            segments: localSegs.length ? localSegs : (rs[0].samples || []),
+            sleep: mergeMetricPoints(rs[1]?.samples || [], localSleep)
+          })
+        } else {
+          setDaySamples(mergeMetricPoints(rs[0].samples || [], localDaySamples(samples, period.to, sampleMetric)))
         }
-        if (metricKey === 'sleep') setDaySamples({ segments: rs[0].samples || [], sleep: rs[1]?.samples || [] })
-        else setDaySamples(rs[0].samples || [])
       }).catch(async () => {
         if (!alive) return
         if (metricKey === 'bp') { setDaySamples({ sys: [], dia: [] }); return }
-        const samples = await loadLocalSamples()
+        const samples = await localP.catch(() => ({}))
         if (!alive) return
         if (metricKey === 'sleep') setDaySamples({ segments: localDaySamples(samples, period.to, 'sleep_segment'), sleep: localDaySamples(samples, period.to, 'sleep') })
         else setDaySamples(localDaySamples(samples, period.to, sampleMetric))
@@ -1237,27 +1292,48 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       return () => { alive = false }
     }
     if (seriesMetric) {
+      const group = points => {
+        const byDay = new Map()
+        for (const p of points || []) {
+          if (!byDay.has(p.day)) byDay.set(p.day, [])
+          byDay.get(p.day).push(num(p.value))
+        }
+        const pts = [...byDay.entries()].sort().map(([day, vals]) => ({
+          day, label: mode === 'jahr' ? day.slice(0, 7) : dayLabel(day), value: vals.reduce((a, b) => a + b, 0) / vals.length
+        }))
+        return mode === 'jahr'
+          ? [...new Map(pts.map(p => [p.label, [...(pts.filter(x => x.label === p.label).map(x => x.value))]]).entries())]
+              .map(([label, vals]) => ({ label, value: vals.reduce((a, b) => a + b, 0) / vals.length }))
+          : pts
+      }
+      const localP = loadLocalSamples()
+      localP.then(samples => {
+        if (!alive) return
+        const pts = localMetricPoints(samples, seriesMetric, { from: period.from, to: period.to })
+        if (pts.length) setSeriesPoints(group(pts))
+      }).catch(() => {})
       getJson(`metrics/${seriesMetric}?from=${period.from}&to=${period.to}`)
-        .catch(async () => ({ points: localMetricPoints(await loadLocalSamples(), seriesMetric, { from: period.from, to: period.to }) }))
-        .then(d => {
+        .catch(() => ({ points: [] }))
+        .then(async d => {
           if (!alive) return
-          const byDay = new Map()
-          for (const p of d.points || []) {
-            if (!byDay.has(p.day)) byDay.set(p.day, [])
-            byDay.get(p.day).push(num(p.value))
-          }
-          const pts = [...byDay.entries()].sort().map(([day, vals]) => ({
-            day, label: mode === 'jahr' ? day.slice(0, 7) : dayLabel(day), value: vals.reduce((a, b) => a + b, 0) / vals.length
-          }))
-          setSeriesPoints(mode === 'jahr'
-            ? [...new Map(pts.map(p => [p.label, [...(pts.filter(x => x.label === p.label).map(x => x.value))]]).entries())]
-                .map(([label, vals]) => ({ label, value: vals.reduce((a, b) => a + b, 0) / vals.length }))
-            : pts)
+          const samples = await localP.catch(() => ({}))
+          if (!alive) return
+          setSeriesPoints(group(mergeMetricPoints(d.points || [], localMetricPoints(samples, seriesMetric, { from: period.from, to: period.to }))))
         })
       return () => { alive = false }
     }
+    // Local rows first (this phone's own readings), server rows merge underneath.
+    loadLocalSamples().then(async samples => {
+      if (!alive) return
+      const localRows = buildLocalOverview(samples, { from: period.from, to: period.to }).daily
+      if (localRows.length) setFetchedDaily(await localDailyForRange(period.from, period.to))
+    }).catch(() => {})
     getJson(`overview?from=${period.from}&to=${period.to}`)
-      .then(d => { if (alive) setFetchedDaily(d.daily || []) })
+      .then(async d => {
+        if (!alive) return
+        const localRows = buildLocalOverview(await loadLocalSamples().catch(() => ({})), { from: period.from, to: period.to }).daily
+        setFetchedDaily(mergeDailyRows(d.daily || [], localRows))
+      })
       .catch(async () => { if (alive) setFetchedDaily(await localDailyForRange(period.from, period.to)) })
     return () => { alive = false }
   }, [mode, period.from, period.to, metricKey, sub, wSub, sampleMetric, seriesMetric])
@@ -1265,17 +1341,28 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   useEffect(() => {
     if (metricKey !== 'spo2' || mode === 'tag') return
     let alive = true
+    const groupRange = points => {
+      const byDay = new Map()
+      for (const p of points || []) {
+        if (!byDay.has(p.day)) byDay.set(p.day, [])
+        byDay.get(p.day).push(num(p.value))
+      }
+      return [...byDay.entries()].sort().map(([day, vals]) =>
+        ({ day, min: Math.min(...vals), max: Math.max(...vals), avg: vals.reduce((a, b) => a + b, 0) / vals.length }))
+    }
+    const localP = loadLocalSamples()
+    localP.then(samples => {
+      if (!alive) return
+      const pts = localMetricPoints(samples, 'spo2', { from: period.from, to: period.to })
+      if (pts.length) setSpo2Daily(groupRange(pts))
+    }).catch(() => {})
     getJson(`metrics/spo2?samples=1&from=${period.from}&to=${period.to}`)
-      .catch(async () => ({ points: localMetricPoints(await loadLocalSamples(), 'spo2', { from: period.from, to: period.to }) }))
-      .then(d => {
+      .catch(() => ({ points: [] }))
+      .then(async d => {
         if (!alive) return
-        const byDay = new Map()
-        for (const p of d.points || []) {
-          if (!byDay.has(p.day)) byDay.set(p.day, [])
-          byDay.get(p.day).push(num(p.value))
-        }
-        setSpo2Daily([...byDay.entries()].sort().map(([day, vals]) =>
-          ({ day, min: Math.min(...vals), max: Math.max(...vals), avg: vals.reduce((a, b) => a + b, 0) / vals.length })))
+        const samples = await localP.catch(() => ({}))
+        if (!alive) return
+        setSpo2Daily(groupRange(mergeMetricPoints(d.points || [], localMetricPoints(samples, 'spo2', { from: period.from, to: period.to }))))
       })
     return () => { alive = false }
   }, [metricKey, mode, period.from, period.to])
@@ -1283,17 +1370,28 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   useEffect(() => {
     if (metricKey !== 'heart_rate' || sub !== 'hr' || mode === 'tag') return
     let alive = true
+    const groupRange = points => {
+      const byDay = new Map()
+      for (const p of points || []) {
+        if (!byDay.has(p.day)) byDay.set(p.day, [])
+        byDay.get(p.day).push(num(p.value))
+      }
+      return [...byDay.entries()].sort().map(([day, vals]) =>
+        ({ day, min: Math.min(...vals), max: Math.max(...vals), avg: vals.reduce((a, b) => a + b, 0) / vals.length }))
+    }
+    const localP = loadLocalSamples()
+    localP.then(samples => {
+      if (!alive) return
+      const pts = localMetricPoints(samples, 'heart_rate', { from: period.from, to: period.to })
+      if (pts.length) setHeartRange(groupRange(pts))
+    }).catch(() => {})
     getJson(`metrics/heart_rate?samples=1&from=${period.from}&to=${period.to}`)
-      .catch(async () => ({ points: localMetricPoints(await loadLocalSamples(), 'heart_rate', { from: period.from, to: period.to }) }))
-      .then(d => {
+      .catch(() => ({ points: [] }))
+      .then(async d => {
         if (!alive) return
-        const byDay = new Map()
-        for (const p of d.points || []) {
-          if (!byDay.has(p.day)) byDay.set(p.day, [])
-          byDay.get(p.day).push(num(p.value))
-        }
-        setHeartRange([...byDay.entries()].sort().map(([day, vals]) =>
-          ({ day, min: Math.min(...vals), max: Math.max(...vals), avg: vals.reduce((a, b) => a + b, 0) / vals.length })))
+        const samples = await localP.catch(() => ({}))
+        if (!alive) return
+        setHeartRange(groupRange(mergeMetricPoints(d.points || [], localMetricPoints(samples, 'heart_rate', { from: period.from, to: period.to }))))
       })
     return () => { alive = false }
   }, [metricKey, sub, mode, period.from, period.to])
@@ -1313,8 +1411,14 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     if (!tendenz) return
     let alive = true
     const days = tendenz === '30d' ? 30 : 180
+    localDailyForRange(addDays(today, -(days - 1)), today)
+      .then(rows => { if (alive && rows.length) setTendenzDaily(rows) }).catch(() => {})
     getJson(`overview?from=${addDays(today, -(days - 1))}&to=${today}`)
-      .then(d => { if (alive) setTendenzDaily(d.daily || []) })
+      .then(async d => {
+        if (!alive) return
+        const localRows = buildLocalOverview(await loadLocalSamples().catch(() => ({})), { from: addDays(today, -(days - 1)), to: today }).daily
+        setTendenzDaily(mergeDailyRows(d.daily || [], localRows))
+      })
       .catch(async () => { if (alive) setTendenzDaily(await localDailyForRange(addDays(today, -(days - 1)), today)) })
     return () => { alive = false }
   }, [tendenz, today])
@@ -2822,6 +2926,7 @@ function ConnectionsPage({ status, busy, onSync }) {
   const drive = status?.sources?.find(s => s.kind === 'drive')
   const local = status?.sources?.find(s => s.kind === 'local')
   return <>
+    <SyncInfoLine />
     <Card title="Google-Drive-Sync" sub="Liest Huawei-Health-Exporte aus deinem Drive-Ordner">
       {drive?.configured
         ? <div className="hh-callout">Verbunden. Neue Dateien werden bei jedem Sync gelesen.</div>
@@ -4225,7 +4330,9 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       // Bundled-assets origin answers API paths with index.html (200, no fields):
       // that is unreachable dressed as success, treat it like a failed fetch.
       if (!ov || !Array.isArray(ov.daily)) throw Object.assign(new Error('server unreachable'), { code: 'offline' })
-      setOverview(ov)
+      // Local-first even on success: the phone's fresher Health Connect rows sit
+      // on top of the server's per day; the server fills everything else.
+      setOverview(local?.daily?.length ? { ...ov, daily: mergeDailyRows(ov.daily || [], local.daily) } : ov)
       setStatus(st)
       setGoalForm(g => g || ov.goals)
       setCacheInfo(null)

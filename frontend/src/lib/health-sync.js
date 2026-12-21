@@ -279,7 +279,8 @@ export async function refreshLocalSamples(getState) {
     await Promise.race([ingestRunning.catch(() => {}), new Promise(r => setTimeout(r, 2500))])
   } else if (cached && (cached.readVitals || cached.readHr || cached.readWeight)
     && (!getState || isOn(getState(), 'health'))) {
-    try { const { h } = await ingestReadPhase(getState, false, Date.now()); return h?.localSamples || {} } catch { /* fall through */ }
+    // manual=true: a pending push rate-limit must never block the local read.
+    try { const { h } = await ingestReadPhase(getState, true, Date.now()); return h?.localSamples || {} } catch { /* fall through */ }
   }
   const h = await loadHealth().catch(() => null)
   return h?.localSamples || {}
@@ -296,9 +297,14 @@ async function ingestReadPhase(getState, manual, now) {
   let h = { ...(await loadHealth()) }
   if (!manual && h.ingestRetryAt > now) return { h, p, blocked: false, error: null, to: now, skip: true }
   const to = now
-  const from = h.ingestCursor > 0
+  // Never start after today's local midnight: a cursor that jumped ahead (an early
+  // empty pass, a completed flush) must not lose the rest of today — the whole
+  // current day is re-read every pass and deduped by key downstream.
+  const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0)
+  const cursorFrom = h.ingestCursor > 0
     ? Math.max(h.ingestCursor - INGEST_MARGIN_MS, now - INGEST_BACK_MS)
     : now - INGEST_FIRST_MS
+  const from = Math.min(cursorFrom, dayStart.getTime())
   let blocked = false
   let error = null
   // Samples the background worker wrote to its bridge file since the last foreground
