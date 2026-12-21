@@ -34,7 +34,7 @@ import { speedUnitOf } from './speed.js'
 export const HEALTH_FILE = 'opengym-health.json'
 // How many ids of records the store refused are remembered (syncOnce, `refused`).
 export const REFUSED_MAX = 50
-const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0, ingestQueue: [], ingestCursor: 0, ingestAt: 0, ingestError: null, ingestRetryAt: 0, localSamples: {} }
+const OFF = { on: false, kcalAsked: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readBody: false, body: {}, bCursor: 0, readVitals: false, vitals: {}, readSport: false, sCursor: 0, ingestQueue: [], ingestCursor: 0, ingestAt: 0, ingestError: null, ingestRetryAt: 0, localSamples: {}, lastReadAt: 0 }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -326,6 +326,10 @@ async function ingestReadPhase(getState, manual, now) {
     error = e?.code === 'permission' ? 'permission' : e?.code === 'unavailable' ? 'unavailable' : 'failed'
     blocked = true
   }
+  // The diagnosis line reads these from the file: when the last read ran, and how
+  // it ended — a plugin failure must be visible, not swallowed by a catch.
+  h.lastReadAt = now
+  h.ingestError = error
   await saveHealth(h)
   return { h, p, blocked, error, to, skip: false }
 }

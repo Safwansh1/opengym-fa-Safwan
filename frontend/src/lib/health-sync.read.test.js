@@ -434,6 +434,15 @@ describe('server ingest (Health Hub MVP)', () => {
     expect(Object.keys(samples)).toHaveLength(3)
   })
 
+  it('a failing Health Connect read is recorded for the diagnosis line, not swallowed', async () => {
+    await hs.enableRead('vitals', getState, { apply })
+    h.fail = 'permission'
+    await hs.refreshLocalSamples(getState)
+    expect(file().ingestError).toBe('permission')
+    expect(file().lastReadAt).toBeGreaterThan(0)
+    h.fail = null
+  })
+
   it('does nothing without a read switch on', async () => {
     h.ingest = ingestData()
     await hs.loadHealth()

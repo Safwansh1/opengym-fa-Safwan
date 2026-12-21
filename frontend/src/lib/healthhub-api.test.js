@@ -49,6 +49,19 @@ describe('healthHubGet/Send', () => {
     await expect(healthHubGet('status', { fetchImpl, timeoutMs: 20 })).rejects.not.toThrow(/aborted/i)
   })
 
+  it('turns immediate network failures into the clean offline error, never raw fetch text', async () => {
+    for (const err of [
+      new TypeError('Failed to fetch'),
+      Object.assign(new Error('NetworkError when attempting to fetch resource'), { name: 'TypeError' }),
+      new Error('Load failed')
+    ]) {
+      const fetchImpl = async () => { throw err }
+      const caught = await healthHubGet('status', { fetchImpl }).catch(e => e)
+      expect(caught.code).toBe('offline')
+      expect(caught.message).not.toMatch(/failed to fetch|networkerror|load failed/i)
+    }
+  })
+
   it('throws the server error message on a failed answer', async () => {
     const fetchImpl = async () => ({ ok: false, status: 401, json: async () => ({ error: 'not signed in' }) })
     await expect(healthHubGet('status', { fetchImpl })).rejects.toThrow('not signed in')

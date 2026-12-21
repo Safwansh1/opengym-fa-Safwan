@@ -40,9 +40,12 @@ async function request(path, { method = 'GET', body = null } = {}, { fetchImpl =
       ...(body != null ? { body: JSON.stringify(body) } : {})
     })
   } catch (e) {
-    // A timeout abort must never surface as the browser's raw "signal is aborted
-    // without reason" — callers treat this as the offline case and fall back.
-    if (e?.name === 'AbortError') {
+    // No reachable server must never surface as the browser's raw fetch text
+    // ("signal is aborted…", "Failed to fetch", "NetworkError", "Load failed"):
+    // every network-shaped failure becomes the one clean offline error callers
+    // fall back on silently.
+    const msg = String(e?.message || '')
+    if (e?.name === 'AbortError' || e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg)) {
       throw Object.assign(new Error('Server nicht erreichbar (Offline)'), { code: 'offline' })
     }
     throw e

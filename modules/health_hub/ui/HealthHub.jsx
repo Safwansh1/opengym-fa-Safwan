@@ -78,7 +78,9 @@ function SyncInfoLine() {
         setInfo({
           samples: Object.keys(hf?.localSamples || {}).length,
           perm,
-          lastRead: hf?.ingestAt || null,
+          switches: { vital: !!hf?.readVitals, hr: !!hf?.readHr, weight: !!hf?.readWeight },
+          error: hf?.ingestError || null,
+          lastRead: hf?.lastReadAt || hf?.ingestAt || null,
           serverOk
         })
       } catch { /* the line simply stays hidden */ }
@@ -87,8 +89,9 @@ function SyncInfoLine() {
   }, [])
   if (!info) return null
   const clock = info.lastRead ? new Date(info.lastRead).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'
+  const sw = info.switches || {}
   return <div className="hh-note" role="status">
-    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} · Letzter Read: {clock} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}
+    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} (Vital {sw.vital ? 'an' : 'aus'}, Puls {sw.hr ? 'an' : 'aus'}, Gewicht {sw.weight ? 'an' : 'aus'}) · Letzter Read: {clock} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}{info.error ? ` · Fehler: ${info.error}` : ''}
   </div>
 }
 
@@ -2926,7 +2929,6 @@ function ConnectionsPage({ status, busy, onSync }) {
   const drive = status?.sources?.find(s => s.kind === 'drive')
   const local = status?.sources?.find(s => s.kind === 'local')
   return <>
-    <SyncInfoLine />
     <Card title="Google-Drive-Sync" sub="Liest Huawei-Health-Exporte aus deinem Drive-Ordner">
       {drive?.configured
         ? <div className="hh-callout">Verbunden. Neue Dateien werden bei jedem Sync gelesen.</div>
@@ -4605,6 +4607,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
       : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
     {offlineEmpty && !overview && <div className="hh-note" role="status">Offline · keine lokalen Daten vorhanden – verbinde dich mit dem Server oder lies Health Connect ein.</div>}
+    <SyncInfoLine />
     {!overview && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
     {overview && tab === 'today' && <>
