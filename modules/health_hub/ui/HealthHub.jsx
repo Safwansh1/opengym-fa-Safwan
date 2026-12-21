@@ -22,7 +22,7 @@ import WhoBmi from '../../../frontend/src/components/WhoBmi.jsx'
 import { StayFitView, ShoppingList, AiSettingsPanel, NutritionSettingsPanel, loadStayFitLocalFile, saveStayFitLocalFile } from './StayFit.jsx'
 import {
   upsertIllnessDay as upsertLocalIllness, upsertMedication as upsertLocalMedication,
-  tombstoneEntry as tombstoneLocal,
+  tombstoneEntry as tombstoneLocal, activeMedications as localActiveMedications,
   illnessInRange as localIllnessInRange, doctorSummaryFromLocal
 } from '../../../frontend/src/lib/stayfit-local.js'
 import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl, extractWidgetToken } from '../../../frontend/src/lib/widget-links.js'
@@ -30,12 +30,30 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
-import { buildLocalOverview } from '../../../frontend/src/lib/health-local.js'
+import { buildLocalOverview, localDaySamples, localMetricPoints } from '../../../frontend/src/lib/health-local.js'
 import { HEALTH_FILE } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
+
+// Offline fallback data for the detail pages: the samples this phone itself read
+// (health file localSamples), and day rows from the last server cache first.
+async function loadLocalSamples() {
+  try {
+    const hf = await readJsonFile(HEALTH_FILE)
+    return hf?.localSamples || {}
+  } catch { return {} }
+}
+async function localDailyForRange(from, to) {
+  const c = readHealthCache()
+  if (c?.overview && cacheMatchesAccount(c, useStore.getState().user?.id)) {
+    const rows = (c.overview.daily || []).filter(r => r.day >= from && r.day <= to)
+    if (rows.length) return rows
+  }
+  const samples = await loadLocalSamples()
+  return buildLocalOverview(samples, { from, to }).daily
+}
 
 function apiBase() {
   const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
@@ -1195,16 +1213,32 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       if (metricKey === 'sleep') {
         reqs.push(getJson(`day-samples?day=${period.to}&metric=sleep`).catch(() => ({ samples: [] })))
       }
-      Promise.all(reqs).then(rs => {
+      Promise.all(reqs).then(async rs => {
         if (!alive) return
-        if (metricKey === 'bp') setDaySamples({ sys: rs[0].samples || [], dia: rs[1].samples || [] })
-        else if (metricKey === 'sleep') setDaySamples({ segments: rs[0].samples || [], sleep: rs[1]?.samples || [] })
+        if (metricKey === 'bp') { setDaySamples({ sys: rs[0].samples || [], dia: rs[1].samples || [] }); return }
+        if (rs.every(r => !(r.samples || []).length)) {
+          // Offline: the day's own samples from this phone (sleep as its sessions).
+          const samples = await loadLocalSamples()
+          if (!alive) return
+          if (metricKey === 'sleep') setDaySamples({ segments: localDaySamples(samples, period.to, 'sleep_segment'), sleep: localDaySamples(samples, period.to, 'sleep') })
+          else setDaySamples(localDaySamples(samples, period.to, sampleMetric))
+          return
+        }
+        if (metricKey === 'sleep') setDaySamples({ segments: rs[0].samples || [], sleep: rs[1]?.samples || [] })
         else setDaySamples(rs[0].samples || [])
-      }).catch(() => { if (alive) setDaySamples(metricKey === 'bp' ? { sys: [], dia: [] } : []) })
+      }).catch(async () => {
+        if (!alive) return
+        if (metricKey === 'bp') { setDaySamples({ sys: [], dia: [] }); return }
+        const samples = await loadLocalSamples()
+        if (!alive) return
+        if (metricKey === 'sleep') setDaySamples({ segments: localDaySamples(samples, period.to, 'sleep_segment'), sleep: localDaySamples(samples, period.to, 'sleep') })
+        else setDaySamples(localDaySamples(samples, period.to, sampleMetric))
+      })
       return () => { alive = false }
     }
     if (seriesMetric) {
       getJson(`metrics/${seriesMetric}?from=${period.from}&to=${period.to}`)
+        .catch(async () => ({ points: localMetricPoints(await loadLocalSamples(), seriesMetric, { from: period.from, to: period.to }) }))
         .then(d => {
           if (!alive) return
           const byDay = new Map()
@@ -1220,19 +1254,19 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
                 .map(([label, vals]) => ({ label, value: vals.reduce((a, b) => a + b, 0) / vals.length }))
             : pts)
         })
-        .catch(() => { if (alive) setSeriesPoints([]) })
       return () => { alive = false }
     }
     getJson(`overview?from=${period.from}&to=${period.to}`)
       .then(d => { if (alive) setFetchedDaily(d.daily || []) })
-      .catch(() => { if (alive) setFetchedDaily([]) })
+      .catch(async () => { if (alive) setFetchedDaily(await localDailyForRange(period.from, period.to)) })
     return () => { alive = false }
   }, [mode, period.from, period.to, metricKey, sub, wSub, sampleMetric, seriesMetric])
 
   useEffect(() => {
     if (metricKey !== 'spo2' || mode === 'tag') return
     let alive = true
-    getJson(`metrics/spo2?samples=1&from=${period.from}&to=${period.to}`).catch(() => ({ points: [] }))
+    getJson(`metrics/spo2?samples=1&from=${period.from}&to=${period.to}`)
+      .catch(async () => ({ points: localMetricPoints(await loadLocalSamples(), 'spo2', { from: period.from, to: period.to }) }))
       .then(d => {
         if (!alive) return
         const byDay = new Map()
@@ -1249,7 +1283,8 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   useEffect(() => {
     if (metricKey !== 'heart_rate' || sub !== 'hr' || mode === 'tag') return
     let alive = true
-    getJson(`metrics/heart_rate?samples=1&from=${period.from}&to=${period.to}`).catch(() => ({ points: [] }))
+    getJson(`metrics/heart_rate?samples=1&from=${period.from}&to=${period.to}`)
+      .catch(async () => ({ points: localMetricPoints(await loadLocalSamples(), 'heart_rate', { from: period.from, to: period.to }) }))
       .then(d => {
         if (!alive) return
         const byDay = new Map()
@@ -1280,7 +1315,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     const days = tendenz === '30d' ? 30 : 180
     getJson(`overview?from=${addDays(today, -(days - 1))}&to=${today}`)
       .then(d => { if (alive) setTendenzDaily(d.daily || []) })
-      .catch(() => { if (alive) setTendenzDaily([]) })
+      .catch(async () => { if (alive) setTendenzDaily(await localDailyForRange(addDays(today, -(days - 1)), today)) })
     return () => { alive = false }
   }, [tendenz, today])
 
@@ -3205,6 +3240,22 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
       setTasks(d.tasks || [])
       setErr('')
     } catch (e) {
+      if (e.code === 'offline') {
+        // Still on the road: show today's local medications as due tasks instead
+        // of an error banner (checks stay local-only until the push in Phase 4).
+        try {
+          const store = await loadStayFitLocalFile()
+          const meds = localActiveMedications(store, day)
+          if (meds.length) {
+            setTasks(prev => (prev && prev.length ? prev : meds.map(m => ({
+              id: m.clientId, clientId: m.clientId, kind: 'medication',
+              title: m.name, details: m.dose, schedule: m.schedule, checks: {}, local: true
+            }))))
+          }
+          setErr('')
+        } catch { setErr('') }
+        return
+      }
       setErr(e.message)
     }
   }, [day])
@@ -3237,6 +3288,7 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
     try {
       await sendJson(`health-tasks/${task.id}/check`, 'POST', { day, slot, done })
     } catch (e) {
+      if (e.code === 'offline') { setErr(''); return }
       setErr(e.message)
       load()
     }
@@ -4102,13 +4154,24 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     : widgetAction ? 'stayfit'
     : TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
   const [days, setDays] = useState(30)
-  const [overview, setOverview] = useState(null)
-  const [status, setStatus] = useState(null)
+  // Synchronously seeded from the last successful stand: opening the tab in a
+  // dead zone shows values at once instead of "loading" until the fetch times out.
+  const [overview, setOverview] = useState(() => {
+    const c = readHealthCache()
+    return c?.overview && cacheMatchesAccount(c, useStore.getState().user?.id) ? c.overview : null
+  })
+  const [status, setStatus] = useState(() => {
+    const c = readHealthCache()
+    return c?.status && cacheMatchesAccount(c, useStore.getState().user?.id) ? c.status : null
+  })
   const [activities, setActivities] = useState(null)
   const [runs, setRuns] = useState(null)
   const [files, setFiles] = useState(null)
   const [error, setError] = useState('')
-  const [cacheInfo, setCacheInfo] = useState(null)
+  const [cacheInfo, setCacheInfo] = useState(() => {
+    const c = readHealthCache()
+    return c?.overview && cacheMatchesAccount(c, useStore.getState().user?.id) ? { savedAt: c.savedAt } : null
+  })
   const [busy, setBusy] = useState('')
   const [selActivity, setSelActivity] = useState(null)
   const [selMetric, setSelMetric] = useState(initialMetric || null)
@@ -4180,6 +4243,23 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   }, [from, effDay, userId])
 
   useEffect(() => { load() }, [load])
+
+  // No cache yet but local samples on disk: fill the tab from them right away
+  // (the server fetch in load() may still be timing out in the background).
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      const samples = await loadLocalSamples()
+      if (!alive || !Object.keys(samples).length) return
+      const local = buildLocalOverview(samples, { from, to: effDay })
+      if (!local.daily.length) return
+      setOverview(prev => prev ?? local)
+      setCacheInfo(prev => prev ?? { savedAt: local.localLatestAt, local: true })
+    })()
+    return () => { alive = false }
+    // Once at mount only: later range changes go through load()'s own fallback chain.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // A widget quick action can also land while Stay Fit is already mounted
   // (the app was open): re-read the hash and jump to the asked panel.

@@ -100,3 +100,39 @@ export function buildLocalOverview(store, { from, to } = {}) {
     })
   return { daily, localLatestAt: latest, local: true }
 }
+
+/** Intraday points of one day from the local store, server day-samples shape
+ * ({at, endAt, value, value2, value3, unit}). Sleep sessions count on their wake
+ * day (and as one segment on their start day for the segment strip). */
+export function localDaySamples(store, day, metric) {
+  const samples = Object.values(store || {}).filter(s => s && typeof s === 'object' && Number.isFinite(startMs(s)))
+  if (metric === 'sleep' || metric === 'sleep_segment') {
+    return samples
+      .filter(s => s.metric === 'sleep')
+      .filter(s => metric === 'sleep'
+        ? isoOf(new Date(Date.parse(s.end_at || ''))) === day
+        : isoOf(new Date(startMs(s))) === day)
+      .sort((a, b) => startMs(a) - startMs(b))
+      .map(s => ({
+        at: s.start_at, endAt: s.end_at || s.start_at,
+        value: metric === 'sleep' ? num(s.value) : 1,
+        value2: Math.round(num(s.value) || 0), value3: null, unit: metric === 'sleep' ? 'min' : 'stage'
+      }))
+  }
+  return samples
+    .filter(s => s.metric === metric && isoOf(new Date(startMs(s))) === day)
+    .sort((a, b) => startMs(a) - startMs(b))
+    .map(s => ({ at: s.start_at, endAt: s.end_at || s.start_at, value: num(s.value), value2: null, value3: null, unit: s.unit || null }))
+}
+
+/** Series points ({day, at, value}) of one metric in a range, local device days. */
+export function localMetricPoints(store, metric, { from, to } = {}) {
+  return Object.values(store || {})
+    .filter(s => s && s.metric === metric && Number.isFinite(startMs(s)))
+    .map(s => ({
+      day: metric === 'sleep' ? isoOf(new Date(Date.parse(s.end_at || ''))) : isoOf(new Date(startMs(s))),
+      at: s.start_at, value: num(s.value)
+    }))
+    .filter(p => (!from || p.day >= from) && (!to || p.day <= to) && p.value != null)
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+}

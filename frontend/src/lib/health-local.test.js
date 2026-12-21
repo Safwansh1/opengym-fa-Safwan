@@ -3,7 +3,7 @@
 // same shapes the overview carries (steps sum, sleep on its wake day, HR/SpO2/skin means,
 // latest weight).
 import { describe, it, expect } from 'vitest'
-import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview } from './health-local.js'
+import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints } from './health-local.js'
 
 const s = (metric, at, value, key, extra = {}) => ({
   metric, start_at: at, end_at: extra.end_at || at, value,
@@ -77,6 +77,18 @@ describe('buildLocalOverview', () => {
     const ov = buildLocalOverview(withTotal, { from: '2026-12-20', to: '2026-12-21' })
     expect(ov.daily.map(r => r.day)).toEqual(['2026-12-20'])
     expect(ov.daily[0].steps).toBe(9000)
+  })
+
+  it('day samples and metric points come from the local store', () => {
+    const daySamples = localDaySamples(samples, '2026-12-20', 'heart_rate')
+    expect(daySamples.map(p => p.value)).toEqual([70, 80])
+    expect(daySamples[0]).toMatchObject({ at: at('2026-12-20', 9, 30) })
+    const segs = localDaySamples(samples, '2026-12-20', 'sleep')
+    expect(segs).toHaveLength(1)
+    expect(segs[0].value).toBe(420)
+    const hrPoints = localMetricPoints(samples, 'heart_rate', { from: '2026-12-20', to: '2026-12-20' })
+    expect(hrPoints.map(p => p.value)).toEqual([70, 80])
+    expect(localMetricPoints(samples, 'spo2', { from: '2026-12-21', to: '2026-12-21' })).toEqual([])
   })
 
   it('reports the newest sample time for the offline banner', () => {

@@ -45,7 +45,8 @@ describe('healthHubGet/Send', () => {
     const fetchImpl = (url, init) => new Promise((_, reject) => {
       init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
     })
-    await expect(healthHubGet('status', { fetchImpl, timeoutMs: 20 })).rejects.toThrow()
+    await expect(healthHubGet('status', { fetchImpl, timeoutMs: 20 })).rejects.toMatchObject({ code: 'offline' })
+    await expect(healthHubGet('status', { fetchImpl, timeoutMs: 20 })).rejects.not.toThrow(/aborted/i)
   })
 
   it('throws the server error message on a failed answer', async () => {

@@ -39,6 +39,13 @@ async function request(path, { method = 'GET', body = null } = {}, { fetchImpl =
       ...(ctl ? { signal: ctl.signal } : {}),
       ...(body != null ? { body: JSON.stringify(body) } : {})
     })
+  } catch (e) {
+    // A timeout abort must never surface as the browser's raw "signal is aborted
+    // without reason" — callers treat this as the offline case and fall back.
+    if (e?.name === 'AbortError') {
+      throw Object.assign(new Error('Server nicht erreichbar (Offline)'), { code: 'offline' })
+    }
+    throw e
   } finally { if (timer) clearTimeout(timer) }
   const out = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`)
