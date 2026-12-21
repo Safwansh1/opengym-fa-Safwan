@@ -137,14 +137,27 @@ final class HealthRead {
 
     /** One ingest sample as the server receives it. */
     static final class IngestSample {
-        final String metric, unit, kind, key;
+        final String metric, unit, kind, key, origin;
         final long start, end;
         final double value;
 
         IngestSample(String metric, long start, long end, double value, String unit, String kind, String key) {
-            this.metric = metric; this.start = start; this.end = end; this.value = value;
-            this.unit = unit; this.kind = kind; this.key = key;
+            this(metric, start, end, value, unit, kind, key, null);
         }
+
+        IngestSample(String metric, long start, long end, double value, String unit, String kind, String key, String origin) {
+            this.metric = metric; this.start = start; this.end = end; this.value = value;
+            this.unit = unit; this.kind = kind; this.key = key; this.origin = origin;
+        }
+    }
+
+    /** Data-origin priority for steps, mirroring lib/health-local.js originRank:
+     * Huawei Health direct first, unknown writers next, the Health Sync bridge last. */
+    static int originRank(String origin) {
+        String s = origin == null ? "" : origin.toLowerCase(java.util.Locale.ROOT);
+        if (s.contains("huawei")) return 0;
+        if (s.contains("healthsync") || s.contains("appyhapps")) return 2;
+        return 1;
     }
 
     private static String ingestKey(String kind, String id, String origin, String tail) {
@@ -171,10 +184,42 @@ final class HealthRead {
     static List<IngestSample> ingestSamples(List<Step> steps, List<Hr> hrs, List<Sleep> sleeps,
             List<Spo2> spo2s, List<SkinTemp> skinTemps, List<Weight> weights) {
         List<IngestSample> out = new ArrayList<>();
-        for (Step s : steps) {
-            if (s.end <= s.start || s.count <= 0 || s.count > 200_000) continue;
-            out.add(new IngestSample("steps", s.start, s.end, s.count, "count", "delta",
-                    ingestKey("steps", s.id, s.origin, s.start + "-" + s.end + "-" + s.count)));
+        // Steps: several apps write them to Health Connect at once (Huawei Health
+        // direct, the Health Sync bridge, the phone sensor) — per day only the
+        // primary origin's stream counts, never the sum across origins (the JS
+        // builder and health-local aggregation apply the same rule).
+        {
+            java.util.Map<String, java.util.Map<String, Long>> totals = new java.util.LinkedHashMap<>();
+            for (Step s : steps) {
+                if (s.end <= s.start || s.count <= 0 || s.count > 200_000) continue;
+                String day = java.time.LocalDate.ofInstant(java.time.Instant.ofEpochMilli(s.start),
+                        java.time.ZoneId.systemDefault()).toString();
+                totals.computeIfAbsent(day, d -> new java.util.LinkedHashMap<>())
+                        .merge(s.origin == null ? "" : s.origin, s.count, Long::sum);
+            }
+            java.util.Map<String, String> primaryByDay = new java.util.HashMap<>();
+            for (java.util.Map.Entry<String, java.util.Map<String, Long>> day : totals.entrySet()) {
+                String best = null;
+                long bestSum = -1;
+                for (java.util.Map.Entry<String, Long> e : day.getValue().entrySet()) {
+                    if (best == null || originRank(e.getKey()) < originRank(best)
+                            || (originRank(e.getKey()) == originRank(best) && e.getValue() > bestSum)
+                            || (originRank(e.getKey()) == originRank(best) && e.getValue() == bestSum
+                                && e.getKey().compareTo(best) < 0)) {
+                        best = e.getKey();
+                        bestSum = e.getValue();
+                    }
+                }
+                primaryByDay.put(day.getKey(), best);
+            }
+            for (Step s : steps) {
+                if (s.end <= s.start || s.count <= 0 || s.count > 200_000) continue;
+                String day = java.time.LocalDate.ofInstant(java.time.Instant.ofEpochMilli(s.start),
+                        java.time.ZoneId.systemDefault()).toString();
+                if (!java.util.Objects.equals(s.origin == null ? "" : s.origin, primaryByDay.get(day))) continue;
+                out.add(new IngestSample("steps", s.start, s.end, s.count, "count", "delta",
+                        ingestKey("steps", s.id, s.origin, s.start + "-" + s.end + "-" + s.count), s.origin));
+            }
         }
         for (Hr s : hrs) {
             if (s.t <= 0 || s.bpm < 20 || s.bpm > 250) continue;

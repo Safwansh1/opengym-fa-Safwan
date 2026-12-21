@@ -465,11 +465,13 @@ const anyRead = h => !!(h && (h.readHr || h.readWeight || h.readBody || h.readVi
 export async function enableRead(kind, getState, { apply = null, readTimeoutMs = 15000 } = {}) {
   const p = await plugin()
   if (!p) return { ok: false, reason: 'unsupported' }
-  const st = await p.HC.status().catch(() => ({ status: 'unsupported' }))
-  if (st.status !== 'available') return { ok: false, reason: st.status }
+  // A failing status() probe must not block enabling: the permission request below
+  // is the authority, and its answer gets re-checked against status() afterwards.
+  const st = await p.HC.status().catch(() => null)
+  if (st && st.status !== 'available') return { ok: false, reason: st.status }
   const perm = kind === 'hr' ? 'heartRate' : kind === 'body' ? 'body' : kind === 'vitals' ? 'vitals' : kind === 'sport' ? 'exercise' : 'weight'
   // The history permission only where Health Connect has it (status says so); Apple Health has none.
-  const history = kind === 'weight' && p.platform !== 'ios' && st.history === true
+  const history = kind === 'weight' && p.platform !== 'ios' && st?.history === true
   const read = kind === 'body' ? BODY_READS : kind === 'vitals' ? VITAL_READS : kind === 'sport' ? SPORT_READS : history ? [perm, 'history'] : [perm]
   const res = await p.HC.requestPermissions({ read, write: [] }).catch(() => null)
   // Apple Health never says whether reading was allowed (that it was refused is itself private):

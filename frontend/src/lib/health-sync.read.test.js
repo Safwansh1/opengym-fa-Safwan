@@ -23,7 +23,10 @@ vi.mock('@capacitor/app', () => ({ App: { addListener: () => ({ remove() {} }) }
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => h.platform },
   registerPlugin: () => ({
-    status: async () => ({ status: 'available', granted: false, read: { ...h.granted } }),
+    status: async () => {
+      if (h.statusFail) throw Object.assign(new Error('binder dead'), { code: 'failed' })
+      return { status: 'available', granted: false, read: { ...h.granted } }
+    },
     requestPermissions: async arg => {
       h.calls.push(['request', arg])
       if (h.reqFalse) return { granted: false, read: { ...h.reqFalse } }
@@ -90,7 +93,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.resetModules()
-  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.ingest = null; h.ingestMode = 'ok'; h.reqFalse = null; h.hangRead = false
+  h.files.clear(); h.calls = []; h.platform = 'android'; h.granted = { heartRate: true, weight: true }; h.hr = []; h.weights = []; h.fail = null; h.ingest = null; h.ingestMode = 'ok'; h.reqFalse = null; h.hangRead = false; h.statusFail = false
   S = { unit: 'kg', workouts: [workout('w1')], bodyweight: [] }
   applied = 0
   hs = await import('./health-sync.js')
@@ -338,6 +341,14 @@ describe('vitals (v1.4.5)', () => {
     const r = await hs.enableRead('body', getState, { apply, readTimeoutMs: 60 })
     expect(r.ok).toBe(true)
     expect(Date.now() - started).toBeLessThan(5000)
+    expect(file().readBody).toBe(true)
+  })
+
+  it('a failing status() check does not block enabling a read that is granted', async () => {
+    h.granted = { heartRate: true, weight: true, body: true }
+    h.statusFail = true
+    const r = await hs.enableRead('body', getState, { apply })
+    expect(r.ok).toBe(true)
     expect(file().readBody).toBe(true)
   })
 

@@ -166,7 +166,24 @@ public class HealthConnectPlugin extends Plugin {
     }
 
     @SuppressWarnings("unchecked")
-    private Set<String> granted() throws InterruptedException {
+    // A failing permission probe (binder/contract quirks on some Android versions) must
+    // not take the whole plugin down: callers fall back to an empty set and let Health
+    // Connect enforce per record type, answering SecurityException only where a grant
+    // is truly missing. The failure is logged, never silent.
+    private Set<String> grantedOrEmpty() {
+        try {
+            return grantedStrict();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            android.util.Log.w("openGym", "Health Connect grantedOrEmpty() interrupted");
+            return Collections.emptySet();
+        } catch (Throwable e) {
+            android.util.Log.w("openGym", "Health Connect grantedOrEmpty() failed: " + e);
+            return Collections.emptySet();
+        }
+    }
+
+    private Set<String> grantedStrict() throws InterruptedException {
         PermissionController pc = client().getPermissionController();
         return (Set<String>) BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE, (scope, cont) -> pc.getGrantedPermissions(cont));
     }
@@ -185,7 +202,7 @@ public class HealthConnectPlugin extends Plugin {
             try {
                 JSObject r = new JSObject();
                 r.put("status", status);
-                Set<String> got = granted();
+                Set<String> got = grantedOrEmpty();
                 r.put("granted", got.containsAll(permissions()));
                 r.put("calories", got.contains(WRITE_CALORIES));
                 r.put("read", readState(got));
@@ -231,7 +248,7 @@ public class HealthConnectPlugin extends Plugin {
         // user may also have granted one of the two and not the other.
         worker.execute(() -> {
             try {
-                Set<String> now = new HashSet<>(granted());
+                Set<String> now = new HashSet<>(grantedOrEmpty());
                 if (got != null) now.addAll(got);
                 android.util.Log.w("openGym", "Health Connect permissions now: " + readState(now));
                 JSObject r = new JSObject();
@@ -256,7 +273,7 @@ public class HealthConnectPlugin extends Plugin {
         worker.execute(() -> {
             try {
                 long version = System.currentTimeMillis();
-                boolean kcal = granted().contains(WRITE_CALORIES);
+                boolean kcal = grantedOrEmpty().contains(WRITE_CALORIES);
                 // Each record built and checked on its own (HealthWrite): one Health Connect would
                 // refuse is left out instead of failing the write of everything else.
                 HealthWrite.Batch batch = HealthWrite.build(sessions, weights, kcal, version, version);
@@ -312,7 +329,7 @@ public class HealthConnectPlugin extends Plugin {
             try {
                 delete(ExerciseSessionRecord.class, ids(sessions));
                 // A session's calories go with it; without the permission there are none of ours.
-                if (granted().contains(WRITE_CALORIES)) delete(ActiveCaloriesBurnedRecord.class, kcalIds(sessions));
+                if (grantedOrEmpty().contains(WRITE_CALORIES)) delete(ActiveCaloriesBurnedRecord.class, kcalIds(sessions));
                 delete(WeightRecord.class, ids(weights));
                 call.resolve();
             } catch (SecurityException e) {
@@ -406,7 +423,7 @@ public class HealthConnectPlugin extends Plugin {
         }
         worker.execute(() -> {
             try {
-                Set<String> got = granted();
+                Set<String> got = grantedOrEmpty();
                 TimeRangeFilter range = TimeRangeFilter.after(Instant.ofEpochMilli(since));
                 List<HealthRead.Body> all = new ArrayList<>();
                 if (got.contains(READ_BODY_FAT)) for (BodyFatRecord r : read(BodyFatRecord.class, range))
@@ -464,7 +481,7 @@ public class HealthConnectPlugin extends Plugin {
         }
         worker.execute(() -> {
             try {
-                Set<String> got = granted();
+                Set<String> got = grantedOrEmpty();
                 ZoneId zone = ZoneId.systemDefault();
                 Instant start = day.atStartOfDay(zone).toInstant();
                 TimeRangeFilter range = TimeRangeFilter.after(start);
@@ -538,7 +555,7 @@ public class HealthConnectPlugin extends Plugin {
         }
         worker.execute(() -> {
             try {
-                Set<String> got = granted();
+                Set<String> got = grantedOrEmpty();
                 TimeRangeFilter range = TimeRangeFilter.between(Instant.ofEpochMilli(from), Instant.ofEpochMilli(to));
                 JSArray steps = new JSArray();
                 if (got.contains(READ_STEPS)) {
@@ -709,7 +726,7 @@ public class HealthConnectPlugin extends Plugin {
         worker.execute(() -> {
             try {
                 JSArray records = new JSArray();
-                if (granted().contains(READ_EXERCISE)) {
+                if (grantedOrEmpty().contains(READ_EXERCISE)) {
                     for (ExerciseSessionRecord r : read(ExerciseSessionRecord.class, TimeRangeFilter.after(Instant.ofEpochMilli(since)))) {
                         Metadata m = r.getMetadata();
                         JSObject o = new JSObject();

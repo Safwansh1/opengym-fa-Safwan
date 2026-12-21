@@ -163,9 +163,19 @@ public class HealthConnectSyncWorker extends Worker {
         return out;
     }
 
+    private static Set<String> grantedOrEmpty(HealthConnectClient client) {
+        try { return granted(client); }
+        catch (Throwable e) {
+            android.util.Log.w("openGym", "Health Connect granted() failed: " + e);
+            return Collections.emptySet();
+        }
+    }
+
     private static List<HealthRead.IngestSample> readSamples(Context ctx, HealthConnectClient client,
             long from, long to) throws InterruptedException {
-        Set<String> got = granted(client);
+        // A failing permission probe must not block the read itself: Health Connect
+        // enforces the grants per record type and answers SecurityException instead.
+        Set<String> got = grantedOrEmpty(client);
         TimeRangeFilter range = TimeRangeFilter.between(Instant.ofEpochMilli(from), Instant.ofEpochMilli(to));
         List<HealthRead.Step> steps = got.contains(READ_STEPS)
                 ? HealthRead.steps(readAll(client, StepsRecord.class, range)) : Collections.emptyList();
@@ -210,6 +220,7 @@ public class HealthConnectSyncWorker extends Worker {
         o.put("source", "health_connect");
         o.put("value_kind", s.kind);
         o.put("idempotency_key", s.key);
+        if (s.origin != null && !s.origin.isEmpty()) o.put("origin", s.origin);
         return o;
     }
 

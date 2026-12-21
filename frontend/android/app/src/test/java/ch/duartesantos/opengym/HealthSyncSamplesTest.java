@@ -64,6 +64,23 @@ public class HealthSyncSamplesTest {
     }
 
     @Test
+    public void stepsCountOnceFromThePrimaryOriginOnly() {
+        // Two writers on this phone (Huawei Health direct + the phone sensor) wrote
+        // the same walks: only Huawei's stream may count (12,104 summed vs ~6,740 real).
+        List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
+                Arrays.asList(
+                        new HealthRead.Step(1_000, 61_000, 2000, "hw-1", "com.huawei.health", null),
+                        new HealthRead.Step(1_000, 61_000, 1900, "ph-1", "com.google.android.apps.healthdata", null),
+                        new HealthRead.Step(121_000, 181_000, 2000, "hw-2", "com.huawei.health", null),
+                        new HealthRead.Step(121_000, 181_000, 1500, "hs-1", "nl.appyhapps.healthsync", null)),
+                Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+        assertEquals(2, out.size());
+        assertEquals("com.huawei.health", out.get(0).origin);
+        assertEquals("hc-steps:hw-1", out.get(0).key);
+    }
+
+    @Test
     public void spo2SkinTempAndWeight() {
         List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
                 Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),

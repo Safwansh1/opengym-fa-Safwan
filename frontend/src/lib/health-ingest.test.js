@@ -14,7 +14,8 @@ describe('buildIngestSamples', () => {
     expect(out).toEqual([{
       metric: 'steps', start_at: new Date(at('2026-12-19', 8)).toISOString(),
       end_at: new Date(at('2026-12-19', 8, 5)).toISOString(), value: 321, unit: 'count',
-      source: INGEST_SOURCE, value_kind: 'delta', idempotency_key: 'hc-steps:rec-1'
+      source: INGEST_SOURCE, value_kind: 'delta', origin: 'com.google.android.apps.healthdata',
+      idempotency_key: 'hc-steps:rec-1'
     }])
   })
 
@@ -66,6 +67,28 @@ describe('buildIngestSamples', () => {
     expect(out[0]).toMatchObject({ value: 97, unit: '%', idempotency_key: `hc-spo2:spo2-1:${at('2026-12-19', 1)}` })
     expect(out[1]).toMatchObject({ value: 33.46, unit: 'C', idempotency_key: 'hc-skin-temp:skin-1' })
     expect(out[2]).toMatchObject({ value: 80.4, unit: 'kg', idempotency_key: 'hc-weight:w-1' })
+  })
+
+  it('steps from several origins: only the primary origin per day is emitted', () => {
+    const rec = (origin, h, count, id) => ({ start: at('2026-12-20', h), end: at('2026-12-20', h, 30), count, id, origin })
+    const out = buildIngestSamples({
+      steps: [
+        rec('com.huawei.health', 9, 2000, 'hw-1'),
+        rec('com.google.android.apps.healthdata', 9, 1900, 'ph-1'),
+        rec('com.huawei.health', 18, 2000, 'hw-2'),
+        rec('nl.appyhapps.healthsync', 18, 1500, 'hs-1')
+      ]
+    })
+    expect(out.map(x => x.idempotency_key)).toEqual(['hc-steps:hw-1', 'hc-steps:hw-2'])
+    expect(out[0].origin).toBe('com.huawei.health')
+
+    const noHuawei = buildIngestSamples({
+      steps: [
+        rec('nl.appyhapps.healthsync', 9, 1500, 'hs-1'),
+        rec('com.google.android.apps.healthdata', 9, 1400, 'ph-1')
+      ]
+    })
+    expect(noHuawei.map(x => x.idempotency_key)).toEqual(['hc-steps:ph-1'])
   })
 
   it('falls back to origin and times when a record has no id, and skips empty values', () => {

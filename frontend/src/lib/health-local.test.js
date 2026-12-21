@@ -8,7 +8,8 @@ import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySampl
 const s = (metric, at, value, key, extra = {}) => ({
   metric, start_at: at, end_at: extra.end_at || at, value,
   unit: extra.unit || '', value_kind: extra.value_kind || 'delta', idempotency_key: key,
-  source: 'health_connect'
+  source: 'health_connect',
+  ...(extra.origin ? { origin: extra.origin } : {})
 })
 const at = (day, h, m = 0) => `${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`
 
@@ -120,6 +121,23 @@ describe('buildLocalOverview', () => {
     ]
     const merged = mergeMetricPoints(server, local)
     expect(merged.map(p => p.value)).toEqual([60, 75, 80])
+  })
+
+  it('steps from two origins on one day count once: the primary origin wins', () => {
+    const both = {
+      hw1: s('steps', at('2026-12-20', 9), 2000, 'hw1', { unit: 'count', origin: 'com.huawei.health' }),
+      hw2: s('steps', at('2026-12-20', 18), 2000, 'hw2', { unit: 'count', origin: 'com.huawei.health' }),
+      ph1: s('steps', at('2026-12-20', 9), 1900, 'ph1', { unit: 'count', origin: 'com.google.android.apps.healthdata' }),
+      ph2: s('steps', at('2026-12-20', 18), 1600, 'ph2', { unit: 'count', origin: 'com.google.android.apps.healthdata' })
+    }
+    const ov = buildLocalOverview(both, { from: '2026-12-20', to: '2026-12-20' })
+    expect(ov.daily[0].steps).toBe(4000, 'Huawei direct wins over the phone sensor, never summed')
+    expect(ov.daily[0].stepsOrigin).toBe('com.huawei.health')
+
+    const syncOnly = {
+      hs1: s('steps', at('2026-12-20', 9), 3000, 'hs1', { unit: 'count', origin: 'nl.appyhapps.healthsync' })
+    }
+    expect(buildLocalOverview(syncOnly, { from: '2026-12-20', to: '2026-12-20' }).daily[0].steps).toBe(3000)
   })
 
   it('reports the newest sample time for the offline banner', () => {

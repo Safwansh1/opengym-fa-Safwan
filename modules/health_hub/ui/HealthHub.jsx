@@ -28,9 +28,9 @@ import {
 import { widgetActionOfHash, WIDGET_DEEP_LINKS, widgetFeedUrl, widgetPageUrl, extractWidgetToken } from '../../../frontend/src/lib/widget-links.js'
 import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
-import { fmtAgo } from '../../../frontend/src/lib/format.js'
+import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
-import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints } from '../../../frontend/src/lib/health-local.js'
+import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin } from '../../../frontend/src/lib/health-local.js'
 import { HEALTH_FILE, refreshLocalSamples, healthStatus } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
@@ -75,11 +75,19 @@ function SyncInfoLine() {
         if (!alive) return
         const read = st?.read || {}
         const perm = !!(read.vitals || read.heartRate || read.weight || read.oxygenSaturation || read.skinTemperature || st?.granted)
+        const todayStr = isoOf(new Date())
+        const stepTotals = new Map()
+        for (const s of Object.values(hf?.localSamples || {})) {
+          if (s?.metric !== 'steps' || isoOf(new Date(Date.parse(s.start_at || ''))) !== todayStr) continue
+          const o = String(s.origin || '')
+          stepTotals.set(o, (stepTotals.get(o) || 0) + (Number(s.value) || 0))
+        }
         setInfo({
           samples: Object.keys(hf?.localSamples || {}).length,
           perm,
           switches: { vital: !!hf?.readVitals, hr: !!hf?.readHr, weight: !!hf?.readWeight },
           error: hf?.ingestError || hf?.readError || null,
+          stepsOrigin: pickPrimaryOrigin(stepTotals),
           lastRead: hf?.lastReadAt || hf?.ingestAt || null,
           serverOk
         })
@@ -91,7 +99,7 @@ function SyncInfoLine() {
   const clock = info.lastRead ? new Date(info.lastRead).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'
   const sw = info.switches || {}
   return <div className="hh-note" role="status">
-    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} (Vital {sw.vital ? 'an' : 'aus'}, Puls {sw.hr ? 'an' : 'aus'}, Gewicht {sw.weight ? 'an' : 'aus'}) · Letzter Read: {clock} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}{info.error ? ` · Fehler: ${info.error}` : ''}
+    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} (Vital {sw.vital ? 'an' : 'aus'}, Puls {sw.hr ? 'an' : 'aus'}, Gewicht {sw.weight ? 'an' : 'aus'}) · Letzter Read: {clock} · Schritte von: {info.stepsOrigin || '-'} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}{info.error ? ` · Fehler: ${info.error}` : ''}
   </div>
 }
 

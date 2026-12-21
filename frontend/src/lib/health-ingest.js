@@ -18,6 +18,8 @@
 // nap simply adds inside its own source. implausible values are left out here already; the
 // server checks again.
 import { unionOf, minus } from './vitals.js'
+import { pickPrimaryOrigin } from './health-local.js'
+import { isoOf } from './format.js'
 
 export const INGEST_SOURCE = 'health_connect'
 export const INGEST_BATCH = 500
@@ -51,13 +53,38 @@ export function asleepMinutes(session) {
  */
 export function buildIngestSamples(raw = {}) {
   const out = []
+  // Steps first pass: several apps write them to Health Connect on this phone at
+  // once (Huawei Health direct, Health Sync bridge, the phone sensor) — counting
+  // every origin summed the day twice (12,104 for a real ~6,740). Per day only the
+  // primary origin's stream is emitted (health-local pickPrimaryOrigin rules).
+  const stepRecs = []
   for (const r of Array.isArray(raw?.steps) ? raw.steps : []) {
     const start = Number(r?.start), end = Number(r?.end), count = Math.round(Number(r?.count))
     if (!(end > start) || !(count > 0) || count > STEPS_MAX) continue
+    stepRecs.push({ r, start, end, count, day: isoOf(new Date(start)), origin: String(r?.origin || '') })
+  }
+  const primaryByDay = new Map()
+  {
+    const totals = new Map()
+    for (const s of stepRecs) {
+      const k = `${s.day}|${s.origin}`
+      totals.set(k, (totals.get(k) || 0) + s.count)
+    }
+    for (const day of new Set(stepRecs.map(s => s.day))) {
+      const perOrigin = new Map()
+      for (const [k, sum] of totals) {
+        const [d, origin] = [k.slice(0, 10), k.slice(11)]
+        if (d === day) perOrigin.set(origin, sum)
+      }
+      primaryByDay.set(day, pickPrimaryOrigin(perOrigin))
+    }
+  }
+  for (const s of stepRecs) {
+    if (s.origin !== primaryByDay.get(s.day)) continue
     out.push({
-      metric: 'steps', start_at: iso(start), end_at: iso(end), value: count, unit: 'count',
-      source: INGEST_SOURCE, value_kind: 'delta',
-      idempotency_key: keyFor('steps', r, `${start}-${end}-${count}`)
+      metric: 'steps', start_at: iso(s.start), end_at: iso(s.end), value: s.count, unit: 'count',
+      source: INGEST_SOURCE, value_kind: 'delta', origin: s.origin || undefined,
+      idempotency_key: keyFor('steps', s.r, `${s.start}-${s.end}-${s.count}`)
     })
   }
   for (const r of Array.isArray(raw?.heartRate) ? raw.heartRate : []) {
