@@ -15,9 +15,12 @@ export async function user(req) {
 /** The uid imports are stored under: the configured one, else the signed-in account. */
 export const dataUid = u => CONFIG.uid || u?.id || null
 
-/** A state-changing request must come from the app's own origin, like the core's CSRF guard. */
+/** A state-changing request must come from the app's own origin, like the core's CSRF guard.
+ * A Bearer request (the paired phone calling from its bundled-assets origin) is exempt:
+ * an Authorization header is not ambient credentials, so cross-site forgery cannot ride it. */
 export function csrfOk(req) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return true
+  if (/^Bearer\s+/i.test(req.headers.authorization || '')) return true
   if (!CONFIG.origin) return true
   const origin = req.headers.origin
   const site = req.headers['sec-fetch-site']

@@ -192,8 +192,34 @@ function sourceStatus() {
   }))
 }
 
+// The paired phone app calls from its bundled-assets origin (Capacitor). Like the core
+// (api/server.js), only those app origins get CORS answers, and never with credentials:
+// paired auth is the Authorization header, so reflecting the origin exposes no cookie.
+const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost', 'http://localhost'])
+const corsHeaders = req => {
+  const origin = req.headers.origin || ''
+  return APP_ORIGINS.has(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}
+}
+
 export async function handle(req, res, url) {
   const pathname = url.pathname
+  for (const [k, v] of Object.entries(corsHeaders(req))) {
+    if (typeof res.setHeader === 'function') res.setHeader(k, v)
+  }
+  if (req.method === 'OPTIONS' && (pathname.startsWith(PREFIX + '/') || pathname.startsWith('/health-hub/'))) {
+    const origin = req.headers.origin || ''
+    const hdrs = { ...corsHeaders(req) }
+    if (APP_ORIGINS.has(origin)) {
+      hdrs['Access-Control-Allow-Methods'] = 'GET,POST,PUT,PATCH,DELETE,OPTIONS'
+      hdrs['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret'
+      hdrs['Access-Control-Max-Age'] = '86400'
+      if (String(req.headers['access-control-request-private-network'] || '').toLowerCase() === 'true') {
+        hdrs['Access-Control-Allow-Private-Network'] = 'true'
+      }
+    }
+    res.writeHead(204, hdrs)
+    return res.end()
+  }
   if (pathname === `${PREFIX}/health`) return json(res, 200, { ok: true, service: 'health-hub' })
   const today = dayIn(Date.now(), CONFIG.tz)
 

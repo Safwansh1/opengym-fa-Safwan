@@ -11,31 +11,12 @@ import { packagePortion, packageWeight } from '../../../frontend/src/lib/package
 import { useStore } from '../../../frontend/src/store/useStore.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo } from '../../../frontend/src/lib/format.js'
+import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
 
-function apiBase() {
-  const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
-  return (p.slice(0, p.lastIndexOf('/') + 1) || '/').replace(/\/$/, '')
-}
-
-async function getJson(path) {
-  const res = await fetch(apiBase() + '/health-hub/api/' + path, {
-    credentials: 'include', headers: { accept: 'application/json' }
-  })
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`)
-  return body
-}
-
-async function sendJson(path, method, body) {
-  const res = await fetch(apiBase() + '/health-hub/api/' + path, {
-    method, credentials: 'include',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(body)
-  })
-  const out = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`)
-  return out
-}
+// API calls go through lib/healthhub-api.js (paired base + bearer, else relative) —
+// see HealthHub.jsx for why the relative fetch alone breaks in the bundled app.
+const getJson = path => healthHubGet(path)
+const sendJson = (path, method, body) => healthHubSend(path, method, body)
 
 const todayISO = () => new Date().toISOString().slice(0, 10)
 const addDays = (day, n) => {
