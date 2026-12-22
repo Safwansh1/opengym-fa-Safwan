@@ -32,7 +32,7 @@ import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
 import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin, originShortLabel } from '../../../frontend/src/lib/health-local.js'
 import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
-import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries } from '../../../frontend/src/lib/health-sync.js'
+import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries, onHealthChange } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
@@ -78,7 +78,8 @@ function SyncInfoLine() {
       const todayStr = isoOf(new Date())
       const stepTotals = new Map()
       for (const smp of Object.values(hf?.localSamples || {})) {
-        if (smp?.metric !== 'steps' || isoOf(new Date(Date.parse(smp.start_at || ''))) !== todayStr) continue
+        const at = Date.parse(smp?.start_at || '')
+        if (smp?.metric !== 'steps' || !Number.isFinite(at) || isoOf(new Date(at)) !== todayStr) continue
         const o = String(smp.origin || '')
         stepTotals.set(o, (stepTotals.get(o) || 0) + (Number(smp.value) || 0))
       }

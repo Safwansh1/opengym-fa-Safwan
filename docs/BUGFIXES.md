@@ -2,6 +2,12 @@
 
 Jeder Eintrag: Symptom → Ursache → Fix (mit Commit). Neueste zuerst.
 
+## Health Hub „Heute“ stürzte in die Error Boundary ab — dieser Commit (Branch `offline-first`)
+
+- **Symptom:** Health Hub → Heute zeigte nur „Etwas ist schiefgelaufen — Dieser Bildschirm konnte nicht dargestellt werden“; Einstellungen → Integrationen → Health Connect lief normal weiter.
+- **Ursache:** `f4d7e24f0` (60-s-Foreground-Refresh + Live-Diagnose-Zeile) nutzte in `SyncInfoLine` die Funktion `onHealthChange`, hatte sie aber nicht importiert. Der Effect warf daher einen `ReferenceError`, den die bereichsbezogene Error Boundary im Health Hub abfing und die ganze Ansicht ersetzte.
+- **Fix:** `onHealthChange` in `modules/health_hub/ui/HealthHub.jsx` importiert; zusätzlich werden ungültige `start_at`-Zeitstempel in der Schritt-Herkunfts-Auswertung der Diagnose-Zeile explizit übersprungen statt als `NaN`-Datums-String verglichen. Regressionstest in `health-hub-render.test.jsx` („Heute renders with hostile local samples and a firing health-change tick“): ohne den Import fallen die Render-Tests mit der Boundary-Meldung durch, mit dem Fix laufen sie grün (lokal mit kaputten Zeitstempeln im lokalen Store plus einem Health-File-Save während des Renderns nachgestellt).
+
 ## Schritte am 20.12. doppelt gezählt (10.119 statt ~6.000) — `b8d93757f`
 
 - **Symptom:** Health Hub zeigte für So., 20.12.2026 10.119 Schritte, Huawei Health nur ca. 6.000. Kein `health_connect`-Anteil — alle 84 Zeilen aus einer Drive-Datei (`Schritte 2026.12.20 Health Connect.csv`).

@@ -127,6 +127,27 @@ describe('Health Hub renders without the error boundary', () => {
     await act(async () => {})
     expect(host.textContent).toContain('Atem-Studio')
   })
+  it('Heute renders with hostile local samples and a firing health-change tick', async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    localStorage.setItem('opengym-health.json', JSON.stringify({
+      readVitals: true, readHr: true, ingestAt: Date.now() - 60000, ingestError: 'permission',
+      localSamples: {
+        bad1: { metric: 'steps', start_at: '', value: 'x', idempotency_key: 'bad1' },
+        bad2: { metric: 'steps', start_at: 'not-a-date', value: 10, idempotency_key: 'bad2', origin: 'com.huawei.health' },
+        good: { metric: 'steps', start_at: `${today}T09:00:00.000Z`, end_at: `${today}T09:00:00.000Z`, value: 6740, unit: 'count', value_kind: 'delta', idempotency_key: 'good', origin: 'com.huawei.health', source: 'health_connect' },
+        nofc: { metric: 'sleep', value: 400, idempotency_key: 'nofc' }
+      }
+    }))
+    const host = await render(<HealthHub initialTab="today" />)
+    expect(host.textContent).not.toContain('Etwas ist schiefgelaufen')
+    expect(host.textContent).toContain('Heute')
+    // A health-file save while mounted (the 60 s tick / any writer) must not crash either.
+    const { saveManualEntry } = await import('./lib/health-sync.js')
+    await act(async () => { await saveManualEntry({ metric: 'stress', value: 44, at: `${today}T10:00:00.000Z` }) })
+    await act(async () => {})
+    expect(host.textContent).not.toContain('Etwas ist schiefgelaufen')
+  })
+
   it('a Settings link opens the named Konto section', async () => {
     window.location.hash = '#/health-hub/account?sub=ki'
     const host = await render(<HealthHub initialTab="account" />)
