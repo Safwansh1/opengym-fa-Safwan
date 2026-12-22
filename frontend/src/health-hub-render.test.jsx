@@ -148,6 +148,39 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).not.toContain('Etwas ist schiefgelaufen')
   })
 
+  it('Heute follows the device date, not a stale server snapshot day', async () => {
+    localStorage.clear()
+    const now = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    const realToday = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    const y = new Date(now); y.setDate(now.getDate() - 1)
+    const yesterday = `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}`
+    const dayLabel = d => new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+    const prevToday = OVERVIEW.today
+    OVERVIEW.today = yesterday
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      expect(host.textContent).toContain(`${dayLabel(realToday)} · Heute`)
+      expect(host.textContent).not.toContain(`${dayLabel(yesterday)} · Heute`)
+    } finally { OVERVIEW.today = prevToday }
+  })
+
+  it('jumps to the new today when the device day rolls over while mounted', async () => {
+    localStorage.clear()
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 11, 21, 23, 59))
+      const host = await render(<HealthHub initialTab="today" />)
+      const dayLabel = d => new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+      expect(host.textContent).toContain(`${dayLabel('2026-12-21')} · Heute`)
+      vi.setSystemTime(new Date(2026, 11, 22, 0, 1))
+      await act(async () => { window.dispatchEvent(new Event('focus')) })
+      await act(async () => {})
+      expect(host.textContent).toContain(`${dayLabel('2026-12-22')} · Heute`)
+      expect(host.textContent).not.toContain(`${dayLabel('2026-12-21')} · Heute`)
+    } finally { vi.useRealTimers() }
+  })
+
   it('a Settings link opens the named Konto section', async () => {
     window.location.hash = '#/health-hub/account?sub=ki'
     const host = await render(<HealthHub initialTab="account" />)

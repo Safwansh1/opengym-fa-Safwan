@@ -142,6 +142,12 @@ describe('Settings — Health Connect', () => {
     expect(mocks.enableHealth).toHaveBeenCalledTimes(1)
   })
 
+  it('shows when this phone last read, apart from the last server sync', async () => {
+    mocks.health = { on: false, written: {}, error: null, readVitals: true, lastReadAt: Date.now() - 5 * 60000 }
+    await mount()
+    expect(row('Last read')?.textContent).toContain('5 minutes ago')
+  })
+
   it('points to installing Health Connect where it is an app of its own', async () => {
     mocks.status = { status: 'missing', granted: false }
     await mount()

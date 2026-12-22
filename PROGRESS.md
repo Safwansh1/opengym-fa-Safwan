@@ -14,7 +14,8 @@
 
 ## Zuletzt erledigt
 
-- Dieser Commit (Branch `offline-first`) — Crash-Fix Health Hub → Heute: `f4d7e24f0` nutzte `onHealthChange` in der Diagnose-Zeile ohne Import (`ReferenceError` im Effect → Error Boundary); Import ergänzt, ungültige `start_at`-Werte in der Schritt-Herkunfts-Auswertung übersprungen, Regressionstest in `health-hub-render.test.jsx`. Details in `docs/BUGFIXES.md`. Frische Sideload-APK danach gebaut.
+- Dieser Commit (Branch `offline-first`) — Mitternachts-Fix Health Hub → Heute: das Tab-Datum kam aus `overview.today` (Tag des Server-/Cache-Snapshots) und fror über Nacht auf gestern ein; jetzt ausschließlich Gerätedatum (`isoOf(new Date())`) mit 60-s-/Foreground-Rollover-Prüfung und Sprung aufs neue Heute, wenn man auf dem alten Heute stand. Dazu „Zuletzt gelesen“-Zeile (`lastReadAt`) im Health-Connect-Bereich der Einstellungen, getrennt vom Server-Sync. Details in `docs/BUGFIXES.md`. Frische Sideload-APK danach gebaut.
+- `99e604b12` — Crash-Fix Health Hub → Heute: `f4d7e24f0` nutzte `onHealthChange` in der Diagnose-Zeile ohne Import (`ReferenceError` im Effect → Error Boundary); Import ergänzt, ungültige `start_at`-Werte in der Schritt-Herkunfts-Auswertung übersprungen, Regressionstest in `health-hub-render.test.jsx`. Details in `docs/BUGFIXES.md`. Frische Sideload-APK danach gebaut.
 - `327223a5c` — Handy-Widgets: Server-URL + Feed-Token im Konto-Panel eingebbar; der Bereich rendert auch im Gastmodus sofort (kein Hängen auf „Laden…“).
 - `9b894ac8c` — Die APK lädt `server.url` direkt; ein ganzer Feed-Link im Token-Feld wird auf den reinen Token bereinigt.
 - `29b827f7a` — Login ohne Passkey für die Android-WebView: Einmal-Code per `POST /api/device-link/session` wird gegen das normale Session-Cookie getauscht.

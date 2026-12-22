@@ -2,6 +2,12 @@
 
 Jeder Eintrag: Symptom → Ursache → Fix (mit Commit). Neueste zuerst.
 
+## Health Hub hängt nach Mitternacht auf gestern fest — dieser Commit (Branch `offline-first`)
+
+- **Symptom:** Am 22.12.2026 um 18:10 Uhr zeigte Health Hub → Heute weiterhin „Mo., 21. Dez. · Heute“ mit den Werten von gestern (7.003 Schritte), obwohl das Handy heute längst 10.970 Schritte gelesen hatte und die Diagnose-Zeile „Letzter Read: 18:09“ meldete. Zusätzlich zeigte der Health-Connect-Bereich nur „Zuletzt synchronisiert: vor 21 Stunden“ (letzter Server-Sync) und nicht den gerade gelesenen Stand des Handys.
+- **Ursache:** Die Heute-Komponente nahm ihr Datum aus `overview.today` — dem Tag, an dem das Server-/Cache-Snapshot erzeugt wurde. Ein über Nacht gecachter Stand (oder ein Snapshot von gestern) fror die Ansicht damit auf gestern ein, egal wie frisch die lokalen Samples waren; ein offenes Tab über Mitternacht/hinweg wechselte den Tag nie. Im Health-Connect-Bereich der Einstellungen wurde `lastReadAt` (letzter lokaler Read) gar nicht angezeigt.
+- **Fix:** „Heute“ ist jetzt ausschließlich das echte Gerätedatum (`isoOf(new Date())`, lokale Zeit), das alle 60 s sowie bei jedem Foreground-Wechsel (`visibilitychange`/`focus`) gegengeprüft wird; hat der Tag gewechselt und die Person schaute auf das alte Heute, springt die Ansicht automatisch auf das neue Heute (ein bewusst gewählter anderer Tag bleibt stehen). In `frontend/src/views/Settings.jsx` zeigt der Health-Connect-Bereich zusätzlich eine eigene „Zuletzt gelesen“-Zeile (`lastReadAt`, per `onHealthChange` live), getrennt vom Server-Sync. Regressionstests in `health-hub-render.test.jsx` (stale Snapshot-Tag; Rollover 21.12. 23:59 → 22.12. 00:01 bei gemountetem Tab) und `Settings.health.test.jsx`.
+
 ## Health Hub „Heute“ stürzte in die Error Boundary ab — dieser Commit (Branch `offline-first`)
 
 - **Symptom:** Health Hub → Heute zeigte nur „Etwas ist schiefgelaufen — Dieser Bildschirm konnte nicht dargestellt werden“; Einstellungen → Integrationen → Health Connect lief normal weiter.

@@ -14,7 +14,7 @@ import { copyText } from '../lib/clipboard.js'
 import { useUI } from '../store/useUI.js'
 import { activeGym, gymLabel, switchGym } from '../lib/gym-inventory.js'
 import { startTour, TUTORIALS, TUTORIAL_COPY, tutorialDone } from '../lib/tour.js'
-import { ACCENTS, ACCENT_NAMES, todayISO, localTZ, weekStartOf, MONDAY, SUNDAY, fmtPlate } from '../lib/format.js'
+import { ACCENTS, ACCENT_NAMES, todayISO, localTZ, weekStartOf, MONDAY, SUNDAY, fmtPlate, fmtAgo } from '../lib/format.js'
 import { inventoryFor, ownsPlates } from '../lib/plates.js'
 import { BAR_TYPES, ownBarDefault } from '../lib/bar.js'
 import { dumbbellsOf, ownsNoDumbbells } from '../lib/dumbbells.js'
@@ -2290,6 +2290,10 @@ function HealthConnectCard({ S, toast, android, page = false }) {
       {/* Health Hub ingest (Android MVP): the same permissions, pushed on app open and on
           Sync now, buffered on this phone until the server takes them. The Drive and upload
           paths in the Health Hub keep working as before, beside this one. */}
+      {/* The local read, apart from any server sync: this phone can have fresh
+          Health Connect rows minutes ago while the server last saw this device
+          hours ago, and the two must not be read as one clock. */}
+      {reading && h.lastReadAt > 0 && <Row icon="clock" iconTint="var(--blue)" title={t('Last read')} value={fmtAgo(h.lastReadAt)} />}
       {!ios && (h.readVitals || h.readHr || h.readWeight) && <Row icon="reset" iconTint="var(--acc)" title={t('Sync now')}
         subtitle={h.ingestError === 'auth'
           ? t('This phone is not connected to a server.')

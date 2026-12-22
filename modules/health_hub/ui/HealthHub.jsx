@@ -4360,6 +4360,12 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const [breathKey, setBreathKey] = useState(0)
   const [breathDesign, setBreathDesign] = useState('sphere')
   const [selDay, setSelDay] = useState(null)
+  // The device's real today (local time), re-checked below. The overview's own
+  // `today` is the day the server/cache snapshot was generated on, so trusting
+  // it froze this tab on yesterday after midnight while the phone's local store
+  // already held today's rows.
+  const [todayStr, setTodayStr] = useState(() => isoOf(new Date()))
+  const todayRef = useRef(todayStr)
   const [entryTab, setEntryTab] = useState(null)
   const [healthGoals, setHealthGoals] = useState(null)
   const [heroMode, setHeroMode] = useState('clover')
@@ -4374,7 +4380,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const coreLang = useStore(s => s.S.lang)
   const coreUnit = useStore(s => s.S.unit)
 
-  const today = overview?.today || todayISO()
+  const today = todayStr
   const effDay = selDay || today
   const coreS = useStore(s => s.S)
   const routinesToday = useMemo(() => { try { return effectiveRoutines(coreS, effDay) } catch { return [] } }, [coreS, effDay])
@@ -4476,6 +4482,31 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [load])
+
+  // Day rollover while this tab stays mounted (the app open over midnight, or
+  // the phone asleep and reopened next morning): re-check the device date every
+  // minute and on every return to the foreground. If the day changed and the
+  // person was looking at the old "today" — implicitly or picked as that day —
+  // jump to the new today; a day picked deliberately stays put.
+  useEffect(() => {
+    const checkDayRollover = () => {
+      const nowDay = isoOf(new Date())
+      if (nowDay === todayRef.current) return
+      const wasToday = todayRef.current
+      todayRef.current = nowDay
+      setTodayStr(nowDay)
+      setSelDay(sel => (sel === wasToday ? null : sel))
+    }
+    const iv = setInterval(checkDayRollover, 60000)
+    const onVis = () => { if (document.visibilityState === 'visible') checkDayRollover() }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('focus', checkDayRollover)
+    return () => {
+      clearInterval(iv)
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('focus', checkDayRollover)
+    }
+  }, [])
 
   // The Stay Fit tile's numbers: the same buffer Start shows, refreshed when the day changes.
   useEffect(() => {
