@@ -49,6 +49,32 @@ describe('buildIngestSamples', () => {
     expect(out[0].end_at).toBe(new Date(at('2026-12-17', 7)).toISOString())
   })
 
+  it('unpacks a session\u2019s stages into segments and stage totals (the 22.12. night)', () => {
+    // 01:48–06:44 local: light 12, deep 83, light 7, awake 2, REM 73, light 119 → 294 asleep.
+    const T = (h, m) => at('2026-12-22', h, m)
+    const session = {
+      start: T(1, 48), end: T(6, 44), id: 'sleep-22', origin: 'com.huawei.health',
+      awake: [[T(3, 30), T(3, 32)]],
+      stages: [
+        [T(1, 48), T(2, 0), 1], [T(2, 0), T(3, 23), 3], [T(3, 23), T(3, 30), 1],
+        [T(3, 30), T(3, 32), 0], [T(3, 32), T(4, 45), 2], [T(4, 45), T(6, 44), 1]
+      ]
+    }
+    const out = buildIngestSamples({ sleep: [session] })
+    const by = m => out.filter(s => s.metric === m)
+    expect(by('sleep')).toHaveLength(1)
+    expect(by('sleep')[0]).toMatchObject({ value: 294, idempotency_key: 'hc-sleep:sleep-22' })
+    expect(by('sleep_segment').map(s => [s.value, s.value2])).toEqual([[1, 12], [3, 83], [1, 7], [0, 2], [2, 73], [1, 119]])
+    expect(by('sleep_segment')[1]).toMatchObject({
+      unit: 'stage', value_kind: 'delta', idempotency_key: `hc-sleep-segment:sleep-22:${T(2, 0)}-${T(3, 23)}-3`
+    })
+    expect(Object.fromEntries(by('sleep_deep').map(s => ['deep', s.value]))).toEqual({ deep: 83 })
+    expect(by('sleep_light')[0].value).toBe(138)
+    expect(by('sleep_rem')[0].value).toBe(73)
+    expect(by('sleep_awake')[0].value).toBe(2)
+    expect(by('sleep_deep')[0].idempotency_key).toBe('hc-sleep_deep:sleep-22')
+  })
+
   it('turns SpO2, skin temperature and weight into samples, implausible ones left out', () => {
     const out = buildIngestSamples({
       oxygenSaturation: [

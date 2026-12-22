@@ -47,8 +47,13 @@ export function recoverySeries({ rows = [], strengthByDay = new Map(), baselineD
 
     const parts = []
     if (row.sleep != null) {
-      // 8 h is 100; below 6 h drops quickly.
-      parts.push({ key: 'sleep', weight: 0.35, score: clamp(row.sleep / 480 * 100), value: row.sleep, baseline: sleepBase })
+      // Against a 7–9 h target: 8 h is 100, 6 h is 75, then proportional below — a just
+      // under 5 h night (294 min) reads 61, so duration alone can never near-perfect a
+      // short night. Mirrors sleepDurationScore in frontend/src/lib/health-local.js.
+      const sleepScore = row.sleep >= 480 ? 100
+        : row.sleep >= 360 ? 75 + (row.sleep - 360) / 120 * 25
+        : row.sleep / 360 * 75
+      parts.push({ key: 'sleep', weight: 0.35, score: clamp(sleepScore), value: row.sleep, baseline: sleepBase })
     }
     if (row.rhr != null && rhrBase != null) {
       parts.push({ key: 'rhr', weight: 0.2, score: clamp(100 - (row.rhr - rhrBase) * 4), value: row.rhr, baseline: Math.round(rhrBase) })

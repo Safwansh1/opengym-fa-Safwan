@@ -3,7 +3,7 @@
 // same shapes the overview carries (steps sum, sleep on its wake day, HR/SpO2/skin means,
 // latest weight).
 import { describe, it, expect } from 'vitest'
-import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, replaceLocalStepsForDay, originShortLabel } from './health-local.js'
+import { mergeLocalSamples, pruneLocalSamples, buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, replaceLocalStepsForDay, originShortLabel, sleepDurationScore } from './health-local.js'
 
 const s = (metric, at, value, key, extra = {}) => ({
   metric, start_at: at, end_at: extra.end_at || at, value,
@@ -90,6 +90,42 @@ describe('buildLocalOverview', () => {
     const hrPoints = localMetricPoints(samples, 'heart_rate', { from: '2026-12-20', to: '2026-12-20' })
     expect(hrPoints.map(p => p.value)).toEqual([70, 80])
     expect(localMetricPoints(samples, 'spo2', { from: '2026-12-21', to: '2026-12-21' })).toEqual([])
+  })
+
+  it('sleep stages total on the wake day and come back as hypnogram segments (22.12. night)', () => {
+    const seg = (h1, m1, h2, m2, code, mins, key) => ({
+      ...s('sleep_segment', at('2026-12-22', h1, m1), code, key, { unit: 'stage', end_at: at('2026-12-22', h2, m2) }),
+      value2: mins
+    })
+    const store = {
+      slp: s('sleep', at('2026-12-22', 0, 48), 294, 'hc-sleep:night22', { unit: 'min', end_at: at('2026-12-22', 5, 44), value_kind: 'total' }),
+      g1: seg(0, 48, 1, 0, 1, 12, 'g1'), g2: seg(1, 0, 2, 23, 3, 83, 'g2'), g3: seg(2, 23, 2, 30, 1, 7, 'g3'),
+      g4: seg(2, 30, 2, 32, 0, 2, 'g4'), g5: seg(2, 32, 3, 45, 2, 73, 'g5'), g6: seg(3, 45, 5, 44, 1, 119, 'g6'),
+      d: s('sleep_deep', at('2026-12-22', 0, 48), 83, 'hc-sleep_deep:night22', { unit: 'min', end_at: at('2026-12-22', 5, 44), value_kind: 'total' }),
+      l: s('sleep_light', at('2026-12-22', 0, 48), 138, 'hc-sleep_light:night22', { unit: 'min', end_at: at('2026-12-22', 5, 44), value_kind: 'total' }),
+      r: s('sleep_rem', at('2026-12-22', 0, 48), 73, 'hc-sleep_rem:night22', { unit: 'min', end_at: at('2026-12-22', 5, 44), value_kind: 'total' }),
+      a: s('sleep_awake', at('2026-12-22', 0, 48), 2, 'hc-sleep_awake:night22', { unit: 'min', end_at: at('2026-12-22', 5, 44), value_kind: 'total' })
+    }
+    const row = buildLocalOverview(store, { from: '2026-12-22', to: '2026-12-22' }).daily[0]
+    expect(row.sleep_min).toBe(294)
+    expect(row.sleep_deep).toBe(83)
+    expect(row.sleep_light).toBe(138)
+    expect(row.sleep_rem).toBe(73)
+    expect(row.sleep_awake).toBe(2)
+    expect(row.wakeTime).toContain(':44')
+    const segs = localDaySamples(store, '2026-12-22', 'sleep_segment')
+    expect(segs.map(x => [x.value, x.value2])).toEqual([[1, 12], [3, 83], [1, 7], [0, 2], [2, 73], [1, 119]])
+    expect(segs[0].at).toBe(at('2026-12-22', 0, 48))
+  })
+
+  it('sleepDurationScore weighs duration against a 7–9 h target', () => {
+    expect(sleepDurationScore(294)).toBe(61)
+    expect(sleepDurationScore(480)).toBe(100)
+    expect(sleepDurationScore(540)).toBe(100)
+    expect(sleepDurationScore(360)).toBe(75)
+    expect(sleepDurationScore(420)).toBe(88)
+    expect(sleepDurationScore(240)).toBe(50)
+    expect(sleepDurationScore(null)).toBeNull()
   })
 
   it('mergeDailyRows layers fresher local values over the cache, nulls never overwrite', () => {

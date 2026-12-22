@@ -596,6 +596,9 @@ public class HealthConnectPlugin extends Plugin {
                         JSArray awake = new JSArray();
                         for (long[] span : s.awake) awake.put(new JSArray().put(span[0]).put(span[1]));
                         o.put("awake", awake);
+                        JSArray stages = new JSArray();
+                        for (long[] st : s.stages) stages.put(new JSArray().put(st[0]).put(st[1]).put(st[2]));
+                        o.put("stages", stages);
                         sleep.put(o);
                     }
                 }

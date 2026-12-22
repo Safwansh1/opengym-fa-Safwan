@@ -3,7 +3,8 @@
  *
  * A batch is a list of samples shaped
  *   { metric, start_at, end_at, value, unit, source: 'health_connect', value_kind, idempotency_key }
- * Only steps, heart rate, sleep, SpO2, skin temperature and weight are accepted, each in its
+ * Only steps, heart rate, sleep (its stages as sleep_segment rows plus the sleep_deep/_light/
+ * _rem/_awake totals), SpO2, skin temperature and weight are accepted, each in its
  * one unit. The idempotency key is
  * stored as the sample's external id, so a retry (the phone re-sends a buffered batch after a
  * crash, or taps Sync now twice) is a duplicate, never a second reading. Steps land as
@@ -27,6 +28,13 @@ const SPECS = {
   steps: { unit: 'count', kinds: ['delta', 'total'], min: 0, max: 200000, integer: true },
   heart_rate: { unit: 'bpm', kinds: ['delta'], min: 20, max: 250 },
   sleep: { unit: 'min', kinds: ['total'], min: 1, max: 16 * 60, integer: true },
+  // One stage of a session: value is the stage code (0 awake, 1 light, 2 REM, 3 deep),
+  // value2 its minutes — the shape the file imports already store.
+  sleep_segment: { unit: 'stage', kinds: ['delta'], min: 0, max: 3, integer: true },
+  sleep_deep: { unit: 'min', kinds: ['total'], min: 1, max: 16 * 60, integer: true },
+  sleep_light: { unit: 'min', kinds: ['total'], min: 1, max: 16 * 60, integer: true },
+  sleep_rem: { unit: 'min', kinds: ['total'], min: 1, max: 16 * 60, integer: true },
+  sleep_awake: { unit: 'min', kinds: ['total'], min: 1, max: 16 * 60, integer: true },
   // Step 4 metrics: SpO2 and skin temperature average over the day (importer AVG), weight
   // takes the day's latest reading. Body temperature has no column of its own and is not
   // ingested (it would corrupt skin_temp_c); stress/emotion are not Health Connect types.
@@ -34,7 +42,7 @@ const SPECS = {
   skin_temp: { unit: 'C', kinds: ['delta'], min: 25, max: 45 },
   weight: { unit: 'kg', kinds: ['delta'], min: 20, max: 400 }
 }
-const MAX_SPAN_MS = { steps: 48 * 3600e3, heart_rate: 24 * 3600e3, sleep: 36 * 3600e3, spo2: 24 * 3600e3, skin_temp: 24 * 3600e3, weight: 24 * 3600e3 }
+const MAX_SPAN_MS = { steps: 48 * 3600e3, heart_rate: 24 * 3600e3, sleep: 36 * 3600e3, sleep_segment: 36 * 3600e3, sleep_deep: 36 * 3600e3, sleep_light: 36 * 3600e3, sleep_rem: 36 * 3600e3, sleep_awake: 36 * 3600e3, spo2: 24 * 3600e3, skin_temp: 24 * 3600e3, weight: 24 * 3600e3 }
 const KEY_RE = /^[A-Za-z0-9_.:@/-]{1,200}$/
 
 const num = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) ? Number(v) : NaN
@@ -66,16 +74,27 @@ export function validateIngestSample(raw, { tz = 'Europe/Berlin', now = Date.now
     return { error: `${metric} value must be between ${spec.min} and ${spec.max} ${spec.unit}` }
   }
   const rounded = spec.integer ? Math.round(value) : value
-  if (metric === 'sleep') {
+  if (metric === 'sleep' || metric.startsWith('sleep_')) {
     const spanMin = (endAt - startAt) / 60000
-    if (rounded > spanMin + 1) return { error: 'sleep minutes cannot exceed the time between start_at and end_at' }
+    if (metric !== 'sleep_segment' && rounded > spanMin + 1) return { error: 'sleep minutes cannot exceed the time between start_at and end_at' }
   }
-  // Steps and heart rate belong to the day they start on; a sleep session belongs to the
-  // day it ends on (the wake day), like the file imports.
-  const day = metric === 'sleep' ? dayIn(endAt, tz) : dayIn(startAt, tz)
+  // Segment minutes ride in value2 (the file imports' shape); without a usable one the
+  // span itself is the stage's length.
+  let value2 = null
+  if (metric === 'sleep_segment') {
+    const v2 = num(raw.value2)
+    const spanMin = Math.round((endAt - startAt) / 60000)
+    value2 = Number.isFinite(v2) && v2 > 0 && v2 <= 16 * 60 ? Math.round(v2) : spanMin
+    if (!(value2 > 0)) return { error: 'sleep_segment needs positive minutes' }
+  }
+  // Steps and heart rate belong to the day they start on; a sleep session (and its stage
+  // totals) belongs to the day it ends on (the wake day), like the file imports. Segments
+  // themselves start on their own day; the day-samples route widens them to the night.
+  const day = metric === 'sleep' || ['sleep_deep', 'sleep_light', 'sleep_rem', 'sleep_awake'].includes(metric)
+    ? dayIn(endAt, tz) : dayIn(startAt, tz)
   return {
     sample: {
-      metric, startAt, endAt, day, value: rounded, unit, source,
+      metric, startAt, endAt, day, value: rounded, value2, unit, source,
       kind, externalId: key
     }
   }

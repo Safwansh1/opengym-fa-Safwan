@@ -2,6 +2,12 @@
 
 Jeder Eintrag: Symptom → Ursache → Fix (mit Commit). Neueste zuerst.
 
+## Schlafphasen leer, falscher Score 96 bei 4h 54m — dieser Commit (Branch `offline-first`)
+
+- **Symptom:** Am 22.12. zeigte die Schlaf-Detailseite zwar 4h 54m ab 01:48, aber alle Phasen `-`, nur einen blauen Balken „Leichter Schlaf · 294 Min.“ und „Schlaf-Score: 96 Punkte“ (Huawei: 66 bei 1h 23m Tief · 2h 18m Leicht · 1h 13m REM · 2× Aufwachen).
+- **Ursache:** Der native Reader behielt von `SleepSessionRecord.stages` nur die Awake-Stretchs und warf DEEP/LIGHT/REM weg; lokal wurde die Session als ein einziger Light-Block synthetisiert. Der angezeigte „Schlaf-Score“ war zudem der gesamte Recovery-Score samt Stale-Fallback auf `recoveryToday` (die 96 der Nacht davor), nicht die Dauer des gezeigten Tages.
+- **Fix:** Phasen werden nativ als Codes (0 wach, 1 leicht, 2 REM, 3 tief) gelesen und als `sleep_segment`-Samples plus `sleep_deep/_light/_rem/_awake`-Summen lokal gespeichert und per Ingest (JS-Builder und Worker mit denselben Keys) an den Server geschickt; Server-Ingest validiert sie, die Tages-Rebuild zählt Stage-Summen wie Sleep (vollste Quelle gewinnt), und `/day-samples` liefert die Segmente der Nacht (Fenster Mittag→Mittag, damit Abendstarts nicht herausfallen). Aufstehen/Einschlafen kommen aus den echten Segmenten (letzte Phase endet 06:44, erste beginnt 01:48). Der Schlaf-Score ist jetzt die Dauer des angezeigten Tages, gewichtet gegen 7–9 h (294 Min. → 61 Punkte; Spiegelung in `health/recovery.js` und `sleepDurationScore` in `health-local.js`). Tests: `health-ingest.test.js`, `health-local.test.js`, `ingest.test.js`, `recovery.test.js`, `HealthReadTest`, `HealthSyncSamplesTest`.
+
 ## Health Hub hängt nach Mitternacht auf gestern fest — dieser Commit (Branch `offline-first`)
 
 - **Symptom:** Am 22.12.2026 um 18:10 Uhr zeigte Health Hub → Heute weiterhin „Mo., 21. Dez. · Heute“ mit den Werten von gestern (7.003 Schritte), obwohl das Handy heute längst 10.970 Schritte gelesen hatte und die Diagnose-Zeile „Letzter Read: 18:09“ meldete. Zusätzlich zeigte der Health-Connect-Bereich nur „Zuletzt synchronisiert: vor 21 Stunden“ (letzter Server-Sync) und nicht den gerade gelesenen Stand des Handys.

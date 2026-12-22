@@ -33,6 +33,37 @@ public class HealthSyncSamplesTest {
     }
 
     @Test
+    public void sleepStagesBecomeSegmentsAndTotals() {
+        long min = 60_000L;
+        List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
+                Collections.emptyList(), Collections.emptyList(),
+                Collections.singletonList(new HealthRead.Sleep(0, 296 * min, "sleep-22", "com.huawei.health", null,
+                        Collections.singletonList(new long[] { 102 * min, 104 * min }),
+                        Arrays.asList(
+                                new long[] { 0, 12 * min, 1 }, new long[] { 12 * min, 95 * min, 3 },
+                                new long[] { 95 * min, 102 * min, 1 }, new long[] { 102 * min, 104 * min, 0 },
+                                new long[] { 104 * min, 177 * min, 2 }, new long[] { 177 * min, 296 * min, 1 }))),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+        // Session total, one segment per stage, then the four stage totals (awake/light/rem/deep).
+        assertEquals(11, out.size());
+        assertEquals("sleep", out.get(0).metric);
+        assertEquals(294.0, out.get(0).value, 0.0);
+        assertEquals("sleep_segment", out.get(2).metric);
+        assertEquals(3.0, out.get(2).value, 0.0);
+        assertEquals(83, out.get(2).value2);
+        assertEquals("hc-sleep-segment:sleep-22:" + 12 * min + "-" + 95 * min + "-3", out.get(2).key);
+        assertEquals("sleep_awake", out.get(7).metric);
+        assertEquals(2.0, out.get(7).value, 0.0);
+        assertEquals("sleep_light", out.get(8).metric);
+        assertEquals(138.0, out.get(8).value, 0.0);
+        assertEquals("hc-sleep_light:sleep-22", out.get(8).key);
+        assertEquals("sleep_rem", out.get(9).metric);
+        assertEquals(73.0, out.get(9).value, 0.0);
+        assertEquals("sleep_deep", out.get(10).metric);
+        assertEquals(83.0, out.get(10).value, 0.0);
+    }
+
+    @Test
     public void fallbackKeysAndFilters() {
         List<HealthRead.IngestSample> out = HealthRead.ingestSamples(
                 Arrays.asList(

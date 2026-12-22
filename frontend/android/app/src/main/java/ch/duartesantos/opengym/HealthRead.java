@@ -98,16 +98,35 @@ final class HealthRead {
         return out;
     }
 
-    /** One sleep session as JS gets it: the span plus its awake stretches ([start, end] each). */
+    /** One sleep session as JS gets it: the span, its awake stretches ([start, end] each) and
+     * every stage ([start, end, code] each; code 0 awake, 1 light, 2 REM, 3 deep — the server's
+     * sleep_segment codes). A session whose stages are all unknown (some writers record none)
+     * is one light stage over its span, exactly the old single-block reading. */
     static final class Sleep {
         final long start, end;
         final String id, origin, clientId;
         final List<long[]> awake;
+        final List<long[]> stages;
 
         Sleep(long start, long end, String id, String origin, String clientId, List<long[]> awake) {
-            this.start = start; this.end = end; this.id = id;
-            this.origin = origin; this.clientId = clientId; this.awake = awake;
+            this(start, end, id, origin, clientId, awake, new ArrayList<>());
         }
+
+        Sleep(long start, long end, String id, String origin, String clientId, List<long[]> awake,
+                List<long[]> stages) {
+            this.start = start; this.end = end; this.id = id;
+            this.origin = origin; this.clientId = clientId; this.awake = awake; this.stages = stages;
+        }
+    }
+
+    /** Health Connect stage type → the server's sleep_segment code, or -1 to leave it out. */
+    static int sleepStageCode(int type) {
+        if (type == SleepSessionRecord.STAGE_TYPE_DEEP) return 3;
+        if (type == SleepSessionRecord.STAGE_TYPE_REM) return 2;
+        if (type == SleepSessionRecord.STAGE_TYPE_LIGHT || type == SleepSessionRecord.STAGE_TYPE_SLEEPING) return 1;
+        if (type == SleepSessionRecord.STAGE_TYPE_AWAKE || type == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED
+                || type == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED) return 0;
+        return -1;
     }
 
     static List<Sleep> sleep(List<SleepSessionRecord> records) {
@@ -116,16 +135,19 @@ final class HealthRead {
             long start = r.getStartTime().toEpochMilli(), end = r.getEndTime().toEpochMilli();
             if (end <= start) continue;
             List<long[]> awake = new ArrayList<>();
+            List<long[]> stages = new ArrayList<>();
             for (SleepSessionRecord.Stage st : r.getStages()) {
-                int k = st.getStage();
-                if (k == SleepSessionRecord.STAGE_TYPE_AWAKE || k == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED
-                        || k == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED) {
-                    awake.add(new long[] { st.getStartTime().toEpochMilli(), st.getEndTime().toEpochMilli() });
-                }
+                long s0 = st.getStartTime().toEpochMilli(), e0 = st.getEndTime().toEpochMilli();
+                int code = sleepStageCode(st.getStage());
+                if (code < 0 || e0 <= s0) continue;
+                stages.add(new long[] { s0, e0, code });
+                if (code == 0) awake.add(new long[] { s0, e0 });
             }
+            if (stages.isEmpty()) stages.add(new long[] { start, end, 1 });
+            stages.sort((a, b) -> Long.compare(a[0], b[0]));
             Metadata m = r.getMetadata();
             out.add(new Sleep(start, end, m.getId(), m.getDataOrigin().getPackageName(),
-                    m.getClientRecordId(), awake));
+                    m.getClientRecordId(), awake, stages));
         }
         out.sort((a, b) -> Long.compare(a.start, b.start));
         return out;
@@ -140,14 +162,24 @@ final class HealthRead {
         final String metric, unit, kind, key, origin;
         final long start, end;
         final double value;
+        /** Segment minutes for sleep_segment samples (the stage code rides in value); -1 none. */
+        final long value2;
 
         IngestSample(String metric, long start, long end, double value, String unit, String kind, String key) {
-            this(metric, start, end, value, unit, kind, key, null);
+            this(metric, start, end, value, unit, kind, key, null, -1);
         }
 
         IngestSample(String metric, long start, long end, double value, String unit, String kind, String key, String origin) {
+            this(metric, start, end, value, unit, kind, key, origin, -1);
+        }
+
+        IngestSample(String metric, long start, long end, double value, long value2, String unit, String kind, String key) {
+            this(metric, start, end, value, unit, kind, key, null, value2);
+        }
+
+        private IngestSample(String metric, long start, long end, double value, String unit, String kind, String key, String origin, long value2) {
             this.metric = metric; this.start = start; this.end = end; this.value = value;
-            this.unit = unit; this.kind = kind; this.key = key; this.origin = origin;
+            this.unit = unit; this.kind = kind; this.key = key; this.origin = origin; this.value2 = value2;
         }
     }
 
@@ -232,8 +264,27 @@ final class HealthRead {
         for (Sleep s : sleeps) {
             long minutes = asleepMinutes(s);
             if (minutes <= 0 || minutes > 16 * 60) continue;
+            String base = s.id != null ? "hc-sleep:" + s.id : "hc-sleep:" + (s.origin == null ? "unknown" : s.origin) + ":" + s.start + "-" + s.end;
             out.add(new IngestSample("sleep", s.start, s.end, minutes, "min", "total",
                     ingestKey("sleep", s.id, s.origin, s.start + "-" + s.end)));
+            // The stages themselves, mirroring lib/health-ingest.js: one sleep_segment per
+            // stage (code in value, minutes in value2) plus the session's stage totals the
+            // server's day rebuild sums (sleep_deep/_light/_rem/_awake).
+            long[] totals = new long[4];
+            for (long[] st : s.stages) {
+                long mins = Math.round((st[1] - st[0]) / 60000.0);
+                int code = (int) st[2];
+                if (mins <= 0 || code < 0 || code > 3) continue;
+                totals[code] += mins;
+                out.add(new IngestSample("sleep_segment", st[0], st[1], code, mins, "stage", "delta",
+                        base.replace("hc-sleep:", "hc-sleep-segment:") + ":" + st[0] + "-" + st[1] + "-" + code));
+            }
+            String[] names = { "sleep_awake", "sleep_light", "sleep_rem", "sleep_deep" };
+            for (int code = 0; code < 4; code++) {
+                if (totals[code] <= 0) continue;
+                out.add(new IngestSample(names[code], s.start, s.end, totals[code], "min", "total",
+                        base.replace("hc-sleep:", "hc-" + names[code] + ":") ));
+            }
         }
         for (Spo2 s : spo2s) {
             if (s.t <= 0 || !(s.pct >= 50) || s.pct > 100) continue;

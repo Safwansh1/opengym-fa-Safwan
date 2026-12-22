@@ -110,6 +110,48 @@ test('the same night from Drive and Health Connect is not counted twice', () => 
   assert.equal(dm.sleep_min, 460, 'the fullest source describes the night once')
 })
 
+test('sleep stages land as segments and wake-day stage totals', () => {
+  const later = { ...opts, now: Date.parse('2026-12-22T12:00:00Z') }
+  // 01:48–06:44 Berlin: light 12, deep 83, light 7, awake 2, REM 73, light 119 → 294 asleep.
+  const T = (h, m) => `2026-12-22T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`
+  const seg = (s, e, code, mins, key) => ({
+    metric: 'sleep_segment', start_at: s, end_at: e, value: code, value2: mins, unit: 'stage',
+    source: 'health_connect', value_kind: 'delta', idempotency_key: key
+  })
+  const agg = (metric, value, key) => ({
+    metric, start_at: '2026-12-21T22:48:00Z', end_at: '2026-12-22T05:44:00Z', value, unit: 'min',
+    source: 'health_connect', value_kind: 'total', idempotency_key: key
+  })
+  const batch = [
+    sleep('2026-12-21T22:48:00Z', '2026-12-22T05:44:00Z', 294, 'hc-sleep:night22'),
+    seg('2026-12-21T22:48:00Z', '2026-12-21T23:00:00Z', 1, 12, 'hc-sleep-segment:night22:a'),
+    seg('2026-12-21T23:00:00Z', '2026-12-22T00:23:00Z', 3, 83, 'hc-sleep-segment:night22:b'),
+    seg('2026-12-22T00:23:00Z', '2026-12-22T00:30:00Z', 1, 7, 'hc-sleep-segment:night22:c'),
+    seg('2026-12-22T00:30:00Z', '2026-12-22T00:32:00Z', 0, 2, 'hc-sleep-segment:night22:d'),
+    seg('2026-12-22T00:32:00Z', '2026-12-22T01:45:00Z', 2, 73, 'hc-sleep-segment:night22:e'),
+    seg('2026-12-22T01:45:00Z', '2026-12-22T05:44:00Z', 1, 119, 'hc-sleep-segment:night22:f'),
+    agg('sleep_deep', 83, 'hc-sleep_deep:night22'),
+    agg('sleep_light', 138, 'hc-sleep_light:night22'),
+    agg('sleep_rem', 73, 'hc-sleep_rem:night22'),
+    agg('sleep_awake', 2, 'hc-sleep_awake:night22')
+  ]
+  const out = ingestSamples('u1', batch, later)
+  assert.equal(out.inserted, batch.length, JSON.stringify(out.rejected))
+  const dm = get('SELECT * FROM daily_metrics WHERE uid = ? AND day = ?', 'u1', '2026-12-22')
+  assert.equal(dm.sleep_min, 294)
+  assert.equal(dm.sleep_deep, 83)
+  assert.equal(dm.sleep_light, 138)
+  assert.equal(dm.sleep_rem, 73)
+  assert.equal(dm.sleep_awake, 2)
+  const segRow = get("SELECT value, value2, day FROM samples WHERE uid = ? AND external_id = 'hc-sleep-segment:night22:b'", 'u1')
+  assert.equal(segRow.value, 3)
+  assert.equal(segRow.value2, 83)
+  // A bad stage code is rejected, the rest of the night stands (retry is all duplicates).
+  assert.match(validateIngestSample(seg(T(2, 0), T(3, 0), 9, 60, 'hc-bad-stage'), later).error, /sleep_segment/)
+  const again = ingestSamples('u1', batch, later)
+  assert.equal(again.duplicates, batch.length)
+})
+
 test('invalid samples are rejected with a reason and the valid ones still land', () => {
   const out = ingestSamples('u1', [
     steps('2026-12-19T10:00:00Z', 300, 'hc-steps-ok'),

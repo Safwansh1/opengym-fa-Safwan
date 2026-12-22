@@ -136,6 +136,7 @@ export function finishFile(id, status, { error = null, preview = null, importedA
 
 const SUM = new Set(['steps', 'distance', 'active_kcal', 'sleep', 'sleep_deep', 'sleep_rem',
   'sleep_light', 'sleep_awake', 'water', 'kcal_in', 'protein', 'carbs', 'fat'])
+const STAGE_TOTALS = new Set(['sleep_deep', 'sleep_rem', 'sleep_light', 'sleep_awake'])
 const AVG = new Set(['heart_rate', 'spo2', 'skin_temp'])
 const COLUMN = {
   steps: 'steps', distance: 'distance_m', active_kcal: 'active_kcal',
@@ -389,8 +390,11 @@ export function rebuildDay(uid, day) {
     if (DEDUPE_SUM.has(row.metric)) {
       if (acc[col] === undefined) acc[col] = dedupeSumSamples(byMetric.get(row.metric))
     }
-    else if (row.metric === 'sleep') {
-      if (acc[col] === undefined) acc[col] = sleepDayValue(byMetric.get('sleep'))
+    else if (row.metric === 'sleep' || STAGE_TOTALS.has(row.metric)) {
+      // Stage totals count once per night like sleep itself: sessions add within a
+      // source, the fullest source wins across sources (a Drive export and the phone
+      // describing the same night must not sum to two nights of deep sleep).
+      if (acc[col] === undefined) acc[col] = sleepDayValue(byMetric.get(row.metric))
     }
     else if (SUM.has(row.metric)) acc[col] = (acc[col] || 0) + Number(row.value)
     else if (AVG.has(row.metric)) {

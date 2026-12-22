@@ -30,7 +30,7 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
-import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin, originShortLabel } from '../../../frontend/src/lib/health-local.js'
+import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin, originShortLabel, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
 import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries, onHealthChange } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
@@ -1590,6 +1590,12 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
 
   const sleepSegs = metricKey === 'sleep' && mode === 'tag' && daySamples && !Array.isArray(daySamples) ? (daySamples.segments || []) : []
   const recRow = (overview?.recovery || []).find(r => r.day === period.to) || overview?.recoveryToday
+  // The sleep score of the day actually shown, from its own duration — the recovery row
+  // is a multi-signal score and its stale "today" fallback once lent a short night the
+  // previous night's 96. Only a same-day server sleepScore may stand in for it.
+  const sleepScoreVal = num(periodRow.sleep_min) != null
+    ? sleepDurationScore(num(periodRow.sleep_min))
+    : (recRow?.day === period.to ? recRow.sleepScore : null)
   const startSleepPlayer = () => {
     const [h, m] = wakeTime.split(':').map(Number)
     const wake = new Date()
@@ -1713,7 +1719,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     {metricKey === 'sleep' && <>
       {mode !== 'tag' && <SleepPhaseBar row={periodRow.day ? periodRow : latestRow} />}
       <div className="hh-breakdown">
-        <div><span>Schlaf-Score</span><b>{recRow?.score == null ? '-' : `${recRow.score} Punkte`}</b></div>
+        <div><span>Schlaf-Score</span><b>{sleepScoreVal == null ? '-' : `${sleepScoreVal} Punkte`}</b></div>
         <div><span>Tiefschlaf</span><b>{fmtDur(periodRow.sleep_deep)}</b></div>
         <div><span>Leichtschlaf</span><b>{fmtDur(periodRow.sleep_light)}</b></div>
         <div><span>REM-Schlaf</span><b>{fmtDur(periodRow.sleep_rem)}</b></div>

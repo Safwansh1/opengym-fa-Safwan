@@ -757,8 +757,17 @@ export async function handle(req, res, url) {
       if (method === 'GET' && route === '/day-samples') {
         const day = dayParam(params.get('day'), today)
         const metric = String(params.get('metric') || '')
-        const samples = all('SELECT start_at, end_at, value, value2, value3, unit FROM samples WHERE uid = ? AND metric = ? AND day = ? ORDER BY start_at',
-          uid, metric, day)
+        // A night's segments belong to the day the night ends on, but a segment starts on
+        // its own day — an evening start would fall out of a plain day match (23:00 start,
+        // 07:00 wake). The night window runs noon to noon in the profile's timezone.
+        const rows = metric === 'sleep_segment'
+          ? all(`SELECT start_at, end_at, value, value2, value3, unit FROM samples WHERE uid = ? AND metric = ?
+              AND start_at >= ? AND start_at < ? ORDER BY start_at`, uid, metric,
+            new Date(Date.parse(dayStartIso(addDays(day, -1), CONFIG.tz)) + 12 * 3600e3).toISOString(),
+            new Date(Date.parse(dayStartIso(day, CONFIG.tz)) + 12 * 3600e3).toISOString())
+          : all('SELECT start_at, end_at, value, value2, value3, unit FROM samples WHERE uid = ? AND metric = ? AND day = ? ORDER BY start_at',
+            uid, metric, day)
+        const samples = rows
           .map(s => ({ at: s.start_at, endAt: s.end_at, value: s.value, value2: s.value2, value3: s.value3, unit: s.unit }))
         return json(res, 200, { metric, day, samples })
       }

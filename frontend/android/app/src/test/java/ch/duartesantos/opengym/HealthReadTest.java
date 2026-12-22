@@ -117,6 +117,22 @@ public class HealthReadTest {
         assertEquals("sleep-1", out.get(0).id);
         assertEquals(1, out.get(0).awake.size());
         assertArrayEquals(new long[] { 60_000, 120_000 }, out.get(0).awake.get(0));
+        // Every stage rides along with the server's code (0 awake, 1 light, 2 REM, 3 deep).
+        assertEquals(2, out.get(0).stages.size());
+        assertArrayEquals(new long[] { 60_000, 120_000, 0 }, out.get(0).stages.get(0));
+        assertArrayEquals(new long[] { 600_000, 900_000, 1 }, out.get(0).stages.get(1));
+    }
+
+    @Test
+    public void sleepStagesMapToServerCodes() {
+        assertEquals(3, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_DEEP));
+        assertEquals(2, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_REM));
+        assertEquals(1, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_LIGHT));
+        assertEquals(1, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_SLEEPING));
+        assertEquals(0, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_AWAKE));
+        assertEquals(0, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED));
+        assertEquals(0, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_OUT_OF_BED));
+        assertEquals(-1, HealthRead.sleepStageCode(SleepSessionRecord.STAGE_TYPE_UNKNOWN));
     }
 
     @Test

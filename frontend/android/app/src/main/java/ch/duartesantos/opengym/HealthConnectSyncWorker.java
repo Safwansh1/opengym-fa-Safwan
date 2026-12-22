@@ -220,6 +220,7 @@ public class HealthConnectSyncWorker extends Worker {
         o.put("source", "health_connect");
         o.put("value_kind", s.kind);
         o.put("idempotency_key", s.key);
+        if (s.value2 >= 0) o.put("value2", s.value2);
         if (s.origin != null && !s.origin.isEmpty()) o.put("origin", s.origin);
         return o;
     }

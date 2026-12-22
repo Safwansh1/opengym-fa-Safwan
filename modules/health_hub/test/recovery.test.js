@@ -37,6 +37,15 @@ test('a hard week of strength work lowers the load component', () => {
   assert.ok(last.loadScore < 100)
 })
 
+test('a short night scores by duration against the 7–9 h target, never near-perfect', () => {
+  const one = sleep_min => recoverySeries({ rows: [{ day: '2026-12-01', sleep_min }] })[0]
+  assert.equal(one(294).sleepScore, 61, 'just under 5 h (the 22.12. night)')
+  assert.equal(one(480).sleepScore, 100)
+  assert.equal(one(360).sleepScore, 75)
+  assert.equal(one(240).sleepScore, 50)
+  assert.equal(one(294).score, 61, 'with sleep alone the score is the sleep score')
+})
+
 test('recoveryVerdict handles a day with no score', () => {
   assert.equal(recoveryVerdict(null).tone, 'muted')
 })

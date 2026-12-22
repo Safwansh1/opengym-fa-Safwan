@@ -81,18 +81,51 @@ export function pickPrimaryOrigin(totals) {
   return entries[0].origin
 }
 
+/** Sleep-duration score (0–100) against a 7–9 h target: full marks at 8 h, 75 at 6 h, then
+ * proportional below — 294 min (just under 5 h) reads 61, never a near-perfect score.
+ * Mirrors the sleep component in modules/health_hub/src/health/recovery.js. */
+export function sleepDurationScore(minutes) {
+  const m = num(minutes)
+  if (m == null || m <= 0) return null
+  if (m >= 480) return 100
+  if (m >= 360) return Math.round(75 + (m - 360) / 120 * 25)
+  return Math.round(m / 360 * 75)
+}
+
 /**
  * The overview shape the Health tab renders, computed from local samples alone:
  * { daily: [{day, steps, sleep_min, wakeTime, hr_avg, spo2_avg, skin_temp_c, weight_kg}], localLatestAt }.
  * Only days with samples appear. `localLatestAt` is the newest sample start overall.
  */
+/** Stage totals of one wake day from the store's sleep_segment samples (code in value,
+ * minutes in value2 or the span): the segments inside a session that ends on `day`, or —
+ * without the parent session in the store — the segments ending on `day`. */
+function stageTotalsForDay(samples, day) {
+  const sessions = samples.filter(s => s.metric === 'sleep')
+  const segs = samples.filter(s => s.metric === 'sleep_segment')
+  const totals = [0, 0, 0, 0]
+  for (const seg of segs) {
+    const sMs = startMs(seg), eMs = Date.parse(seg.end_at || '') || sMs
+    const parent = sessions.find(s => {
+      const ss = startMs(s), ee = Date.parse(s.end_at || '')
+      return Number.isFinite(ee) && sMs >= ss && eMs <= ee
+    })
+    const segDay = parent ? isoOf(new Date(Date.parse(parent.end_at))) : isoOf(new Date(eMs))
+    if (segDay !== day) continue
+    const code = Math.round(num(seg.value) || 0)
+    if (!(code >= 0 && code <= 3)) continue
+    totals[code] += num(seg.value2) ?? Math.round((eMs - sMs) / 60000)
+  }
+  return totals
+}
+
 export function buildLocalOverview(store, { from, to } = {}) {
   const samples = Object.values(store || {}).filter(s => s && typeof s === 'object' && Number.isFinite(startMs(s)))
   const latest = samples.reduce((m, s) => Math.max(m, startMs(s)), 0) || null
   const byDay = new Map()
   const bucket = day => {
     if (!byDay.has(day)) {
-      byDay.set(day, { day, stepsByOrigin: new Map(), sleep: 0, wakeEnd: 0, hr: [], spo2: [], skin: [], weights: [] })
+      byDay.set(day, { day, stepsByOrigin: new Map(), sleep: 0, wakeEnd: 0, deep: 0, light: 0, rem: 0, awake: 0, hr: [], spo2: [], skin: [], weights: [] })
     }
     return byDay.get(day)
   }
@@ -109,6 +142,18 @@ export function buildLocalOverview(store, { from, to } = {}) {
       const b = bucket(isoOf(new Date(end)))
       b.sleep += num(s.value) || 0
       b.wakeEnd = Math.max(b.wakeEnd, end)
+      continue
+    }
+    if (s.metric === 'sleep_deep' || s.metric === 'sleep_light' || s.metric === 'sleep_rem' || s.metric === 'sleep_awake') {
+      // Stage totals of a session belong to its wake day, like the session itself.
+      const end = Date.parse(s.end_at || '')
+      if (!Number.isFinite(end)) continue
+      const b = bucket(isoOf(new Date(end)))
+      const v = num(s.value) || 0
+      if (s.metric === 'sleep_deep') b.deep += v
+      else if (s.metric === 'sleep_light') b.light += v
+      else if (s.metric === 'sleep_rem') b.rem += v
+      else b.awake += v
       continue
     }
     const b = bucket(isoOf(at))
@@ -137,11 +182,19 @@ export function buildLocalOverview(store, { from, to } = {}) {
       const maxTotal = g?.totals.length ? Math.max(...g.totals) : null
       const steps = g ? (maxTotal != null && (!g.delta || maxTotal >= g.delta * 0.5) ? Math.round(maxTotal) : Math.round(g.delta)) : 0
       const latestWeight = b.weights.length ? b.weights.sort((x, y) => x[0] - y[0]).at(-1)[1] : null
+      // Stage totals from the session aggregate samples, falling back to summing the
+      // segment samples themselves (a store that only kept the segments still totals).
+      const segTotals = (b.deep || b.light || b.rem || b.awake) ? null : stageTotalsForDay(samples, b.day)
+      const stage = code => Math.round((code === 3 ? b.deep : code === 2 ? b.rem : code === 1 ? b.light : b.awake) || segTotals?.[code] || 0) || null
       return {
         day: b.day,
         steps: steps || null,
         stepsOrigin: primary || null,
         sleep_min: b.sleep ? Math.round(b.sleep) : null,
+        sleep_deep: stage(3),
+        sleep_light: stage(1),
+        sleep_rem: stage(2),
+        sleep_awake: stage(0),
         wakeTime: b.wakeEnd ? new Date(b.wakeEnd).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null,
         hr_avg: avg1(b.hr),
         spo2_avg: avg1(b.spo2),
@@ -196,17 +249,43 @@ export function replaceLocalStepsForDay(store, day, freshSteps = []) {
  * day (and as one segment on their start day for the segment strip). */
 export function localDaySamples(store, day, metric) {
   const samples = Object.values(store || {}).filter(s => s && typeof s === 'object' && Number.isFinite(startMs(s)))
-  if (metric === 'sleep' || metric === 'sleep_segment') {
+  if (metric === 'sleep') {
     return samples
-      .filter(s => s.metric === 'sleep')
-      .filter(s => metric === 'sleep'
-        ? isoOf(new Date(Date.parse(s.end_at || ''))) === day
-        : isoOf(new Date(startMs(s))) === day)
+      .filter(s => s.metric === 'sleep' && isoOf(new Date(Date.parse(s.end_at || ''))) === day)
       .sort((a, b) => startMs(a) - startMs(b))
       .map(s => ({
         at: s.start_at, endAt: s.end_at || s.start_at,
-        value: metric === 'sleep' ? num(s.value) : 1,
-        value2: Math.round(num(s.value) || 0), value3: null, unit: metric === 'sleep' ? 'min' : 'stage'
+        value: num(s.value),
+        value2: Math.round(num(s.value) || 0), value3: null, unit: 'min'
+      }))
+  }
+  if (metric === 'sleep_segment') {
+    // Real stages when the store has them (segments inside a session ending on `day`);
+    // a store written before stages existed falls back to the session as one light block.
+    const segs = samples
+      .filter(s => s.metric === 'sleep_segment')
+      .filter(seg => {
+        const sMs = startMs(seg), eMs = Date.parse(seg.end_at || '') || sMs
+        const parent = samples.find(s => s.metric === 'sleep' && isoOf(new Date(Date.parse(s.end_at || ''))) === day
+          && sMs >= startMs(s) && eMs <= Date.parse(s.end_at || ''))
+        if (parent) return true
+        return isoOf(new Date(eMs)) === day
+      })
+      .sort((a, b) => startMs(a) - startMs(b))
+      .map(s => {
+        const mins = num(s.value2) ?? Math.round(((Date.parse(s.end_at || '') || startMs(s)) - startMs(s)) / 60000)
+        return {
+          at: s.start_at, endAt: s.end_at || s.start_at,
+          value: num(s.value), value2: Math.round(mins) || 0, value3: null, unit: 'stage'
+        }
+      })
+    if (segs.length) return segs
+    return samples
+      .filter(s => s.metric === 'sleep' && isoOf(new Date(Date.parse(s.end_at || ''))) === day)
+      .sort((a, b) => startMs(a) - startMs(b))
+      .map(s => ({
+        at: s.start_at, endAt: s.end_at || s.start_at,
+        value: 1, value2: Math.round(num(s.value) || 0), value3: null, unit: 'stage'
       }))
   }
   return samples

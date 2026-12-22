@@ -8,7 +8,8 @@
 // The plugin's shape (HealthConnectPlugin.readIngest, HealthRead.java):
 //   steps:     [{ start, end, count, id, origin }]        one interval of counted steps
 //   heartRate: [{ t, bpm, id, origin }]                   one sample of its record
-//   sleep:     [{ start, end, id, origin, awake: [[s, e]] }]  a session and its awake stretches
+//   sleep:     [{ start, end, id, origin, awake: [[s, e]], stages: [[s, e, code]] }]
+//              a session, its awake stretches and every stage (0 awake, 1 light, 2 REM, 3 deep)
 //   oxygenSaturation: [{ t, pct, id, origin }]            SpO2 in percent
 //   skinTemperature:  [{ start, end, avgC, id, origin }]  absolute skin temperature (baseline + mean delta)
 //   weight:    [{ t, kg, id, origin }]                    a weigh-in
@@ -100,11 +101,38 @@ export function buildIngestSamples(raw = {}) {
   for (const r of Array.isArray(raw?.sleep) ? raw.sleep : []) {
     const minutes = asleepMinutes(r)
     if (!(minutes > 0) || minutes > SLEEP_MAX_MIN) continue
+    const base = r?.id ? `hc-sleep:${r.id}` : keyFor('sleep', r, `${r.start}-${r.end}`)
     out.push({
       metric: 'sleep', start_at: iso(Number(r.start)), end_at: iso(Number(r.end)), value: minutes, unit: 'min',
       source: INGEST_SOURCE, value_kind: 'total',
-      idempotency_key: keyFor('sleep', r, `${r.start}-${r.end}`)
+      idempotency_key: base
     })
+    // The stages themselves: one sleep_segment per stage (code in value, minutes in value2 —
+    // the shape the hypnogram and the server's wake-time derivation read) plus the session's
+    // stage totals (sleep_deep/_light/_rem/_awake) the day rebuild materialises. Mirrors the
+    // worker's HealthRead.ingestSamples, keys included, so both paths land the same samples.
+    const totals = [0, 0, 0, 0]
+    for (const st of Array.isArray(r?.stages) ? r.stages : []) {
+      const [s0, e0, codeRaw] = Array.isArray(st) ? st : []
+      const s = Number(s0), e = Number(e0), code = Math.round(Number(codeRaw))
+      const mins = Math.round((e - s) / 60000)
+      if (!(e > s) || !(mins > 0) || !(code >= 0 && code <= 3)) continue
+      totals[code] += mins
+      out.push({
+        metric: 'sleep_segment', start_at: iso(s), end_at: iso(e), value: code, value2: mins, unit: 'stage',
+        source: INGEST_SOURCE, value_kind: 'delta',
+        idempotency_key: `${base.replace('hc-sleep:', 'hc-sleep-segment:')}:${s}-${e}-${code}`
+      })
+    }
+    const names = ['sleep_awake', 'sleep_light', 'sleep_rem', 'sleep_deep']
+    for (let code = 0; code < 4; code++) {
+      if (!(totals[code] > 0)) continue
+      out.push({
+        metric: names[code], start_at: iso(Number(r.start)), end_at: iso(Number(r.end)), value: totals[code], unit: 'min',
+        source: INGEST_SOURCE, value_kind: 'total',
+        idempotency_key: base.replace('hc-sleep:', `hc-${names[code]}:`)
+      })
+    }
   }
   for (const r of Array.isArray(raw?.oxygenSaturation) ? raw.oxygenSaturation : []) {
     const t = Number(r?.t), pct = Number(r?.pct)
