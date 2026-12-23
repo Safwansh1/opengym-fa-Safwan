@@ -4624,26 +4624,6 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         </div>)}
       </Card>}
 
-      <div className="hh-quickbar">
-        <button type="button" className="hh-quick" onClick={() => setSelMetric('sleep')}>
-          <span className="hh-badge" style={{ background: 'rgba(167,139,250,.18)', color: '#A78BFA' }} aria-hidden="true">🌙</span>
-          <span className="hh-quick-text"><strong>Schlafüberwachung</strong><small>Schlafmusik & Wecker</small></span>
-          <span className="hh-tile-go" aria-hidden="true">›</span>
-        </button>
-        <button type="button" className="hh-quick" onClick={() => setTab('breathing')}>
-          <span className="hh-badge" style={{ background: 'rgba(45,212,191,.16)', color: '#2DD4BF' }} aria-hidden="true">🫧</span>
-          <span className="hh-quick-text"><strong>Atemübungen</strong><small>4-7-8 & Meditativ</small></span>
-          <span className="hh-tile-go" aria-hidden="true">›</span>
-        </button>
-        <button type="button" className="hh-quick" onClick={() => setTab('stayfit')}>
-          <span className="hh-badge" style={{ background: 'rgba(52,211,153,.16)', color: '#34D399' }} aria-hidden="true">🥗</span>
-          <span className="hh-quick-text"><strong>Stay Fit &amp; Kalorien</strong><small>Tacho, Foto-Scan &amp; Rezepte</small></span>
-          <span className="hh-tile-go" aria-hidden="true">›</span>
-        </button>
-      </div>
-
-      <TasksCard day={effDay} healthGoals={healthGoals} onGoalsSaved={setHealthGoals} onDataChanged={load} />
-
       {routinesToday.length > 0 && <Card title="openGym Plan heute" sub="Deine Routinen aus dem Plan">
         {routinesToday.map(r => <div key={r.id} className="hh-row">
           <span>{r.name || r.title || 'Routine'}</span>

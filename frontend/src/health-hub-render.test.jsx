@@ -260,6 +260,10 @@ describe('Health Hub renders without the error boundary', () => {
       }
       expect(host.textContent).toContain('Tippe auf Mitte für Monats-Übersicht')
       expect(host.querySelector('.hh-hero-subtiles')).toBeNull()
+      // The duplicate shortcut tiles and the tasks card are gone from Today.
+      expect(host.querySelector('.hh-quickbar')).toBeNull()
+      expect(host.textContent).not.toContain('Aufgaben, Medikamente')
+      expect(host.textContent).not.toContain('Schlafmusik & Wecker')
       const ring = host.querySelector('.hh-tzringbtn')
       expect(ring).toBeTruthy()
       act(() => ring.click())
