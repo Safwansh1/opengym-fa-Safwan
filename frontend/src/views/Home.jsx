@@ -39,7 +39,6 @@ import { DeloadCard } from '../components/DeloadCard.jsx'
 import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
-import { StayFitBuffer } from '../components/StayFitBuffer.jsx'
 import HealthLoop from '../components/HealthLoop.jsx'
 import { aiProgramSheet } from '../components/AiProgramStudio.jsx'
 import { isOn } from '../lib/modules.js'
@@ -270,12 +269,6 @@ export default function Home() {
       </div>}
       <SeasonDeco spot="home-hero" />
     </div>
-
-    {/* Stay Fit · Kaloriendefizit & Ernährungsprotokoll (Health Hub): the full studio right
-        under the plan card, with the live training buffer, the ingredient calculator, the AI
-        photo scan and recipe suggestions. It draws nothing when Health Hub is unreachable or
-        the health module is off, so Start never breaks over it. */}
-    {on('health') && healthHubAvailable({ mobile: MOBILE, user, syncServer, hasCache: hasHealthCache() }) && <StayFitBuffer onOnboarding={() => nav('/health-hub/onboarding')} onOpenFull={() => nav('/health-hub/stayfit')} />}
 
     {/* Monday: Your week; the 1st: Your month (lib/recap.js). Off in Settings → Look & Home. */}
     <RecapHomeCard S={S} />
