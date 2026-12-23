@@ -3100,9 +3100,7 @@ function ConnectionsPage({ status, busy, onSync }) {
 function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, caloriesTarget, onOpenTagesziele, onOpenStayFit, calOpen, setCalOpen, onSelectDay, onOpenMetric, onOpenActivities, onOpenBreathing }) {
   const [calMonth, setCalMonth] = useState(effDay.slice(0, 7))
   const [summary, setSummary] = useState({})
-  const [breathCount, setBreathCount] = useState(0)
   const [breathMinutes, setBreathMinutes] = useState(0)
-  const [wakeTime, setWakeTime] = useState(null)
   useEffect(() => { setCalMonth(effDay.slice(0, 7)) }, [effDay])
   useEffect(() => {
     let alive = true
@@ -3115,29 +3113,11 @@ function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, calories
       .then(d => {
         if (!alive) return
         const todaySessions = (d.sessions || []).filter(s => String(s.started_at).slice(0, 10) === effDay || new Date(s.started_at).toLocaleDateString('en-CA') === effDay)
-        setBreathCount(todaySessions.length)
         setBreathMinutes(todaySessions.reduce((a, s) => a + (num(s.duration_s) != null ? num(s.duration_s) / 60 : num(s.durationMin) || 0), 0))
       }).catch(() => {})
-    getJson(`day-samples?day=${effDay}&metric=sleep_segment`)
-      .then(d => {
-        if (!alive) return
-        const segs = d.samples || []
-        if (segs.length) {
-          const last = segs[segs.length - 1]
-          setWakeTime(new Date(Date.parse(last.at) + (num(last.value2) || 0) * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
-        } else setWakeTime(null)
-      }).catch(() => { if (alive) setWakeTime(null) })
     return () => { alive = false }
   }, [effDay])
 
-  const trainGoal = healthGoals?.trainingMinutes || 60
-  const cloverTiles = [
-    { label: 'Aufstehen', value: row?.wakeTime || wakeTime || '-', sub: 'Ziel 06:00', onClick: () => onOpenMetric('sleep') },
-    { label: 'Trainieren', value: `${fmt(trainingMin)} Min.`, sub: `Ziel ${fmt(trainGoal)} Min.`, onClick: onOpenActivities },
-    { label: 'Aufnahme', value: `${fmt(row?.intakeKcal ?? row?.kcal_in)} kcal`, sub: caloriesTarget ? `≤ ${fmt(caloriesTarget)} kcal` : 'Kalorien heute', onClick: () => onOpenMetric('weight') },
-    { label: 'Entspannung', value: `${breathCount} / 2`, sub: breathCount >= 2 ? 'Im Zeitplan' : 'Atemübungen heute', onClick: onOpenBreathing }
-  ]
-  const subtiles = cloverTiles
   return <section className="hh-hero hh-card">
     <TageszieleCard row={row} achtsamMin={breathMinutes}
       waterGoal={num(healthGoals?.waterMl) || 2000} kcalTarget={caloriesTarget}
@@ -3146,13 +3126,6 @@ function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, calories
         : key === 'water' ? onOpenMetric('water')
         : key === 'mindful' ? onOpenBreathing()
         : onOpenStayFit?.()} />
-    <div className="hh-hero-subtiles">
-      {subtiles.map(t => <button key={t.label} type="button" className="hh-subtile" onClick={t.onClick}>
-        <span className="hh-subtile-label">{t.label}</span>
-        <strong>{t.value}</strong>
-        <span className="hh-subtile-sub">{t.sub}</span>
-      </button>)}
-    </div>
     {calOpen && <CalendarModal month={calMonth} selected={effDay} summary={summary}
       onMonth={setCalMonth} onClose={() => setCalOpen(false)}
       onSelect={d => { onSelectDay(d); setCalOpen(false) }} />}

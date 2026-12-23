@@ -249,6 +249,7 @@ describe('Health Hub renders without the error boundary', () => {
         expect(host.textContent).toContain(label)
       }
       expect(host.textContent).toContain('Tippe auf Mitte für Monats-Übersicht')
+      expect(host.querySelector('.hh-hero-subtiles')).toBeNull()
       const ring = host.querySelector('.hh-tzringbtn')
       expect(ring).toBeTruthy()
       act(() => ring.click())
