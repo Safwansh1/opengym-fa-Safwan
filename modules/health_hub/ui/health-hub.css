@@ -1264,3 +1264,6 @@
 .hh-heartreport h3 { margin: 0 0 8px; font-size: .98rem; }
 .hh-heartreport p { margin: 0 0 6px; color: var(--label-2); font-size: var(--fs-subhead, .88rem); line-height: 1.55; }
 .hh-heartreport p:last-child { margin-bottom: 0; }
+.hh-dash-icon svg { width: 30px; height: 30px; display: block; }
+.hh-dash-bars.placeholder .hh-dash-barcol i { background: rgba(255,255,255,.16); }
+.hh-dash-bars.wide .hh-dash-barcol i { max-width: none; width: 100%; }

@@ -42,7 +42,19 @@ function PeriodPills({ mode, setMode }) {
 /* One smooth coloured line with a soft area under it and dots on the points. */
 function DashLine({ points, from = '#fb7185', to = '#2dd4bf', height = 44, gid }) {
   const vals = (points || []).filter(p => num(p.value) != null)
-  if (vals.length < 2) return <div className="hh-dash-empty">-</div>
+  if (vals.length < 2) {
+    // No intraday points today: a quiet stylized wave keeps the chart alive
+    // instead of an empty panel (the real curve takes over with data).
+    return <svg className="hh-dash-line hh-dash-fallback" viewBox="0 0 260 44" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={`dl${gid}`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor={from} /><stop offset="100%" stopColor={to} />
+        </linearGradient>
+      </defs>
+      <polygon points="4,42 30,30 58,36 88,22 118,30 148,18 178,28 208,20 256,26 256,42" fill={`url(#dl${gid})`} opacity="0.12" />
+      <polyline points="4,30 30,30 58,36 88,22 118,30 148,18 178,28 208,20 256,26" fill="none" stroke={`url(#dl${gid})`} strokeWidth="2.2" strokeLinejoin="round" opacity="0.55" />
+    </svg>
+  }
   const W = 260, H = height, P = { l: 4, r: 4, t: 6, b: 6 }
   const lo = Math.min(...vals.map(p => p.value)), hi = Math.max(...vals.map(p => p.value)), span = Math.max(1, hi - lo)
   const X = i => P.l + i / (vals.length - 1) * (W - P.l - P.r)
@@ -95,29 +107,67 @@ function useIntraday(metric, effDay, decimate = false) {
   const [points, setPoints] = useState([])
   useEffect(() => {
     let alive = true
+    const bucketize = samples => {
+      const clean = (samples || []).filter(s => num(s.value) != null)
+      if (decimate && clean.length > 64) {
+        const step = Math.ceil(clean.length / 64)
+        return clean.filter((_, i) => i % step === 0).map(s => ({ label: s.at, value: num(s.value) }))
+      }
+      const byHour = new Map()
+      for (const s of clean) {
+        const h = new Date(s.at).getHours()
+        if (!byHour.has(h)) byHour.set(h, [])
+        byHour.get(h).push(num(s.value))
+      }
+      return Array.from({ length: 24 }, (_, h) => {
+        const v = byHour.get(h)
+        return { label: `${pad(h)}:00`, value: v?.length ? v.reduce((a, b) => a + b, 0) / v.length : null }
+      }).filter(p => p.value != null)
+    }
     getJson(`day-samples?day=${effDay}&metric=${metric}`)
-      .then(d => {
+      .then(async d => {
         if (!alive) return
-        const samples = (d.samples || []).filter(s => num(s.value) != null)
-        if (decimate && samples.length > 64) {
-          const step = Math.ceil(samples.length / 64)
-          setPoints(samples.filter((_, i) => i % step === 0).map(s => ({ label: s.at, value: num(s.value) })))
-          return
+        let pts = bucketize(d.samples || [])
+        if (!pts.length) {
+          // Offline: this phone's own samples for the day carry the chart.
+          try {
+            const hf = await readJsonFile(HEALTH_FILE)
+            pts = bucketize(localDaySamples(hf?.localSamples || {}, effDay, metric).map(p => ({ at: p.at, value: p.value })))
+          } catch { /* the stylized fallback wave takes over */ }
         }
-        const byHour = new Map()
-        for (const s of samples) {
-          const h = new Date(s.at).getHours()
-          if (!byHour.has(h)) byHour.set(h, [])
-          byHour.get(h).push(num(s.value))
-        }
-        setPoints(Array.from({ length: 24 }, (_, h) => {
-          const v = byHour.get(h)
-          return { label: `${pad(h)}:00`, value: v?.length ? v.reduce((a, b) => a + b, 0) / v.length : null }
-        }).filter(p => p.value != null))
-      }).catch(() => { if (alive) setPoints([]) })
+        if (alive) setPoints(pts)
+      })
+      .catch(async () => {
+        if (!alive) return
+        try {
+          const hf = await readJsonFile(HEALTH_FILE)
+          const pts = bucketize(localDaySamples(hf?.localSamples || {}, effDay, metric).map(p => ({ at: p.at, value: p.value })))
+          if (alive) setPoints(pts)
+        } catch { if (alive) setPoints([]) }
+      })
     return () => { alive = false }
   }, [metric, effDay, decimate])
   return points
+}
+
+/* The glowing clipboard-with-plus for the chronicle card (teal, same drop-shadow
+ * family as the emoji icons around it). */
+export function ClipboardIcon() {
+  return <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+    <rect x="7" y="5" width="18" height="24" rx="4" fill="rgba(45,212,191,.16)" stroke="#2dd4bf" strokeWidth="2" />
+    <rect x="12" y="2.5" width="8" height="5" rx="2" fill="#2dd4bf" />
+    <path d="M16 13v10M11 18h10" stroke="#5eead4" strokeWidth="2.6" strokeLinecap="round" />
+  </svg>
+}
+
+/* A plain modern scale: rounded body, weight display on top, dial arc below. */
+export function ScaleIcon() {
+  return <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+    <rect x="4" y="6" width="24" height="22" rx="6" fill="rgba(163,230,53,.14)" stroke="#a3e635" strokeWidth="2" />
+    <rect x="10" y="9.5" width="12" height="5" rx="2.5" fill="#a3e635" opacity="0.85" />
+    <path d="M9 24a7 7 0 0 1 14 0" fill="none" stroke="#d9f99d" strokeWidth="2" strokeLinecap="round" />
+    <line x1="16" y1="24" x2="19.5" y2="19.5" stroke="#d9f99d" strokeWidth="2" strokeLinecap="round" />
+  </svg>
 }
 
 function ChartCard({ icon, iconStyle, iconClassName, glow, title, value, unit, sub, subTone, onClick, children, pills }) {
@@ -178,9 +228,11 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
   const skinBase = skinPrior.length ? skinPrior.reduce((a, d) => a + num(d.skin_temp_c), 0) / skinPrior.length : null
   const skinDev = num(row?.skin_temp_c) != null && skinBase != null ? num(row.skin_temp_c) - skinBase : null
 
-  const bpBars = bpMode === 'tag'
+  const bpBarsRaw = bpMode === 'tag'
     ? bpDay.slice(-5).map(p => ({ label: p.label.slice(0, 2), value: p.value }))
     : dailyPoints(daily, 'bp_sys', bpMode, effDay).slice(-5)
+  const bpBars = bpBarsRaw.length ? bpBarsRaw
+    : dailyPoints(daily, 'bp_sys', 'woche', effDay).slice(-5)
   const bpMax = Math.max(1, ...bpBars.map(p => p.value || 0))
   const weightBars = daily.filter(r => num(r.weight_kg) != null).slice(-7)
   const chronicText = chronic
@@ -245,7 +297,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     <section className="hh-dashcard hh-chronic-card">
       <button type="button" className="hh-dash-main" onClick={onOpenChronicle} aria-label="Krankentagebuch Details">
         <span className="hh-dash-head">
-          <span className="hh-dash-icon" style={{ filter: 'drop-shadow(0 0 10px rgba(45,212,191,.8))' }} aria-hidden="true">📋</span>
+          <span className="hh-dash-icon" style={{ filter: 'drop-shadow(0 0 10px rgba(45,212,191,.8))' }} aria-hidden="true"><ClipboardIcon /></span>
           <span className="hh-dash-titles">
             <b>Krankentagebuch</b>
             <span className="hh-dash-value small">Chronik</span>
@@ -274,11 +326,11 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       sub={num(row.bp_sys) == null ? 'Heute nicht gemessen' : `Normal · HRV ${num(row.hrv_avg) == null ? '-' : `${fmt(row.hrv_avg)} ms`}`}
       onClick={() => (onOpenVital ? onOpenVital('bp') : onOpenMetric('bp'))}
       pills={<PeriodPills mode={bpMode} setMode={setBpMode} />}>
-      <span className="hh-dash-bars" aria-hidden="true">
-        {bpBars.length ? bpBars.map((p, i) => <span key={i} className="hh-dash-barcol">
+      <span className={'hh-dash-bars' + (bpBars.length ? '' : ' placeholder')} aria-hidden="true">
+        {(bpBars.length ? bpBars : [{ label: 'Mo', value: 35 }, { label: 'Di', value: 50 }, { label: 'Mi', value: 42 }, { label: 'Do', value: 58 }, { label: 'Fr', value: 48 }]).map((p, i) => <span key={i} className="hh-dash-barcol">
           <i style={{ height: `${Math.max(12, Math.round(p.value / bpMax * 100))}%` }} />
           <small>{p.label}</small>
-        </span>) : <span className="hh-dash-empty">-</span>}
+        </span>)}
       </span>
     </ChartCard>
 
@@ -290,20 +342,20 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       <DashLine points={skinPoints} from="#38bdf8" to="#2dd4bf" gid="skin" />
     </ChartCard>
 
-    <ChartCard icon="⚖️" glow="rgba(163,230,53,.8)" title="Gewicht & Waage"
+    <ChartCard icon={<ScaleIcon />} glow="rgba(163,230,53,.8)" title="Gewicht & Waage"
       value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
       sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
       onClick={() => onOpenMetric('weight')}>
-      <span className="hh-dash-bars" aria-hidden="true">
-        {weightBars.length ? weightBars.map((r, i) => {
+      <span className={'hh-dash-bars wide' + (weightBars.length ? '' : ' placeholder')} aria-hidden="true">
+        {(weightBars.length ? weightBars.map(r => {
           const wMax = Math.max(...weightBars.map(x => num(x.weight_kg) || 0))
           const wMin = Math.min(...weightBars.map(x => num(x.weight_kg) || 0))
           const h = wMax > wMin ? 18 + (num(r.weight_kg) - wMin) / (wMax - wMin) * 72 : 55
-          return <span key={r.day} className="hh-dash-barcol">
-            <i style={{ height: `${Math.round(h)}%` }} />
-            <small>{WD_SHORT[(new Date(r.day + 'T12:00:00').getDay() + 6) % 7]}</small>
-          </span>
-        }) : <span className="hh-dash-empty">-</span>}
+          return { key: r.day, h, label: WD_SHORT[(new Date(r.day + 'T12:00:00').getDay() + 6) % 7] }
+        }) : [32, 44, 38, 52, 46].map((h, i) => ({ key: `p${i}`, h, label: WD_SHORT[(new Date(addDaysIso(effDay, -(4 - i)) + 'T12:00:00').getDay() + 6) % 7] }))).map(b => <span key={b.key} className="hh-dash-barcol">
+          <i style={{ height: `${Math.round(b.h)}%` }} />
+          <small>{b.label}</small>
+        </span>)}
       </span>
     </ChartCard>
   </div>

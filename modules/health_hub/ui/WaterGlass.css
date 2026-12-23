@@ -32,6 +32,14 @@
   background: linear-gradient(180deg, rgba(56,189,248,.55), rgba(2,132,199,.85));
   transition: height .35s ease;
 }
+.hh-waterwave {
+  position: absolute; top: -7px; left: 0; width: 200%; height: 12px; display: block;
+  animation: hh-waveslide 2.6s linear infinite;
+}
+@keyframes hh-waveslide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
 .hh-watertankpct {
   position: absolute; top: 8px; right: 10px;
   font-size: .8rem; font-weight: 800; color: #7dd3fc; font-variant-numeric: tabular-nums;

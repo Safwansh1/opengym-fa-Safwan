@@ -166,6 +166,10 @@ describe('Health Hub renders without the error boundary', () => {
       act(() => heartCard.querySelector('.hh-dash-main').click())
       await act(async () => {})
       expect(host.textContent).toContain('Herzfrequenz & EKG')
+      // Full-page detail: hub header, tabs and status pill are gone.
+      expect(host.querySelector('.hh-health-head')).toBeNull()
+      expect(host.querySelector('.hh-tabs')).toBeNull()
+      expect(host.querySelector('.hh-statuspill')).toBeNull()
       expect(host.textContent).toContain('Automatischer Zeitraum')
       expect(host.textContent).toContain('DURCHSCHNITT')
       expect(host.textContent).toContain('BEREICH (MIN / MAX)')
@@ -175,6 +179,7 @@ describe('Health Hub renders without the error boundary', () => {
       expect(host.textContent).toContain('Jahresübersicht (Jan–Dez)')
       act(() => { [...host.querySelectorAll('button')].find(b => b.textContent.includes('Zurück')).click() })
       await act(async () => {})
+      expect(host.querySelector('.hh-health-head')).toBeTruthy()
       expect(host.textContent).toContain('Gesundes Leben · Tagesziele')
     } finally { OVERVIEW.daily = prevDaily }
   })

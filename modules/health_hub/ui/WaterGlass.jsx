@@ -37,7 +37,12 @@ export default function WaterGlass({ ml = 0, goalMl = 2000, onAdd }) {
         </svg>
       </button>
       <div className="hh-watertank" role="img" aria-label={`${Math.round(pct * 100)} Prozent, ${amount} von ${goal} ml`}>
-        <div className="hh-watertankfill" style={{ height: `${pct * 100}%` }} />
+        <div className="hh-watertankfill" style={{ height: `${pct * 100}%` }}>
+          {pct > 0 && <svg className="hh-waterwave" viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 7 Q15 2 30 7 T60 7 T90 7 T120 7 T150 7 T180 7 T210 7 T240 7 V12 H0 Z" fill="rgba(125,211,252,.75)" />
+            <path d="M0 8 Q15 4 30 8 T60 8 T90 8 T120 8 T150 8 T180 8 T210 8 T240 8 V12 H0 Z" fill="rgba(56,189,248,.45)" />
+          </svg>}
+        </div>
         <span className="hh-watertankpct">{Math.round(pct * 100)}%</span>
       </div>
     </div>

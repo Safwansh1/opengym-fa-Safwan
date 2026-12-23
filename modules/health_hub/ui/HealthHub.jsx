@@ -4551,11 +4551,15 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     { key: 'spo2_avg', label: 'SpO2', unit: ' %', digits: 0, color: 'var(--teal)' }
   ]
 
+  // A detail page is a full page of its own: the hub header, tabs and status
+  // line step aside completely while one is open.
+  const detailOpen = tageszieleOpen || !!vitalView || !!selMetric
   return <div className="health-hub">
     {tab === 'account' ? <KontoCenter overview={overview} status={status} error={error} refreshKey={breathKey} coreUser={coreUser} coreLang={coreLang} coreUnit={coreUnit}
       goalForm={goalForm} setGoalForm={setGoalForm} onSaveGoals={saveGoals} busy={busy} onSync={syncNow}
       onOpenManual={openManual} onOpenEntry={openEntry} onExport={exportData} breathDesign={breathDesign} onBreathDesign={changeBreathDesign}
       onOpenBreathing={() => setTab('breathing')} onOpenData={() => setTab('data')} today={today} /> : <>
+    {!detailOpen && <>
     <div className="hh-health-head">
       <div className="hh-titleblock">
         <div className="hh-titleline">
@@ -4573,13 +4577,14 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       </div>
     </div>
     <Tabs value={tab} onChange={setTab} />
+    </>}
 
     {/* A section-level boundary: a bad render in one tab shows the fallback instead of
         blanking the whole Health Hub, and switching tabs mounts a fresh one (key). */}
     <ErrorBoundary key={tab}>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
-    <div className="hh-statuspill" role="status">
+    {!detailOpen && <div className="hh-statuspill" role="status">
       <span className={'hh-statusdot' + (cacheInfo || offlineEmpty ? ' warn' : '')} aria-hidden="true" />
       <span className="hh-statustext">{cacheInfo
         ? cacheInfo.local
@@ -4589,8 +4594,8 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           ? 'Offline · keine lokalen Daten vorhanden'
           : 'Verbunden · Server aktuell'}</span>
       <button type="button" className="hh-statussync" onClick={syncNow} disabled={!!busy}>{busy ? '…' : 'Sync'}</button>
-    </div>
-    {!overview && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
+    </div>}
+    {!overview && !detailOpen && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
     {overview && tab === 'today' && (vitalView === 'heart' ? <HeartEkgDetail effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
       : vitalView ? <VitalDetail metricKey={vitalView} effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
