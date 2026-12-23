@@ -13,6 +13,7 @@ import { loadHealth, onHealthChange } from '../lib/health-sync.js'
 import { readHealthCache } from '../lib/health-cache.js'
 import { stressBand } from '../lib/stress-estimate.js'
 import { durationMinOf } from '../lib/workout-date.js'
+import { effectiveRoutines } from '../lib/history.js'
 import { fmtNum, fmtDur, isoOf } from '../lib/format.js'
 import { t, dateLocale } from '../lib/i18n.js'
 
@@ -24,9 +25,28 @@ const addDaysIso = (day, n) => {
 }
 const fmtMin = m => (m == null ? '-' : `${fmtNum(Math.round(m))} ${t('min')}`)
 
+/** Today's planned training from the core plan (week schedule, queue, KI programme):
+ * at a training day the goal is that session's expected length (its last logged
+ * duration, else ~8 min per exercise); a rest day keeps a third of the usual goal,
+ * so the focus there is recovery and movement through steps. */
+export function trainPlanForDay(S, day) {
+  let routines = []
+  try { routines = effectiveRoutines(S || {}, day) } catch { routines = [] }
+  let planned = 0
+  for (const r of routines) {
+    const last = [...(S?.workouts || [])].reverse()
+      .find(w => w.routineId === r.id || (Array.isArray(w.routineIds) && w.routineIds.includes(r.id)))
+    planned += last ? durationMinOf(last) : Math.max(20, (r.ex?.length || 0) * 8)
+  }
+  return { isTrainingDay: routines.length > 0, plannedMin: Math.round(planned) }
+}
+
 /** Today's loop figures from local samples, the server cache stand and the core
- * document (workouts, weigh-ins). Pure: the component only loads and renders. */
-export function healthLoopModel({ samples = {}, cachedOverview = null, workouts = [], bodyweight = [], today }) {
+ * document (workouts, weigh-ins). Pure: the component only loads and renders.
+ * `plan` comes from trainPlanForDay: at rest the training goal drops to a third,
+ * and the movement goal always follows the steps goal (100 steps ≈ 1 minute of
+ * everyday movement, so the steps goal is the movement goal in minutes). */
+export function healthLoopModel({ samples = {}, cachedOverview = null, workouts = [], bodyweight = [], today, plan = null }) {
   const weekFrom = addDaysIso(today, -27)
   const localRows = buildLocalOverview(samples, { from: weekFrom, to: today }).daily
   const cacheRows = (cachedOverview?.daily || []).filter(r => r.day >= weekFrom && r.day <= today)
@@ -40,10 +60,11 @@ export function healthLoopModel({ samples = {}, cachedOverview = null, workouts 
     const day = addDaysIso(today, -i)
     weekTrain.push(workouts.filter(w => w.d === day).reduce((s, w) => s + durationMinOf(w), 0))
   }
-  // Standing hours: the distinct local hours carrying a heart-rate sample today
-  // (the same reading the Health hero's Stehen ring uses).
-  const standHours = new Set(Object.values(samples || {})
-    .filter(s => s?.metric === 'heart_rate')
+  // Standing up: how often the person got up and moved today — the distinct hours
+  // carrying step intervals or heart-rate samples (Huawei's stand count, goal 12x),
+  // not the wake-up time from sleep.
+  const standCount = new Set(Object.values(samples || {})
+    .filter(s => s?.metric === 'heart_rate' || s?.metric === 'steps')
     .map(s => Date.parse(s.start_at || ''))
     .filter(t => Number.isFinite(t) && isoOf(new Date(t)) === today)
     .map(t => new Date(t).getHours())).size || null
@@ -59,8 +80,18 @@ export function healthLoopModel({ samples = {}, cachedOverview = null, workouts 
   const lastBw = bodyweight.length ? num(bodyweight[bodyweight.length - 1].w) : null
 
   const stepsGoal = num(goals.stepsDaily) || 10000
-  const trainGoal = num(goals.trainingMinutes) || 60
+  const usualTrainGoal = num(goals.trainingMinutes) || 60
+  const trainGoal = plan?.isTrainingDay
+    ? (plan.plannedMin > 0 ? plan.plannedMin : usualTrainGoal)
+    : Math.max(10, Math.round(usualTrainGoal / 3))
   const standGoal = num(goals.standingHours) || 12
+  const stepsNow = num(row.steps) || 0
+  const activeKcal = num(row.active_kcal)
+  // Movement minutes: 100 steps ≈ 1 minute of everyday movement; active kilocalories
+  // beyond what the steps themselves explain (≈0.07 kcal per step) add ≈1 min per
+  // 5 kcal of non-step activity (cycling, stairs), so the ring fills by walking too.
+  const moveMin = Math.round((stepsNow / 100 + Math.max(0, (activeKcal || 0) - stepsNow * 0.07) / 5) * 10) / 10
+  const moveGoalMin = stepsGoal / 100
   return {
     rows,
     row,
@@ -68,10 +99,12 @@ export function healthLoopModel({ samples = {}, cachedOverview = null, workouts 
     stepsGoal,
     trainMin: weekTrain[6] || 0,
     trainGoal,
+    isTrainingDay: !!plan?.isTrainingDay,
     weekTrain,
-    activeKcal: num(row.active_kcal),
-    activeGoal: num(goals.activeKcal) || 700,
-    standHours,
+    activeKcal,
+    moveMin,
+    moveGoalMin,
+    standCount,
     standGoal,
     sleepMin: num(row.sleep_min),
     sleepScore,
@@ -93,8 +126,8 @@ function LoopRings({ model }) {
   const rings = [
     { key: 'steps', color: '#35c26e', pct: model.stepsGoal ? (model.steps || 0) / model.stepsGoal : 0 },
     { key: 'train', color: '#f59e0b', pct: model.trainGoal ? model.trainMin / model.trainGoal : 0 },
-    { key: 'move', color: '#22b8cf', pct: model.activeGoal ? (model.activeKcal || 0) / model.activeGoal : 0 },
-    { key: 'stand', color: '#a78bfa', pct: model.standGoal ? (model.standHours || 0) / model.standGoal : 0 }
+    { key: 'move', color: '#22b8cf', pct: model.moveGoalMin ? model.moveMin / model.moveGoalMin : 0 },
+    { key: 'stand', color: '#a78bfa', pct: model.standGoal ? (model.standCount || 0) / model.standGoal : 0 }
   ]
   const R = [84, 68, 52, 38]
   return <svg className="hl-ringsvg" viewBox="0 0 200 200" role="img" aria-label={t('Vital centre / Health Loop')}>
@@ -131,7 +164,8 @@ export default function HealthLoop({ S, onOpenMetric }) {
     cachedOverview: readHealthCache()?.overview || null,
     workouts: S?.workouts || [],
     bodyweight: S?.bodyweight || [],
-    today: todayStr
+    today: todayStr,
+    plan: trainPlanForDay(S, todayStr)
   })), [samples, S, todayStr])
 
   if (!model?.hasData) return null
@@ -145,8 +179,8 @@ export default function HealthLoop({ S, onOpenMetric }) {
   const boxes = [
     { key: 'steps', icon: 'footsteps', color: '#35c26e', label: t('Steps'), value: model.steps == null ? '-' : fmtNum(model.steps), onClick: () => open('steps') },
     { key: 'train', icon: 'dumbbell', color: '#f59e0b', label: t('Training'), value: fmtMin(model.trainMin), onClick: openStats },
-    { key: 'move', icon: 'flame', color: '#22b8cf', label: t('Move'), value: model.activeKcal == null ? '-' : `${fmtNum(Math.round(model.activeKcal))} kcal`, onClick: () => open('steps') },
-    { key: 'stand', icon: 'person', color: '#a78bfa', label: t('Standing'), value: model.standHours == null ? '-' : `${fmtNum(model.standHours)} ${t('hours')}`, onClick: () => open('heart_rate') }
+    { key: 'move', icon: 'flame', color: '#22b8cf', label: t('Move'), value: `${fmtNum(Math.round(model.moveMin))} ${t('min')}`, onClick: () => open('steps') },
+    { key: 'stand', icon: 'person', color: '#a78bfa', label: t('Standing'), value: model.standCount == null ? '-' : `${fmtNum(model.standCount)}×`, onClick: () => open('heart_rate') }
   ]
   return <section className="hl" aria-label={t('Vital centre / Health Loop')}>
     <div className="card hl-main">

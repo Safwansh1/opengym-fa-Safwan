@@ -6,7 +6,7 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import HealthLoop, { healthLoopModel } from './HealthLoop.jsx'
+import HealthLoop, { healthLoopModel, trainPlanForDay } from './HealthLoop.jsx'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -69,12 +69,40 @@ describe('healthLoopModel', () => {
     expect(m.trainMin).toBe(73)
     expect(m.weekTrain).toHaveLength(7)
     expect(m.activeKcal).toBe(738)
-    expect(m.standHours).toBe(3)
+    // Standing counts the hours with steps or pulse (8,9,13,18,19), goal 12x.
+    expect(m.standCount).toBe(5)
+    expect(m.standGoal).toBe(12)
+    // Movement: 100 steps ≈ 1 min; the steps goal sets the movement goal.
+    expect(m.moveMin).toBe(110)
+    expect(m.moveGoalMin).toBe(100)
+    // No plan passed: a rest day keeps a third of the usual training goal.
+    expect(m.trainGoal).toBe(20)
+    expect(m.isTrainingDay).toBe(false)
     expect(m.sleepMin).toBe(294)
     expect(m.sleepScore).toBe(61)
     expect(m.weightKg).toBe(116.2)
     expect(m.weightGoal).toBe(114)
     expect(m.hasData).toBe(true)
+  })
+
+  it('a training day takes its goal from the plan, a rest day keeps a third', () => {
+    const rest = healthLoopModel({ samples, cachedOverview, workouts: S.workouts, bodyweight: S.bodyweight, today: TODAY })
+    const planned = healthLoopModel({ samples, cachedOverview, workouts: S.workouts, bodyweight: S.bodyweight, today: TODAY, plan: { isTrainingDay: true, plannedMin: 45 } })
+    expect(rest.trainGoal).toBe(20)
+    expect(planned.trainGoal).toBe(45)
+    expect(planned.isTrainingDay).toBe(true)
+  })
+
+  it('trainPlanForDay reads the week plan and the routine\u2019s last duration', () => {
+    const wd = new Date().getDay()
+    const withPlan = {
+      routines: [{ id: 'r1', name: 'KI Plan', ex: [{ id: '1' }, { id: '2' }] }],
+      week: { [wd]: ['r1'] },
+      dayPlan: {},
+      workouts: [{ routineId: 'r1', d: '2026-12-20', start: 0, end: 50 * 60000 }]
+    }
+    expect(trainPlanForDay(withPlan, TODAY)).toEqual({ isTrainingDay: true, plannedMin: 50 })
+    expect(trainPlanForDay({ routines: [], week: {}, workouts: [] }, TODAY)).toEqual({ isTrainingDay: false, plannedMin: 0 })
   })
 
   it('has no data without samples, cache or workouts', () => {
@@ -93,7 +121,8 @@ describe('HealthLoop on Start', () => {
     expect(host.querySelectorAll('.hl-box')).toHaveLength(4)
     expect(host.querySelector('[data-icon="footsteps"]')).toBeTruthy()
     expect(host.textContent).toContain('73 min')
-    expect(host.textContent).toContain('738 kcal')
+    expect(host.textContent).toContain('110 min')
+    expect(host.textContent).toContain('5×')
     expect(host.textContent).toContain('Heart rate & stress')
     expect(host.textContent).toContain('Stress 44')
     expect(host.textContent).toContain('Sleep & recovery')
