@@ -1,0 +1,541 @@
+/* Interactive vital detail views (Health -> Heute dashboard cards): the
+ * Herzfrequenz & EKG page with its scrubbable chart, KPI cards, year overview
+ * and AI report, plus the same treatment for sleep, SpO2, blood pressure, skin
+ * temperature and weight. One shared ScrubChart drives the lime guide line and
+ * the live info line (label · value · min/max) for mouse and touch alike. */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { healthHubGet } from '../../../frontend/src/lib/healthhub-api.js'
+import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
+import { HEALTH_FILE } from '../../../frontend/src/lib/health-sync.js'
+import { localDaySamples, localMetricPoints, mergeMetricPoints } from '../../../frontend/src/lib/health-local.js'
+import { isoOf } from '../../../frontend/src/lib/format.js'
+import { runDeviceHealthAi } from '../../../frontend/src/lib/health-ai-device.js'
+
+const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
+const fmt = (v, digits = 0) => (num(v) == null ? '-' : Number(v).toLocaleString(undefined, { maximumFractionDigits: digits }))
+const pad = n => String(n).padStart(2, '0')
+const addDaysIso = (day, n) => {
+  const d = new Date(day + 'T12:00:00')
+  d.setDate(d.getDate() + n)
+  return isoOf(d)
+}
+const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+function apiBase() {
+  const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
+  return (p.slice(0, p.lastIndexOf('/') + 1) || '/').replace(/\/$/, '')
+}
+const getJson = path => healthHubGet(path, { apiBase: apiBase() })
+async function loadLocalSamples() {
+  try {
+    const hf = await readJsonFile(HEALTH_FILE)
+    return hf?.localSamples || {}
+  } catch { return {} }
+}
+
+/* One scrubbable chart: line or bars, dashed lime guide line following the
+ * pointer/finger, the active point highlighted, live info line above it. */
+export function ScrubChart({ points, type = 'line', color = '#fb4d6d', activeColor = '#a3e635', formatValue, liveInfo, xTicks, height = 170 }) {
+  const ref = useRef(null)
+  const [idx, setIdx] = useState(null)
+  const vals = (points || []).filter(p => num(p.value) != null)
+  useEffect(() => { setIdx(vals.length ? vals.length - 1 : null) }, [points])
+  if (!vals.length) return <div className="hh-empty-chart">Keine Daten in diesem Zeitraum</div>
+  const W = 320, H = height, P = { l: 34, r: 8, t: 12, b: 24 }
+  const lo = Math.min(...vals.map(p => p.value)), hi = Math.max(...vals.map(p => p.value))
+  const padY = Math.max(1, (hi - lo) * 0.12)
+  const y0 = lo - padY, y1 = hi + padY
+  const X = i => P.l + i / Math.max(1, vals.length - 1) * (W - P.l - P.r)
+  const Y = v => P.t + (1 - (v - y0) / (y1 - y0)) * (H - P.t - P.b)
+  const active = idx != null && vals[idx] ? idx : vals.length - 1
+  const pickAt = clientX => {
+    const el = ref.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+    const px = P.l + frac * (W - P.l - P.r)
+    let best = 0, bd = Infinity
+    vals.forEach((_, i) => { const d = Math.abs(X(i) - px); if (d < bd) { bd = d; best = i } })
+    setIdx(best)
+  }
+  const info = liveInfo ? liveInfo(vals[active]) : null
+  const slotW = (W - P.l - P.r) / vals.length
+  return <div>
+    {info && <div className="hh-livebar" role="status">
+      <span className="hh-livebar-left">{info.left}</span>
+      <b>{info.center}</b>
+      <span className="hh-livebar-right">{info.right}</span>
+    </div>}
+    <div ref={ref} className="hh-scrubwrap" style={{ touchAction: 'none' }}
+      onPointerDown={e => pickAt(e.clientX)}
+      onPointerMove={e => { if (e.buttons || e.pointerType === 'touch') pickAt(e.clientX) }}
+      onMouseMove={e => pickAt(e.clientX)}>
+      <svg className="hh-scrubchart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Verlauf">
+        {[0, 0.5, 1].map(f => {
+          const y = P.t + f * (H - P.t - P.b)
+          const v = y1 - f * (y1 - y0)
+          return <g key={f}>
+            <line x1={P.l} x2={W - P.r} y1={y} y2={y} stroke="rgba(255,255,255,.09)" strokeDasharray="3 4" />
+            <text x={P.l - 5} y={y + 3} textAnchor="end" fontSize="9" fill="#8b98ad">{formatValue ? formatValue(v, true) : Math.round(v)}</text>
+          </g>
+        })}
+        {type === 'bars' ? vals.map((p, i) => {
+          const bw = Math.max(3, slotW * 0.62)
+          const y = Y(p.value)
+          return <rect key={i} x={X(i) - bw / 2} y={y} width={bw} height={Math.max(2, P.t + (H - P.t - P.b) - y)} rx="3"
+            fill={i === active ? activeColor : color} opacity={i === active ? 1 : 0.88} />
+        }) : <>
+          <polyline points={vals.map((p, i) => `${X(i)},${Y(p.value)}`).join(' ')} fill="none" stroke={color} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx={X(active)} cy={Y(vals[active].value)} r="4.5" fill={activeColor} stroke="#0b0e14" strokeWidth="1.5" />
+        </>}
+        <line x1={X(active)} x2={X(active)} y1={P.t} y2={H - P.b} stroke={activeColor} strokeWidth="1.6" strokeDasharray="3 3" />
+        {type === 'bars' && <circle cx={X(active)} cy={Y(vals[active].value)} r="4.5" fill={activeColor} stroke="#0b0e14" strokeWidth="1.5" />}
+        {(xTicks || vals.filter((_, i) => i === 0 || i === vals.length - 1 || (xTicks && xTicks.includes(i)))).map((p, j) => {
+          const i = vals.indexOf(p)
+          return <text key={i} x={X(i)} y={H - 6} textAnchor="middle" fontSize="9" fill="#8b98ad">{p.label}</text>
+        })}
+      </svg>
+    </div>
+  </div>
+}
+
+function DetailHead({ icon, title, sub, onClose }) {
+  return <div className="hh-vitalhead">
+    <span className="hh-dash-icon hh-vitalhead-icon" aria-hidden="true">{icon}</span>
+    <div className="hh-vitalhead-titles">
+      <h2>{title}</h2>
+      <small>{sub}</small>
+    </div>
+    <button type="button" className="hh-btn secondary hh-backbtn" onClick={onClose}>× Zurück</button>
+  </div>
+}
+
+function PeriodBar({ mode, setMode, withHalf = false }) {
+  const periods = [['tag', 'Tag'], ['woche', 'Woche'], ['monat', 'Monat'], ...(withHalf ? [['halb', '6 Mon.']] : []), ['jahr', 'Jahr']]
+  return <div className="hh-periodbar">
+    <div className="hh-range" role="group" aria-label="Zeitraum">
+      {periods.map(([id, label]) =>
+        <button key={id} type="button" className={'hh-pill' + (mode === id ? ' on' : '')}
+          aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>)}
+    </div>
+  </div>
+}
+
+function KpiCards({ avgLabel, avgValue, min, max, unit }) {
+  return <div className="hh-kpis">
+    <div className="hh-kpi">
+      <span>{avgLabel}</span>
+      <b>{avgValue}{unit ? ` ${unit}` : ''}</b>
+    </div>
+    <div className="hh-kpi">
+      <span>BEREICH (MIN / MAX)</span>
+      <b className="lime">{min} – {max}{unit ? ` ${unit}` : ''}</b>
+    </div>
+  </div>
+}
+
+const mondayOf = day => addDaysIso(day, -((new Date(day + 'T12:00:00').getDay() + 6) % 7))
+
+/* Rule-based heart report (always available, also offline); the device AI gets
+ * a short attempt first and only enhances it when a BYOK key answers in time. */
+export function heartReportLines({ avg, min, max, firstAvg, secondAvg, peakLabel, restingAvg, sleepMin }) {
+  const lines = []
+  if (avg != null) {
+    lines.push(avg <= 60 ? `Dein Durchschnittspuls liegt mit ${fmt(avg)} bpm im ruhigen Bereich.`
+      : avg <= 80 ? `Dein Durchschnittspuls von ${fmt(avg)} bpm liegt im gesunden Mittelfeld.`
+      : `Dein Durchschnittspuls von ${fmt(avg)} bpm ist eher hoch – Erholung und Schlaf helfen jetzt am meisten.`)
+  }
+  if (firstAvg != null && secondAvg != null) {
+    const d = secondAvg - firstAvg
+    lines.push(Math.abs(d) < 2 ? 'Die zweite Zeitraumhälfte bleibt stabil zum Start.'
+      : d > 0 ? `Zum Zeitraumende steigt der Puls um rund ${fmt(d)} bpm an.`
+      : `Zum Zeitraumende sinkt der Puls um rund ${fmt(Math.abs(d))} bpm – ein gutes Erholungszeichen.`)
+  }
+  if (peakLabel && max != null) lines.push(`Die höchste Belastung siehst du bei ${peakLabel} (${fmt(max)} bpm).`)
+  if (restingAvg != null) lines.push(`Dein Ruhepuls liegt bei etwa ${fmt(restingAvg)} bpm.`)
+  if (sleepMin != null && num(sleepMin) < 360) lines.push('Mit mehr Schlaf sinkt der Ruhepuls meist spürbar.')
+  if (!lines.length) lines.push('Für diesen Zeitraum liegen noch keine Pulswerte vor.')
+  lines.push(avg != null && avg > 85 ? 'Tipp: plane heute eine ruhige Einheit oder einen Spaziergang statt hartem Training.'
+    : 'Tipp: halte deine Schlafenszeit regelmäßig, das stabilisiert den Puls am meisten.')
+  return lines
+}
+
+export function HeartEkgDetail({ effDay, today, daily = [], onClose }) {
+  const [mode, setMode] = useState('tag')
+  const [points, setPoints] = useState([])
+  const [aiText, setAiText] = useState(null)
+
+  const period = useMemo(() => {
+    if (mode === 'tag') return { from: effDay, to: effDay }
+    if (mode === 'woche') { const from = mondayOf(effDay); return { from, to: addDaysIso(from, 6) } }
+    if (mode === 'monat') return { from: `${effDay.slice(0, 7)}-01`, to: effDay }
+    return { from: `${effDay.slice(0, 4)}-01-01`, to: effDay }
+  }, [mode, effDay])
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        if (mode === 'tag') {
+          const [d, samples] = await Promise.all([
+            getJson(`day-samples?day=${effDay}&metric=heart_rate`).catch(() => ({ samples: [] })),
+            loadLocalSamples()
+          ])
+          if (!alive) return
+          const merged = mergeMetricPoints(d.samples || [], localDaySamples(samples, effDay, 'heart_rate'))
+          const byHour = new Map()
+          for (const s of merged) {
+            const h = new Date(s.at).getHours()
+            if (!byHour.has(h)) byHour.set(h, [])
+            byHour.get(h).push(num(s.value))
+          }
+          const all = merged.map(s => num(s.value)).filter(v => v != null)
+          const dayMin = all.length ? Math.min(...all) : null, dayMax = all.length ? Math.max(...all) : null
+          const step = Math.max(1, Math.ceil(merged.length / 96))
+          const pts = merged.filter((_, i) => i % step === 0 || i === merged.length - 1).map(s => {
+            const h = new Date(s.at).getHours()
+            const hv = byHour.get(h) || []
+            return {
+              label: `${pad(h)}:${pad(new Date(s.at).getMinutes())}`,
+              hourLabel: `${pad(h)}:00`,
+              value: num(s.value),
+              min: hv.length ? Math.min(...hv) : num(s.value),
+              max: hv.length ? Math.max(...hv) : num(s.value)
+            }
+          })
+          setPoints(pts)
+          if (alive) setAiText(null)
+          return
+        }
+        const [d, samples] = await Promise.all([
+          getJson(`metrics/heart_rate?samples=1&from=${period.from}&to=${period.to}`).catch(() => ({ points: [] })),
+          loadLocalSamples()
+        ])
+        if (!alive) return
+        const merged = mergeMetricPoints(d.points || [], localMetricPoints(samples, 'heart_rate', { from: period.from, to: period.to }))
+        const byDay = new Map()
+        for (const p of merged) {
+          if (!byDay.has(p.day)) byDay.set(p.day, [])
+          byDay.get(p.day).push(num(p.value))
+        }
+        let pts = []
+        if (mode === 'woche') {
+          pts = Array.from({ length: 7 }, (_, i) => {
+            const day = addDaysIso(period.from, i)
+            const vals = (byDay.get(day) || []).filter(v => v != null)
+            return { label: WD[i], day, value: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null, min: vals.length ? Math.min(...vals) : null, max: vals.length ? Math.max(...vals) : null }
+          }).filter(p => p.value != null)
+        } else if (mode === 'monat') {
+          pts = [...byDay.entries()].sort().map(([day, vals0]) => {
+            const vals = vals0.filter(v => v != null)
+            return { label: `${Number(day.slice(8))}.`, day, value: vals.reduce((a, b) => a + b, 0) / vals.length, min: Math.min(...vals), max: Math.max(...vals) }
+          })
+        } else {
+          pts = Array.from({ length: 12 }, (_, i) => {
+            const key = `${effDay.slice(0, 4)}-${pad(i + 1)}`
+            const vals = [...byDay.entries()].filter(([d]) => d.startsWith(key)).flatMap(([, v]) => v).filter(v => v != null)
+            if (!vals.length) return { label: MONTHS[i], value: null, min: null, max: null }
+            return { label: MONTHS[i], value: vals.reduce((a, b) => a + b, 0) / vals.length, min: Math.min(...vals), max: Math.max(...vals) }
+          }).filter(p => p.value != null)
+        }
+        setPoints(pts)
+        setAiText(null)
+      } catch { if (alive) setPoints([]) }
+    })()
+    return () => { alive = false }
+  }, [mode, effDay, period.from, period.to])
+
+  const stats = useMemo(() => {
+    if (!points.length) return { avg: null, min: null, max: null }
+    const vals = points.map(p => p.value)
+    const half = Math.floor(vals.length / 2) || 1
+    return {
+      avg: vals.reduce((a, b) => a + b, 0) / vals.length,
+      min: Math.min(...vals.map(p => p.min ?? p.value)),
+      max: Math.max(...vals.map(p => p.max ?? p.value)),
+      firstAvg: vals.slice(0, half).reduce((a, b) => a + b, 0) / half,
+      secondAvg: vals.slice(half).reduce((a, b) => a + b, 0) / Math.max(1, vals.length - half),
+      peak: points.reduce((a, p) => (p.value > (a?.value ?? -1) ? p : a), null)
+    }
+  }, [points])
+
+  const restingAvg = useMemo(() => {
+    const vals = daily.filter(r => r.day >= period.from && r.day <= period.to && num(r.resting_hr) != null).map(r => num(r.resting_hr))
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+  }, [daily, period.from, period.to])
+  const sleepAvg = useMemo(() => {
+    const vals = daily.filter(r => r.day >= period.from && r.day <= period.to && num(r.sleep_min) != null).map(r => num(r.sleep_min))
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
+  }, [daily, period.from, period.to])
+
+  const ruleLines = useMemo(() => heartReportLines({
+    avg: stats.avg, min: stats.min, max: stats.max,
+    firstAvg: stats.firstAvg, secondAvg: stats.secondAvg,
+    peakLabel: stats.peak?.label, restingAvg, sleepMin: sleepAvg
+  }), [stats, restingAvg, sleepAvg])
+
+  useEffect(() => {
+    if (!points.length) return
+    let alive = true
+    const payload = {
+      zeitraum: mode, durchschnitt_bpm: Math.round(stats.avg), bereich: [Math.round(stats.min), Math.round(stats.max)],
+      ruhepuls: restingAvg != null ? Math.round(restingAvg) : null,
+      trend: stats.firstAvg != null && stats.secondAvg != null ? Math.round(stats.secondAvg - stats.firstAvg) : null
+    }
+    const attempt = (async () => {
+      const text = await Promise.race([
+        runDeviceHealthAi({
+          system: 'Du bist der openGym Herz-Coach. Antworte auf Deutsch, kurz und verständlich, ohne Diagnose.',
+          instruction: 'Fasse die Herzfrequenz-Werte des Zeitraums in 2 bis 3 Sätzen zusammen (Trend, Belastungsspitzen, Erholung) und gib einen kurzen praktischen Tipp. Nur die Pulsdaten nutzen.',
+          payload, maxTokens: 400
+        }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 9000))
+      ]).catch(() => null)
+      if (alive && text) setAiText(String(text).slice(0, 700))
+    })()
+    return () => { alive = false }
+  }, [mode, points.length])
+
+  const chartTitle = mode === 'tag' ? '24-Stunden EKG / Verlauf (0–24h)'
+    : mode === 'woche' ? 'Wochenbericht · Durchschnitt & Min/Max'
+    : mode === 'monat' ? `${new Date(period.from + 'T12:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' })} · ${points.length} Tage (automatisch)`
+    : 'Jahresbericht · 12 Monate (Jan–Dez)'
+  const rangeBadge = mode === 'tag' ? '24h' : mode === 'woche' ? 'Mo–So' : mode === 'monat' ? `${points.length} Tage` : '12M'
+  const monthAvgs = mode === 'jahr' ? points.map(p => ({ label: p.label, value: p.value })) : []
+  const lowMonth = monthAvgs.length ? monthAvgs.reduce((a, p) => (p.value < a.value ? p : a), monthAvgs[0]) : null
+  const highMonth = monthAvgs.length ? monthAvgs.reduce((a, p) => (p.value > a.value ? p : a), monthAvgs[0]) : null
+
+  return <section className="hh-ekg" aria-label="Herzfrequenz und EKG">
+    <DetailHead icon="❤️" title="Herzfrequenz & EKG" sub="Automatischer Zeitraum" onClose={onClose} />
+    <PeriodBar mode={mode} setMode={setMode} />
+    <KpiCards avgLabel="DURCHSCHNITT" avgValue={stats.avg == null ? '-' : `${fmt(stats.avg)} bpm`}
+      min={stats.min == null ? '-' : fmt(stats.min)} max={stats.max == null ? '-' : fmt(stats.max)} unit="bpm" />
+    <div className="hh-card hh-vitalchart">
+      <div className="hh-card-head">
+        <div className="hh-card-title"><h2>{chartTitle}</h2></div>
+        <div className="hh-card-right"><span className="hh-tzbadgepill">{rangeBadge}</span></div>
+      </div>
+      <ScrubChart points={points} type={mode === 'monat' || mode === 'jahr' ? 'bars' : 'line'} color="#fb4d6d"
+        formatValue={v => `${fmt(Math.round(v))}`}
+        xTicks={mode === 'tag' ? [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(f * (points.length - 1))) : undefined}
+        liveInfo={p => ({
+          left: mode === 'tag' ? (p.hourLabel || p.label) : (p.label || ''),
+          center: `${fmt(p.value)} bpm`,
+          right: `Min ${fmt(p.min)} · Max ${fmt(p.max)}`
+        })} />
+    </div>
+    <p className="hh-note">Ziehe über den Chart, um Uhrzeit/Tag, Wert sowie Min/Max-Bereich zu prüfen.</p>
+
+    {mode === 'jahr' && <div className="hh-card hh-yeargrid-wrap">
+      <h3>Jahresübersicht (Jan–Dez)</h3>
+      {monthAvgs.length ? <>
+        <div className="hh-year-hl">
+          <div className="hh-year-hlcard"><span>Niedrigster Monat</span><b>{lowMonth.label}: {fmt(lowMonth.value)} bpm</b></div>
+          <div className="hh-year-hlcard hi"><span>Höchster Monat</span><b>{highMonth.label}: {fmt(highMonth.value)} bpm</b></div>
+        </div>
+        <div className="hh-yeargrid">
+          {MONTHS.map(label => {
+            const p = monthAvgs.find(x => x.label === label)
+            return <div key={label} className="hh-yearcell"><span>{label}</span><b>{p ? fmt(p.value) : '-'}</b></div>
+          })}
+        </div>
+      </> : <p className="hh-note">Keine Monatsdaten in diesem Jahr.</p>}
+    </div>}
+
+    <div className="hh-card hh-heartreport">
+      <h3>KI-Herzbericht</h3>
+      {aiText
+        ? <p>{aiText}</p>
+        : ruleLines.map((l, i) => <p key={i}>{l}</p>)}
+    </div>
+  </section>
+}
+
+/* The same detail treatment for the remaining dashboard cards: KPI cards, the
+ * scrubbable chart (phase wave for sleep on the day view) and the info box. */
+const VITAL_CONFIG = {
+  sleep: {
+    title: 'Schlaf', fullTitle: 'Schlaf & Erholung', icon: '🌙', color: '#A78BFA',
+    col: 'sleep_min', metric: 'sleep', unit: ' Std.', chart: 'sleep',
+    info: 'Zeigt deine Schlafphasen über die Nacht: Tiefschlaf, Leichtschlaf, REM und Wachzeiten. Im Tagesverlauf streiche über die Welle, um Phase und Uhrzeit zu prüfen.'
+  },
+  spo2: {
+    title: 'SpO₂ & Vital', fullTitle: 'SpO₂ & Vital', icon: '🩸', color: '#2DD4BF',
+    col: 'spo2_avg', metric: 'spo2', unit: '%', chart: 'line',
+    status: v => v >= 95 ? 'Optimal' : v >= 90 ? 'Normal' : 'Niedrig',
+    info: 'Zeigt den Sauerstoffgehalt deines Blutes. Werte ab 95 % gelten als optimal, 90 bis 94 % als normal.'
+  },
+  bp: {
+    title: 'Blutdruck', fullTitle: 'Blutdruck', icon: '🩺', color: '#38BDF8',
+    col: 'bp_sys', metric: 'bp_sys', unit: ' mmHg', chart: 'bars',
+    status: v => v < 120 ? 'Optimal' : v < 140 ? 'Normal' : 'Erhöht',
+    info: 'Zeigt deinen Blutdruck über den Tag. Optimal ist unter 120/80 mmHg, normal unter 140/90 mmHg.'
+  },
+  skin: {
+    title: 'Hauttemperatur', fullTitle: 'Hauttemperatur', icon: '🌡️', color: '#38BDF8',
+    col: 'skin_temp_c', metric: 'skin_temp', unit: ' °C', chart: 'line',
+    info: 'Zeigt deine Hauttemperatur im Schlaf. Entscheidend ist die Abweichung zu deiner eigenen 14 Tage-Basislinie, nicht der absolute Wert.'
+  },
+  weight: {
+    title: 'Gewicht & Waage', fullTitle: 'Gewicht & Waage', icon: '⚖️', color: '#2DD4BF',
+    col: 'weight_kg', metric: 'weight', unit: ' kg', chart: 'bars', withHalf: true,
+    info: 'Zeigt dein Gewicht im Verlauf. Die kleinen Schwankungen von Tag zu Tag sind normal, der Trend über Wochen zählt.'
+  }
+}
+
+const STAGE_NAMES = { 3: 'Tiefschlaf', 2: 'REM-Schlaf', 1: 'Leichtschlaf', 0: 'Wach' }
+const STAGE_Y = { 3: 92, 1: 68, 2: 44, 0: 100 }
+const mondayOfDay = day => addDaysIso(day, -((new Date(day + 'T12:00:00').getDay() + 6) % 7))
+
+function periodPoints(rows, col, mode, effDay) {
+  const vals = rows.filter(r => num(r[col]) != null)
+  const at = day => {
+    const r = vals.find(x => x.day === day)
+    return r ? num(r[col]) : null
+  }
+  if (mode === 'woche') {
+    const from = mondayOfDay(effDay)
+    return Array.from({ length: 7 }, (_, i) => ({ label: WD[i], day: addDaysIso(from, i), value: at(addDaysIso(from, i)) })).filter(p => p.value != null)
+  }
+  if (mode === 'monat') {
+    const first = `${effDay.slice(0, 7)}-01`
+    const dim = new Date(Date.UTC(Number(effDay.slice(0, 4)), Number(effDay.slice(5, 7)), 0)).getUTCDate()
+    return Array.from({ length: dim }, (_, i) => {
+      const day = `${effDay.slice(0, 7)}-${pad(i + 1)}`
+      return { label: `${i + 1}.`, day, value: at(day) }
+    }).filter(p => p.value != null)
+  }
+  const months = mode === 'halb' ? 6 : 12
+  const base = new Date(effDay.slice(0, 8) + '01T12:00:00Z')
+  return Array.from({ length: months }, (_, i) => {
+    const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - (months - 1 - i), 1))
+    const key = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`
+    const mv = vals.filter(r => r.day.startsWith(key)).map(r => num(r[col]))
+    return { label: MONTHS[d.getUTCMonth()], value: mv.length ? mv.reduce((a, b) => a + b, 0) / mv.length : null }
+  }).filter(p => p.value != null)
+}
+
+export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
+  const cfg = VITAL_CONFIG[metricKey]
+  const [mode, setMode] = useState('tag')
+  const [intraday, setIntraday] = useState([])
+  const [sleepSegs, setSleepSegs] = useState([])
+
+  useEffect(() => {
+    let alive = true
+    if (cfg.chart === 'sleep') {
+      ;(async () => {
+        const local = await loadLocalSamples().catch(() => ({}))
+        if (!alive) return
+        let segs = localDaySamples(local, effDay, 'sleep_segment')
+        if (!segs.length) {
+          try {
+            const d = await getJson(`day-samples?day=${effDay}&metric=sleep_segment`)
+            segs = (d.samples || []).map(s => ({ at: s.at, value: num(s.value), value2: num(s.value2) }))
+          } catch { /* local segments already tried */ }
+        }
+        if (alive) setSleepSegs(segs)
+      })()
+      return () => { alive = false }
+    }
+    getJson(`day-samples?day=${effDay}&metric=${cfg.metric}`)
+      .then(d => {
+        if (!alive) return
+        const byHour = new Map()
+        for (const s of d.samples || []) {
+          const v = num(s.value)
+          if (v == null) continue
+          const h = new Date(s.at).getHours()
+          if (!byHour.has(h)) byHour.set(h, [])
+          byHour.get(h).push(v)
+        }
+        setIntraday(Array.from({ length: 24 }, (_, h) => {
+          const v = byHour.get(h)
+          return v?.length
+            ? { label: `${pad(h)}:00`, value: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) }
+            : { label: `${pad(h)}:00`, value: null }
+        }).filter(p => p.value != null))
+      }).catch(() => { if (alive) setIntraday([]) })
+    return () => { alive = false }
+  }, [cfg.chart, cfg.metric, effDay])
+
+  const points = useMemo(() => {
+    if (mode === 'tag') {
+      if (cfg.chart === 'sleep') return sleepSegs.map(s => ({
+        label: `${pad(new Date(s.at).getHours())}:${pad(new Date(s.at).getMinutes())}`,
+        value: STAGE_Y[num(s.value)] ?? 68, stage: num(s.value), mins: num(s.value2) || 0
+      }))
+      return intraday
+    }
+    return periodPoints(daily, cfg.col, mode, effDay)
+  }, [mode, intraday, sleepSegs, daily, effDay, cfg])
+
+  const stats = useMemo(() => {
+    const vals = points.map(p => p.value).filter(v => v != null)
+    if (!vals.length) return { avg: null, min: null, max: null }
+    return {
+      avg: vals.reduce((a, b) => a + b, 0) / vals.length,
+      min: Math.min(...points.map(p => p.min ?? p.value)),
+      max: Math.max(...points.map(p => p.max ?? p.value))
+    }
+  }, [points])
+
+  const rowFor = d => daily.find(r => r.day === d) || {}
+  const fmtVal = v => {
+    if (cfg.chart === 'sleep' && mode !== 'tag') {
+      const m = Math.round(num(v) || 0)
+      return `${Math.floor(m / 60)}h ${pad(m % 60)}m`
+    }
+    return `${fmt(v, metricKey === 'skin' || metricKey === 'weight' ? 1 : 0)}${cfg.unit}`
+  }
+  const liveInfo = p => {
+    if (cfg.chart === 'sleep' && mode === 'tag') {
+      return { left: p.label, center: STAGE_NAMES[p.stage] || 'Schlaf', right: `${fmt(p.mins)} Min.` }
+    }
+    if (cfg.chart === 'sleep') {
+      const r = rowFor(p.day)
+      return {
+        left: p.label,
+        center: fmtVal(p.value),
+        right: `Tief ${fmt(r.sleep_deep)} · REM ${fmt(r.sleep_rem)} Min.`
+      }
+    }
+    if (metricKey === 'bp' && mode === 'tag') {
+      return { left: p.label, center: fmtVal(p.value), right: cfg.status(p.value) }
+    }
+    return {
+      left: p.label,
+      center: fmtVal(p.value),
+      right: p.min != null && p.min !== p.value || p.max != null && p.max !== p.value
+        ? `Min ${fmt(p.min)} · Max ${fmt(p.max)}`
+        : (cfg.status ? cfg.status(p.value) : '')
+    }
+  }
+
+  const chartTitle = mode === 'tag' ? (cfg.chart === 'sleep' ? 'Schlafphasen der Nacht' : '24 Stunden im Verlauf')
+    : mode === 'woche' ? 'Diese Woche'
+    : mode === 'monat' ? `${new Date(effDay.slice(0, 7) + '-01T12:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' })}`
+    : mode === 'halb' ? 'Letzte 6 Monate'
+    : 'Letzte 12 Monate'
+
+  return <section className="hh-ekg" aria-label={cfg.fullTitle}>
+    <DetailHead icon={cfg.icon} title={cfg.fullTitle} sub="Automatischer Zeitraum" onClose={onClose} />
+    <PeriodBar mode={mode} setMode={setMode} withHalf={!!cfg.withHalf} />
+    <KpiCards avgLabel="DURCHSCHNITT"
+      avgValue={stats.avg == null ? '-' : (cfg.chart === 'sleep' && mode === 'tag' ? fmtVal(points.length ? points.reduce((a, p) => a + p.mins, 0) : null) : fmtVal(stats.avg))}
+      min={stats.min == null ? '-' : fmtVal(stats.min)} max={stats.max == null ? '-' : fmtVal(stats.max)} unit="" />
+    <div className="hh-card hh-vitalchart">
+      <div className="hh-card-head">
+        <div className="hh-card-title"><h2>{chartTitle}</h2></div>
+        <div className="hh-card-right"><span className="hh-tzbadgepill">{mode === 'tag' ? '24h' : mode === 'woche' ? '7 Tage' : mode === 'monat' ? '30 Tage' : mode === 'halb' ? '6 Monate' : '12M'}</span></div>
+      </div>
+      <ScrubChart points={points} type={cfg.chart === 'sleep' ? 'line' : cfg.chart} color={cfg.color}
+        formatValue={v => fmtVal(v)} liveInfo={liveInfo} />
+    </div>
+    <p className="hh-note">Ziehe über den Chart, um Uhrzeit/Tag, Wert sowie Min/Max-Bereich zu prüfen.</p>
+    <div className="hh-infobox">
+      <h3>Infos zu: {cfg.fullTitle}</h3>
+      <p>{cfg.info}</p>
+    </div>
+  </section>
+}

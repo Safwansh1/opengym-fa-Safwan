@@ -154,6 +154,46 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).not.toContain('Etwas ist schiefgelaufen')
   })
 
+  it('the heart card opens the EKG detail with KPIs and the heart report', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    OVERVIEW.daily = [{ day: TODAY, hr_avg: 84, resting_hr: 61, sleep_min: 294 }]
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      const heartCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Herzfrequenz'))
+      expect(heartCard).toBeTruthy()
+      expect(heartCard.querySelector('.hh-beat')).toBeTruthy()
+      act(() => heartCard.querySelector('.hh-dash-main').click())
+      await act(async () => {})
+      expect(host.textContent).toContain('Herzfrequenz & EKG')
+      expect(host.textContent).toContain('Automatischer Zeitraum')
+      expect(host.textContent).toContain('DURCHSCHNITT')
+      expect(host.textContent).toContain('BEREICH (MIN / MAX)')
+      expect(host.textContent).toContain('KI-Herzbericht')
+      act(() => { [...host.querySelectorAll('button')].find(b => b.textContent === 'Jahr').click() })
+      await act(async () => {})
+      expect(host.textContent).toContain('Jahresübersicht (Jan–Dez)')
+      act(() => { [...host.querySelectorAll('button')].find(b => b.textContent.includes('Zurück')).click() })
+      await act(async () => {})
+      expect(host.textContent).toContain('Gesundes Leben · Tagesziele')
+    } finally { OVERVIEW.daily = prevDaily }
+  })
+
+  it('the SpO2 card opens its vital detail with KPIs and info box', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    OVERVIEW.daily = [{ day: TODAY, spo2_avg: 99 }]
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      const spo2Card = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('SpO₂ & Vital'))
+      act(() => spo2Card.querySelector('.hh-dash-main').click())
+      await act(async () => {})
+      expect(host.textContent).toContain('SpO₂ & Vital')
+      expect(host.textContent).toContain('DURCHSCHNITT')
+      expect(host.textContent).toContain('Infos zu: SpO₂ & Vital')
+    } finally { OVERVIEW.daily = prevDaily }
+  })
+
   it('the chronicle shows month/year/pain stats, the entry form and entry cards', async () => {
     localStorage.clear()
     const host = await render(<HealthHub initialTab="today" />)

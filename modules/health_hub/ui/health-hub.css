@@ -1201,3 +1201,63 @@
   border-radius: 999px; padding: 6px 10px; white-space: nowrap;
 }
 .hh-chronic-act:hover, .hh-chronic-act:focus-visible { filter: brightness(1.25); }
+
+/* Vital detail views (ui/VitalDetail.jsx): EKG page and the other metric pages. */
+.hh-beat { display: inline-block; animation: hh-heartbeat 1s ease-in-out infinite; }
+@keyframes hh-heartbeat {
+  0%, 100% { transform: scale(1); }
+  25% { transform: scale(1.18); }
+  45% { transform: scale(1.04); }
+  60% { transform: scale(1.12); }
+}
+.hh-ekg { display: flex; flex-direction: column; gap: 12px; }
+.hh-vitalhead { display: flex; align-items: center; gap: 10px; }
+.hh-vitalhead-icon { width: 44px; height: 44px; border-radius: 14px; background: rgba(163,230,53,.14); border: 1px solid rgba(163,230,53,.4); display: inline-flex; align-items: center; justify-content: center; font-size: 22px; flex: none; }
+.hh-vitalhead-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hh-vitalhead-titles h2 { margin: 0; font-size: 1.1rem; }
+.hh-vitalhead-titles small { color: var(--label-3); font-size: var(--fs-caption, .75rem); }
+.hh-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hh-kpi {
+  display: flex; flex-direction: column; gap: 4px; padding: 13px 15px; border-radius: 18px;
+  background: rgba(22,27,34,.9); border: 1px solid rgba(255,255,255,.1);
+}
+.hh-kpi span { color: var(--label-3); font-size: var(--fs-caption, .7rem); font-weight: 700; letter-spacing: .05em; }
+.hh-kpi b { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hh-kpi b.lime { color: #a3e635; }
+.hh-vitalchart { padding: 15px 16px 12px; }
+.hh-livebar {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  background: rgba(10,14,20,.92); border: 1px solid rgba(255,255,255,.12);
+  border-radius: 12px; padding: 9px 12px; margin: 4px 0 10px; font-variant-numeric: tabular-nums;
+}
+.hh-livebar-left { color: #a3e635; font-weight: 750; font-size: var(--fs-subhead, .85rem); white-space: nowrap; }
+.hh-livebar b { font-size: var(--fs-subhead, .92rem); }
+.hh-livebar-right { color: var(--label-3); font-size: var(--fs-caption, .75rem); white-space: nowrap; }
+.hh-scrubwrap { cursor: crosshair; }
+.hh-scrubchart { width: 100%; height: auto; display: block; touch-action: none; }
+.hh-tzbadgepill {
+  font-size: var(--fs-caption, .7rem); font-weight: 700; color: #a3e635;
+  background: rgba(163,230,53,.12); border: 1px solid rgba(163,230,53,.4);
+  border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+}
+.hh-yeargrid-wrap { padding: 15px 16px; }
+.hh-yeargrid-wrap h3 { margin: 0 0 10px; font-size: .95rem; }
+.hh-year-hl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.hh-year-hlcard {
+  display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 16px;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+}
+.hh-year-hlcard.hi { border-color: rgba(163,230,53,.55); background: rgba(163,230,53,.08); }
+.hh-year-hlcard span { color: var(--label-3); font-size: var(--fs-caption, .75rem); }
+.hh-year-hlcard b { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.hh-yeargrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.hh-yearcell {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 8px 11px; border-radius: 12px; font-size: var(--fs-caption, .78rem);
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); font-variant-numeric: tabular-nums;
+}
+.hh-yearcell span { color: var(--label-2); }
+.hh-heartreport { padding: 15px 16px; }
+.hh-heartreport h3 { margin: 0 0 8px; font-size: .98rem; }
+.hh-heartreport p { margin: 0 0 6px; color: var(--label-2); font-size: var(--fs-subhead, .88rem); line-height: 1.55; }
+.hh-heartreport p:last-child { margin-bottom: 0; }

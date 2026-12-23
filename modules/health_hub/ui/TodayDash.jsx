@@ -120,11 +120,11 @@ function useIntraday(metric, effDay, decimate = false) {
   return points
 }
 
-function ChartCard({ icon, glow, title, value, unit, sub, subTone, onClick, children, pills }) {
+function ChartCard({ icon, iconStyle, iconClassName, glow, title, value, unit, sub, subTone, onClick, children, pills }) {
   return <section className="hh-dashcard">
     <button type="button" className="hh-dash-main" onClick={onClick} aria-label={`${title} Details`}>
       <span className="hh-dash-head">
-        <span className="hh-dash-icon" style={{ filter: `drop-shadow(0 0 10px ${glow})` }} aria-hidden="true">{icon}</span>
+        <span className={'hh-dash-icon' + (iconClassName ? ' ' + iconClassName : '')} style={{ filter: `drop-shadow(0 0 10px ${glow})`, ...iconStyle }} aria-hidden="true">{icon}</span>
         <span className="hh-dash-titles">
           <b>{title}</b>
           <span className="hh-dash-value">{value}{unit && <small> {unit}</small>}</span>
@@ -137,7 +137,7 @@ function ChartCard({ icon, glow, title, value, unit, sub, subTone, onClick, chil
   </section>
 }
 
-export default function TodayDash({ row, daily = [], effDay, today, weightNow, weightGoal, onOpenMetric, onOpenChronicle, waterMl, waterGoalMl, onAddWater }) {
+export default function TodayDash({ row, daily = [], effDay, today, weightNow, weightGoal, onOpenMetric, onOpenHeart, onOpenVital, onOpenChronicle, waterMl, waterGoalMl, onAddWater }) {
   const [hrMode, setHrMode] = useState('tag')
   const [spo2Mode, setSpo2Mode] = useState('tag')
   const [skinMode, setSkinMode] = useState('tag')
@@ -207,9 +207,10 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
 
   return <div className="hh-dashgrid">
     <ChartCard icon="❤️" glow="rgba(248,113,133,.8)" title="Herzfrequenz"
+      iconClassName="hh-beat" iconStyle={num(row.hr_avg) ? { animationDuration: `${60 / num(row.hr_avg)}s` } : undefined}
       value={num(row.hr_avg) == null ? '-' : fmt(row.hr_avg)} unit="bpm"
       sub={num(row.resting_hr) == null ? '-' : `Ruhe: ${fmt(row.resting_hr)} bpm`}
-      onClick={() => onOpenMetric('heart_rate')}
+      onClick={() => (onOpenHeart ? onOpenHeart() : onOpenMetric('heart_rate'))}
       pills={<PeriodPills mode={hrMode} setMode={setHrMode} />}>
       <DashLine points={hrPoints} from="#fb7185" to="#2dd4bf" gid="hr" />
     </ChartCard>
@@ -217,7 +218,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     <ChartCard icon="🌙" glow="rgba(167,139,250,.8)" title="Schlaf"
       value={num(row.sleep_min) == null ? '-' : `${Math.floor(num(row.sleep_min) / 60)}h ${pad(Math.round(num(row.sleep_min) % 60))}m`}
       sub={`Erholung: ${num(row.sleep_min) == null ? '-' : `${sleepDurationScore(num(row.sleep_min))}%`}`}
-      onClick={() => onOpenMetric('sleep')}>
+      onClick={() => (onOpenVital ? onOpenVital('sleep') : onOpenMetric('sleep'))}>
       <svg className="hh-dash-line" viewBox="0 0 260 88" preserveAspectRatio="none" role="img" aria-label="Schlafphasen">
         <defs>
           <linearGradient id="dlslp" x1="0" y1="0" x2="1" y2="0">
@@ -263,7 +264,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       value={num(row.spo2_avg) == null ? '-' : fmt(row.spo2_avg)} unit="%"
       sub={num(row.spo2_avg) == null ? '-' : `${num(row.spo2_avg) >= 95 ? 'Optimal' : num(row.spo2_avg) >= 90 ? 'Normal' : 'Niedrig'} · 95–100%`}
       subTone="ok"
-      onClick={() => onOpenMetric('spo2')}
+      onClick={() => (onOpenVital ? onOpenVital('spo2') : onOpenMetric('spo2'))}
       pills={<PeriodPills mode={spo2Mode} setMode={setSpo2Mode} />}>
       <DashLine points={spo2Points} from="#2dd4bf" to="#a3e635" gid="spo2" />
     </ChartCard>
@@ -271,7 +272,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     <ChartCard icon="🩺" glow="rgba(45,212,191,.8)" title="Blutdruck"
       value={num(row.bp_sys) == null ? '-' : `${fmt(row.bp_sys)}/${fmt(row.bp_dia)}`} unit="mmHg"
       sub={num(row.bp_sys) == null ? 'Heute nicht gemessen' : `Normal · HRV ${num(row.hrv_avg) == null ? '-' : `${fmt(row.hrv_avg)} ms`}`}
-      onClick={() => onOpenMetric('bp')}
+      onClick={() => (onOpenVital ? onOpenVital('bp') : onOpenMetric('bp'))}
       pills={<PeriodPills mode={bpMode} setMode={setBpMode} />}>
       <span className="hh-dash-bars" aria-hidden="true">
         {bpBars.length ? bpBars.map((p, i) => <span key={i} className="hh-dash-barcol">
@@ -284,7 +285,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     <ChartCard icon="🌡️" glow="rgba(56,189,248,.8)" title="Hauttemperatur"
       value={num(row.skin_temp_c) == null ? '-' : fmt(row.skin_temp_c, 1)} unit="°C"
       sub={skinDev == null ? 'Basis in den Details' : `${skinDev >= 0 ? '+' : ''}${fmt(skinDev, 1).replace('.', ',')} °C zur 14-Tage-Basis`}
-      onClick={() => onOpenMetric('skin_temp')}
+      onClick={() => (onOpenVital ? onOpenVital('skin') : onOpenMetric('skin_temp'))}
       pills={<PeriodPills mode={skinMode} setMode={setSkinMode} />}>
       <DashLine points={skinPoints} from="#38bdf8" to="#2dd4bf" gid="skin" />
     </ChartCard>
@@ -292,7 +293,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     <ChartCard icon="⚖️" glow="rgba(163,230,53,.8)" title="Gewicht & Waage"
       value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
       sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
-      onClick={() => onOpenMetric('weight')}>
+      onClick={() => (onOpenVital ? onOpenVital('weight') : onOpenMetric('weight'))}>
       <span className="hh-dash-bars" aria-hidden="true">
         {weightBars.length ? weightBars.map((r, i) => {
           const wMax = Math.max(...weightBars.map(x => num(x.weight_kg) || 0))

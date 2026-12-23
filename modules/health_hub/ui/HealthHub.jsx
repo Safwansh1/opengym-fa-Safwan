@@ -39,6 +39,7 @@ import WaterGlass from './WaterGlass.jsx'
 import MedicationsSection from './Medications.jsx'
 import TodayDash from './TodayDash.jsx'
 import { TageszieleCard, TageszieleDetail } from './Tagesziele.jsx'
+import { HeartEkgDetail, VitalDetail } from './VitalDetail.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
 
@@ -4233,6 +4234,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const [entryTab, setEntryTab] = useState(null)
   const [healthGoals, setHealthGoals] = useState(null)
   const [tageszieleOpen, setTageszieleOpen] = useState(false)
+  const [vitalView, setVitalView] = useState(null)
   const [calOpen, setCalOpen] = useState(false)
   const [savedMsg, setSavedMsg] = useState('')
   const [goalForm, setGoalForm] = useState(null)
@@ -4590,7 +4592,9 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     </div>
     {!overview && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
-    {overview && tab === 'today' && (tageszieleOpen ? <TageszieleDetail
+    {overview && tab === 'today' && (vitalView === 'heart' ? <HeartEkgDetail effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
+      : vitalView ? <VitalDetail metricKey={vitalView} effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
+      : tageszieleOpen ? <TageszieleDetail
         today={today} initialDay={effDay} daily={overview.daily || []}
         waterGoal={num(healthGoals?.waterMl) || 2000}
         kcalTarget={overview?.nutritionTargetKcal ?? overview?.target?.kcal}
@@ -4640,7 +4644,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         : <>
           <TodayDash row={todayRow} daily={overview.daily || []} effDay={effDay} today={today}
             weightNow={todayRow.weight_kg ?? overview.weight?.kg} weightGoal={goalForm?.targetWeightKg}
-            onOpenMetric={m => setSelMetric(m)} onOpenChronicle={() => setSelMetric('illness')}
+            onOpenMetric={m => setSelMetric(m)} onOpenHeart={() => setVitalView('heart')} onOpenVital={k => setVitalView(k)} onOpenChronicle={() => setSelMetric('illness')}
             waterMl={waterMlShown} waterGoalMl={waterGoalMl} onAddWater={addWater} />
           {!todayRow.day && <div className="hh-note">Noch keine Health-Daten für den {dayLabel(effDay)}. Wähle oben ein anderes Datum oder synchronisiere deine Daten.</div>}
         </>}
