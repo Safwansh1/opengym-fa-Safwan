@@ -59,6 +59,21 @@ afterEach(() => {
 })
 
 describe('Stay Fit studio on Start', () => {
+  it('renders the complete card from zeroes when the server is unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    const host = await render(<StayFitBuffer />)
+    await act(async () => {})
+    const text = host.textContent
+    expect(text).toContain('Stay Fit · Kaloriendefizit & Ernährungsprotokoll')
+    expect(text).toContain('Gesamtverbrauch')
+    expect(text).toContain('Gesamtaufnahme')
+    expect(text).toContain('Eiweiß (Protein)')
+    for (const label of ['Frühstück', 'Mittagessen', 'Abendessen']) expect(text).toContain(label)
+    expect(text).toContain('Foto-Scan (KI)')
+    expect(text).toContain('Zutaten-Rechner')
+  })
+
+
   it('shows the gauge, the two pills, the macros, four meals and two recipes', async () => {
     const host = await render(<StayFitBuffer />)
     const text = host.textContent

@@ -4895,7 +4895,9 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         </Card>}
     </>}
 
-    {overview && tab === 'stayfit' && <StayFitView day={effDay} onDay={d => setSelDay(d)} action={widgetAction} />}
+    {/* Stay Fit loads its own day model (with cache/local fallbacks), so it renders
+        even before/without an overview — offline it must never wait on the shell. */}
+    {tab === 'stayfit' && <StayFitView day={effDay} onDay={d => setSelDay(d)} action={widgetAction} />}
 
     {overview && tab === 'kiplan' && <OnboardingWizard onDone={load} />}
 

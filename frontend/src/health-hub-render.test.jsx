@@ -198,6 +198,21 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).toContain('2 / 8 Gläser')
   })
 
+  it('Stay Fit renders completely offline instead of hanging on the loading line', async () => {
+    localStorage.clear()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    const host = await render(<HealthHub initialTab="stayfit" />)
+    await act(async () => {})
+    expect(host.textContent).not.toContain('Stay Fit laden…')
+    expect(host.textContent).toContain('Stay Fit · Kaloriendefizit')
+    expect(host.textContent).toContain('Gesamtverbrauch')
+    for (const label of ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack']) {
+      expect(host.textContent).toContain(label)
+    }
+    expect(host.textContent).toContain('Medikamente & Supplements')
+    expect(host.textContent).toContain('Foto-Scan')
+  })
+
   it('Stay Fit carries the medications form', async () => {
     const host = await render(<HealthHub initialTab="stayfit" />)
     expect(host.textContent).toContain('Medikamente & Supplements')

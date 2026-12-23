@@ -15,6 +15,7 @@ import { useUI } from '../store/useUI.js'
 import { Button } from './ui.jsx'
 import { todayISO } from '../lib/format.js'
 import { stayFitRecipeSheet } from './StayFitRecipes.jsx'
+import { readHealthCache } from '../lib/health-cache.js'
 import './StayFitBuffer.css'
 
 const apiBase = () => '/health-hub/api/'
@@ -41,6 +42,33 @@ export const fetchBuffer = (day = todayISO()) => getJson(`nutrition/buffer?day=$
 // Shared with the Stats tabs, which read the same module API.
 export const healthHubGet = getJson
 export const fetchDay = (day = todayISO()) => getJson(`nutrition/summary?day=${day}`)
+
+/* The offline stand-in: a well-formed day summary with zeroes, so the gauge, pills,
+ * macros and meals render complete even with no server answer (the real summary
+ * replaces it the moment the fetch lands). Normalizes the Stay Fit page's summary
+ * shape (intake as an object) into the buffer's (intake as a number). */
+export const emptyBufferSummary = day => ({
+  day, meals: [], intake: 0, consumption: 0, rest: 0, activity: 0, training: 0,
+  macros: null, settings: {}, deficit: { value: 0, pct: 0, tone: 'ok' },
+  target: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, photoProof: null
+})
+export const normalizeBufferSummary = (s, day) => {
+  if (!s) return emptyBufferSummary(day)
+  return {
+    ...emptyBufferSummary(day),
+    ...s,
+    day: s.day || day,
+    intake: typeof s.intake === 'number' ? s.intake : Number(s.intake?.kcal) || 0,
+    consumption: Number(s.consumption) || 0,
+    rest: Number(s.rest) || 0,
+    activity: Number(s.activity) || 0,
+    training: Number(s.training) || 0,
+    meals: Array.isArray(s.meals) ? s.meals : [],
+    settings: s.settings || {},
+    target: s.target || { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+    deficit: s.deficit || { value: 0, pct: 0, tone: 'ok' }
+  }
+}
 
 /* A small shared subscription so the card and the sheets stay in step: anything saved bumps
  * `version`, every mounted card reloads. */
@@ -434,23 +462,41 @@ function MacroBars({ macros }) {
   </div>
 }
 
-export function StayFitBuffer({ day: dayProp, initialDay, compact = false, onOnboarding, onOpenFull, onDay }) {
+export function StayFitBuffer({ day: dayProp, initialDay, compact = false, onOnboarding, onOpenFull, onDay, fallbackSummary = null }) {
   const user = useStore(s => s.user)
   const v = useStayFitVersion()
   const [ownDay, setOwnDay] = useState(initialDay || todayISO())
   const day = dayProp || ownDay
   const setDay = d => { setOwnDay(d); onDay?.(d) }
-  const [summary, setSummary] = useState(null)
+  const [summary, setSummary] = useState(() => (fallbackSummary ? normalizeBufferSummary(fallbackSummary, dayProp || initialDay || todayISO()) : null))
   const [recipes, setRecipes] = useState([])
   const [error, setError] = useState('')
+  const fbRef = useRef(fallbackSummary)
+  useEffect(() => { fbRef.current = fallbackSummary }, [fallbackSummary])
+  // The page's own stand (cache/local) arrives on its own clock: adopt it while the
+  // card still only shows the empty fallback, never overwrite a real server stand.
+  useEffect(() => {
+    if (!fallbackSummary) return
+    setSummary(prev => (prev && (prev.meals?.length || prev.intake > 0) ? prev : normalizeBufferSummary(fallbackSummary, day)))
+  }, [fallbackSummary, day])
 
   const load = useCallback(async () => {
+    getJson('nutrition/recipes').then(d => setRecipes((d.recipes || []).slice(0, 2))).catch(() => {})
     try {
       const out = await fetchDay(day)
       setSummary(out)
       setError('')
-      getJson('nutrition/recipes').then(d => setRecipes((d.recipes || []).slice(0, 2))).catch(() => {})
-    } catch (e) { setError(e.message); setSummary(null) }
+    } catch (e) {
+      // Offline: the cached stand for this day, then the page's local stand, then
+      // zeroes — the card always renders complete instead of vanishing.
+      let fb = null
+      try {
+        const cached = readHealthCache()?.nutrition
+        if (cached?.day === day) fb = cached.summary
+      } catch { /* the page fallback below still applies */ }
+      setSummary(prev => normalizeBufferSummary(fb || fbRef.current || prev, day))
+      setError('')
+    }
   }, [day])
   useEffect(() => { load() }, [load, v])
   useEffect(() => { if (!user) setSummary(null) }, [user])

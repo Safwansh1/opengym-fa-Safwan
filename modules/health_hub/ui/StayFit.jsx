@@ -1053,15 +1053,68 @@ export function StayFitView({ day, onDay, action = null }) {
   const [entry, setEntry] = useState(null)
   const [panel, setPanel] = useState('day')
 
+  // A well-formed empty day: the whole view (gauge, meals, panels, medications)
+  // renders from this alone, so offline never means blank or stuck on loading.
+  const emptyViewSummary = useCallback(() => ({
+    day,
+    meals: [],
+    totals: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 },
+    settings: {},
+    intake: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, fiber_g: 0 },
+    free: 0, trainingBonus: 0, bmr: 0, rest: 0, activity: 0, training: 0, consumption: 0,
+    target: null, series: [], photoProof: null, proofMissing: false
+  }), [day])
+  const localViewSummary = useCallback(async () => {
+    const store = await loadStayFitLocalFile()
+    const meals = mealsForDay(store, day)
+    if (!meals.length) return null
+    const totals = mealTotalsForDay(store, day)
+    return {
+      ...emptyViewSummary(),
+      meals: meals.map(m => ({ ...m, id: m.clientId })),
+      totals,
+      intake: { kcal: totals.kcal, protein_g: totals.protein_g, carbs_g: totals.carbs_g, fat_g: totals.fat_g, fiber_g: totals.fiber_g },
+      _localSavedAt: Math.max(0, ...meals.map(m => m.updatedAt || 0)) || Date.now()
+    }
+  }, [day, emptyViewSummary])
+
   const load = useCallback(async () => {
+    setError('')
+    // The cached stand for this exact day shows instantly (synchronous read);
+    // the server answer below still replaces it when it lands.
+    const cached0 = readHealthCache()
+    if (cached0?.nutrition?.day === day && cacheMatchesAccount(cached0, userId)) {
+      setSummary(cached0.nutrition.summary)
+      setCacheInfo({ savedAt: cached0.savedAt })
+    }
+    let settled = false
+    // Slow or unreachable server: after a breath, show this phone's own stand
+    // (local meals, else zeroes) instead of hanging on the loading line.
+    const timer = setTimeout(async () => {
+      if (settled) return
+      const local = await localViewSummary().catch(() => null)
+      if (settled) return
+      if (local) {
+        const { _localSavedAt, ...rest } = local
+        setSummary(prev => prev ?? rest)
+        setCacheInfo(prev => prev ?? { savedAt: _localSavedAt, local: true })
+      } else {
+        setSummary(prev => prev ?? emptyViewSummary())
+        setCacheInfo(prev => prev ?? { savedAt: 0, empty: true })
+      }
+    }, 1200)
     try {
       const data = await getJson(`nutrition/summary?day=${day}`)
-      if (!data || !Array.isArray(data.meals)) throw new Error('server unreachable')
+      if (!data || !Array.isArray(data.meals)) throw Object.assign(new Error('server unreachable'), { code: 'offline' })
+      settled = true
+      clearTimeout(timer)
       setSummary(data)
       setError('')
       setCacheInfo(null)
       writeHealthCache({ nutrition: { day, summary: data } })
     } catch (e) {
+      settled = true
+      clearTimeout(timer)
       // Offline: the cached summary for this exact day first …
       const cached = readHealthCache()
       if (cached?.nutrition?.day === day && cacheMatchesAccount(cached, userId)) {
@@ -1069,26 +1122,24 @@ export function StayFitView({ day, onDay, action = null }) {
         setCacheInfo({ savedAt: cached.savedAt })
         return
       }
-      // … then the meals logged on this phone itself.
-      const store = await loadStayFitLocalFile()
-      const meals = mealsForDay(store, day)
-      if (meals.length) {
-        const totals = mealTotalsForDay(store, day)
-        setSummary({
-          day,
-          meals: meals.map(m => ({ ...m, id: m.clientId })),
-          totals,
-          settings: {},
-          intake: { kcal: totals.kcal, protein_g: totals.protein_g, carbs_g: totals.carbs_g, fat_g: totals.fat_g, fiber_g: totals.fiber_g },
-          free: 0, trainingBonus: 0, bmr: 0, rest: 0, activity: 0, training: 0, consumption: 0,
-          target: null, series: [], photoProof: null, proofMissing: false
-        })
-        setCacheInfo({ savedAt: Math.max(0, ...meals.map(m => m.updatedAt || 0)) || Date.now(), local: true })
-      } else if (e.code === 'offline') {
+      // … then the meals logged on this phone itself …
+      const local = await localViewSummary().catch(() => null)
+      if (local) {
+        const { _localSavedAt, ...rest } = local
+        setSummary(rest)
+        setCacheInfo({ savedAt: _localSavedAt, local: true })
+        return
+      }
+      // … and finally zeroes, so the complete card still renders offline.
+      setSummary(prev => prev ?? emptyViewSummary())
+      if (e.code === 'offline') {
         setCacheInfo({ savedAt: 0, empty: true })
-      } else { setError(e.message) }
+      } else {
+        setError(e.message)
+        setCacheInfo(prev => prev ?? { savedAt: 0, empty: true })
+      }
     }
-  }, [day, userId])
+  }, [day, userId, emptyViewSummary, localViewSummary])
   useEffect(() => { load() }, [load])
 
   // A widget deep link (/#/health-hub?sub=nutrition&action=add|scan): scan opens
@@ -1151,7 +1202,7 @@ export function StayFitView({ day, onDay, action = null }) {
     {!summary && !error && <div className="hh-loading">Stay Fit laden…</div>}
 
     {summary && <>
-      <StayFitBuffer day={day} onDay={onDay} />
+      <StayFitBuffer day={day} onDay={onDay} fallbackSummary={summary} />
 
       <div className="hh-card">
         <div className="hh-card-head"><div className="hh-card-title"><h2>Mahlzeiten</h2>
