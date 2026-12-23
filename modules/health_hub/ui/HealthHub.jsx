@@ -233,10 +233,10 @@ const MANUAL_OPTIONS = [
 /* The sleep-phase strip: deep, light, REM and awake as shares of the night. */
 function SleepPhaseBar({ row }) {
   const parts = [
-    ['Tief', row?.sleep_deep, 'var(--blue)'],
-    ['Leicht', row?.sleep_light, 'var(--teal)'],
-    ['REM', row?.sleep_rem, 'var(--purple)'],
-    ['Wach', row?.sleep_awake, 'var(--label-3)']
+    ['Tief', row?.sleep_deep, '#6366f1'],
+    ['Leicht', row?.sleep_light, '#a855f7'],
+    ['REM', row?.sleep_rem, '#22d3ee'],
+    ['Wach', row?.sleep_awake, '#fb923c']
   ].filter(([, v]) => num(v) > 0)
   const total = parts.reduce((sum, [, v]) => sum + num(v), 0)
   if (!total) return null
@@ -806,7 +806,7 @@ function Hypnogram({ segments }) {
     return t >= st && t < st + (num(s.value2) || 0) * 60000
   }) || last
   const names = { 3: 'Tiefer Schlaf', 2: 'REM-Schlaf', 1: 'Leichter Schlaf', 0: 'Aufwachen' }
-  const colors = { 3: '#3b5bdb', 2: '#9775fa', 1: '#74c0fc', 0: '#ffa94d' }
+  const colors = { 3: '#6366f1', 2: '#22d3ee', 1: '#a855f7', 0: '#fb923c' }
   return <div className="hh-hypno">
     <div className="hh-hypno-track" role="img" aria-label="Schlafphasen über die Nacht">
       {segments.map((s, i) =>
@@ -1718,10 +1718,10 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
       </div>
       <DonutChart
         parts={[
-          { label: 'Tiefschlaf', value: num(periodRow.sleep_deep) || 0, color: '#3b5bdb' },
-          { label: 'Leichtschlaf', value: num(periodRow.sleep_light) || 0, color: '#74c0fc' },
-          { label: 'REM', value: num(periodRow.sleep_rem) || 0, color: '#9775fa' },
-          { label: 'Wach', value: num(periodRow.sleep_awake) || 0, color: '#ffa94d' }
+          { label: 'Tiefschlaf', value: num(periodRow.sleep_deep) || 0, color: '#6366f1' },
+          { label: 'Leichtschlaf', value: num(periodRow.sleep_light) || 0, color: '#a855f7' },
+          { label: 'REM', value: num(periodRow.sleep_rem) || 0, color: '#22d3ee' },
+          { label: 'Wach', value: num(periodRow.sleep_awake) || 0, color: '#fb923c' }
         ]}
         centerValue={num(periodRow.sleep_min) != null ? fmtDur(periodRow.sleep_min) : '-'} centerLabel="Gesamtschlaf" />
       <button type="button" className="hh-btn secondary hh-sheet-save" onClick={() => setShowAllSleep(v => !v)}>
@@ -4619,12 +4619,12 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           Einrichtungs-Anleitung
         </button>
       </Card>}
-      <HeroHealth effDay={effDay} todayReal={today} row={todayRow} healthGoals={healthGoals}
+      {!selMetric && <HeroHealth effDay={effDay} todayReal={today} row={todayRow} healthGoals={healthGoals}
         trainingMin={effTrainingMin} caloriesTarget={overview?.nutritionTargetKcal ?? overview?.target?.kcal}
         onOpenTagesziele={() => setTageszieleOpen(true)} onOpenStayFit={() => setTab('stayfit')}
         calOpen={calOpen} setCalOpen={setCalOpen}
         onSelectDay={d => { setSelDay(d); setSelMetric(null) }} onOpenEntry={openEntry}
-        onOpenMetric={m => setSelMetric(m)} onOpenActivities={() => setTab('activities')} onOpenBreathing={() => setTab('breathing')} />
+        onOpenMetric={m => setSelMetric(m)} onOpenActivities={() => setTab('activities')} onOpenBreathing={() => setTab('breathing')} />}
 
       {insightHints.length > 0 && <Card title="Einblicke" sub="Auffälligkeiten am ausgewählten Tag">
         {insightHints.map(h => <div key={h.id} className="hh-insight">

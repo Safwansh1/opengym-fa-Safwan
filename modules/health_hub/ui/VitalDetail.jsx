@@ -415,7 +415,213 @@ function periodPoints(rows, col, mode, effDay) {
   }).filter(p => p.value != null)
 }
 
+const STAGE_COLORS = { 3: '#6366f1', 2: '#22d3ee', 1: '#a855f7', 0: '#fb923c' }
+const SLEEP_STAGE_Y = { 3: 118, 1: 84, 2: 52, 0: 18 }
+const fmtDurMin = min => (num(min) == null ? '-' : `${Math.floor(num(min) / 60)}h ${pad(Math.round(num(min) % 60))}m`)
+
+/* Sleep in full: the night as a coloured phase curve (Tag) and stacked phase
+ * bars per day/month (Woche/Monat/Jahr), one scrub line and live info for both. */
+function SleepVitalDetail({ effDay, today, daily = [], onClose }) {
+  const [mode, setMode] = useState('tag')
+  const [segs, setSegs] = useState([])
+  const [active, setActive] = useState(0)
+  const wrapRef = useRef(null)
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      const local = await loadLocalSamples().catch(() => ({}))
+      let list = localDaySamples(local, effDay, 'sleep_segment')
+      if (!list.length) {
+        try {
+          const d = await getJson(`day-samples?day=${effDay}&metric=sleep_segment`)
+          list = (d.samples || []).map(s => ({ at: s.at, value: num(s.value), value2: num(s.value2) }))
+        } catch { /* row totals below still draw the night */ }
+      }
+      if (alive) setSegs(list)
+    })()
+    return () => { alive = false }
+  }, [effDay])
+
+  const row = daily.find(r => r.day === effDay) || {}
+  const phaseOf = r => [
+    { key: 'deep', label: 'Tiefschlaf', mins: num(r.sleep_deep) || 0, color: '#6366f1' },
+    { key: 'rem', label: 'REM-Schlaf', mins: num(r.sleep_rem) || 0, color: '#22d3ee' },
+    { key: 'light', label: 'Leichtschlaf', mins: num(r.sleep_light) || 0, color: '#a855f7' },
+    { key: 'awake', label: 'Wach', mins: num(r.sleep_awake) || 0, color: '#fb923c' }
+  ]
+  const rowPhases = phaseOf(row)
+  const segTotals = [3, 2, 1, 0].map(code => ({
+    label: STAGE_NAMES[code], color: STAGE_COLORS[code],
+    mins: segs.filter(s => num(s.value) === code).reduce((a, s) => a + (num(s.value2) || 0), 0)
+  }))
+  const nightTotal = segs.length ? segs.reduce((a, s) => a + (num(s.value2) || 0), 0) : rowPhases.reduce((a, p) => a + p.mins, 0)
+
+  const stackDays = useMemo(() => {
+    const sumPhases = rows => ({
+      deep: rows.reduce((a, r) => a + (num(r.sleep_deep) || 0), 0),
+      rem: rows.reduce((a, r) => a + (num(r.sleep_rem) || 0), 0),
+      light: rows.reduce((a, r) => a + (num(r.sleep_light) || 0), 0),
+      awake: rows.reduce((a, r) => a + (num(r.sleep_awake) || 0), 0)
+    })
+    if (mode === 'woche') {
+      const from = mondayOfDay(effDay)
+      return Array.from({ length: 7 }, (_, i) => {
+        const day = addDaysIso(from, i)
+        const r = daily.find(x => x.day === day)
+        return { label: WD[i], day, total: r ? num(r.sleep_min) || 0 : 0, parts: r ? phaseOf(r) : [] }
+      })
+    }
+    if (mode === 'monat') {
+      const dim = new Date(Date.UTC(Number(effDay.slice(0, 4)), Number(effDay.slice(5, 7)), 0)).getUTCDate()
+      return Array.from({ length: dim }, (_, i) => {
+        const day = `${effDay.slice(0, 7)}-${pad(i + 1)}`
+        const r = daily.find(x => x.day === day)
+        return { label: `${i + 1}.`, day, total: r ? num(r.sleep_min) || 0 : 0, parts: r ? phaseOf(r) : [] }
+      })
+    }
+    const base = new Date(effDay.slice(0, 8) + '01T12:00:00Z')
+    return Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - (11 - i), 1))
+      const key = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`
+      const rows = daily.filter(r => r.day.startsWith(key))
+      const parts = sumPhases(rows)
+      const nights = Math.max(1, rows.filter(r => num(r.sleep_min) != null).length)
+      const avgPart = mins => Math.round(mins / nights)
+      return {
+        label: MONTHS[d.getUTCMonth()], day: key,
+        total: rows.reduce((a, r) => a + (num(r.sleep_min) || 0), 0) / nights,
+        parts: [
+          { key: 'deep', label: 'Tiefschlaf', mins: avgPart(parts.deep), color: '#6366f1' },
+          { key: 'rem', label: 'REM-Schlaf', mins: avgPart(parts.rem), color: '#22d3ee' },
+          { key: 'light', label: 'Leichtschlaf', mins: avgPart(parts.light), color: '#a855f7' },
+          { key: 'awake', label: 'Wach', mins: avgPart(parts.awake), color: '#fb923c' }
+        ]
+      }
+    })
+  }, [mode, daily, effDay])
+
+  const totals = mode === 'tag'
+    ? [nightTotal]
+    : stackDays.map(d => d.total).filter(v => v > 0)
+  const avgNight = totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : null
+
+  const segX = useMemo(() => {
+    const total = segs.reduce((a, s) => a + (num(s.value2) || 0), 0) || 1
+    let x = 6
+    return segs.map(s => { const w = (num(s.value2) || 0) / total * 308; const o = { x0: x, x1: x + w }; x += w; return o })
+  }, [segs])
+  const pickSeg = clientX => {
+    const el = wrapRef.current
+    if (!el || !segs.length) return
+    const rect = el.getBoundingClientRect()
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+    const minsAt = frac * segs.reduce((a, s) => a + (num(s.value2) || 0), 0)
+    let acc = 0, best = 0
+    segs.forEach((s, i) => { acc += num(s.value2) || 0; if (minsAt <= acc) { best = i; return } best = i })
+    setActive(best)
+  }
+
+  const actSeg = segs[active]
+  const actStack = stackDays[Math.min(active, stackDays.length - 1)]
+
+  return <section className="hh-ekg" aria-label="Schlaf Detail">
+    <DetailHead icon="🌙" title="Schlaf" sub="Automatischer Zeitraum" onClose={onClose} />
+    <PeriodBar mode={mode} setMode={m => { setMode(m); setActive(0) }} />
+    <KpiCards avgLabel="DURCHSCHNITT"
+      avgValue={avgNight == null ? '-' : fmtDurMin(avgNight)}
+      min={totals.length ? fmtDurMin(Math.min(...totals)) : '-'} max={totals.length ? fmtDurMin(Math.max(...totals)) : '-'} unit="" />
+    <div className="hh-card hh-vitalchart">
+      <div className="hh-card-head">
+        <div className="hh-card-title"><h2>{mode === 'tag' ? 'Schlafphasen der Nacht' : mode === 'woche' ? 'Diese Woche' : mode === 'monat' ? 'Dieser Monat' : 'Letzte 12 Monate'}</h2></div>
+        <div className="hh-card-right"><span className="hh-tzbadgepill">{mode === 'tag' ? 'Letzte Nacht' : mode === 'woche' ? '7 Tage' : mode === 'monat' ? '30 Tage' : '12M'}</span></div>
+      </div>
+      {mode === 'tag' ? <>
+        {actSeg && <div className="hh-livebar" role="status">
+          <span className="hh-livebar-left">{`${pad(new Date(actSeg.at).getHours())}:${pad(new Date(actSeg.at).getMinutes())}`}</span>
+          <b>{STAGE_NAMES[num(actSeg.value)] || 'Schlaf'}</b>
+          <span className="hh-livebar-right">{fmt(num(actSeg.value2) || 0)} Min.</span>
+        </div>}
+        <div ref={wrapRef} className="hh-scrubwrap" style={{ touchAction: 'none' }}
+          onPointerDown={e => pickSeg(e.clientX)}
+          onPointerMove={e => { if (e.buttons || e.pointerType === 'touch') pickSeg(e.clientX) }}
+          onMouseMove={e => pickSeg(e.clientX)}>
+          {segs.length >= 2 ? <svg className="hh-scrubchart" viewBox="0 0 320 130" preserveAspectRatio="none" role="img" aria-label="Schlafphasen">
+            {segs.map((s, i) => {
+              const y = SLEEP_STAGE_Y[num(s.value)] ?? 68
+              return <line key={i} x1={segX[i].x0} x2={segX[i].x1} y1={y} y2={y} stroke={STAGE_COLORS[num(s.value)] || '#a855f7'} strokeWidth="4" strokeLinecap="round" />
+            })}
+            {segs.map((s, i) => <circle key={`d${i}`} cx={segX[i].x0} cy={SLEEP_STAGE_Y[num(s.value)] ?? 68} r="3.5" fill={STAGE_COLORS[num(s.value)] || '#a855f7'} stroke="#0b0e14" strokeWidth="1.2" />)}
+            {actSeg && <line x1={(segX[active].x0 + segX[active].x1) / 2} x2={(segX[active].x0 + segX[active].x1) / 2} y1="8" y2="122" stroke="#a3e635" strokeWidth="1.6" strokeDasharray="3 3" />}
+          </svg> : <div className="hh-sleepfallback" aria-hidden="true">
+            {rowPhases.filter(p => p.mins > 0).map(p => <span key={p.key} style={{ flexGrow: p.mins, background: p.color }} />)}
+          </div>}
+        </div>
+        <div className="hh-phase-overview">
+          {(segs.length ? segTotals : rowPhases).filter(p => p.mins > 0).map(p => {
+            const share = nightTotal > 0 ? Math.round(p.mins / nightTotal * 100) : 0
+            return <div key={p.label} className="hh-phase-row">
+              <span><i style={{ background: p.color }} />{p.label}</span>
+              <b>{fmtDurMin(p.mins)}</b>
+              <small>{share}%</small>
+            </div>
+          })}
+        </div>
+      </> : <>
+        {actStack && <div className="hh-livebar" role="status">
+          <span className="hh-livebar-left">{actStack.label}</span>
+          <b>{fmtDurMin(actStack.total)}</b>
+          <span className="hh-livebar-right">{(actStack.parts || []).filter(p => p.mins > 0).map(p => `${p.label} ${fmtDurMin(p.mins)}`).join(' · ') || '-'}</span>
+        </div>}
+        <div ref={wrapRef} className="hh-scrubwrap" style={{ touchAction: 'none' }}
+          onPointerDown={e => { const el = wrapRef.current; if (!el) return; const r = el.getBoundingClientRect(); setActive(Math.max(0, Math.min(stackDays.length - 1, Math.round(((e.clientX - r.left) / r.width) * (stackDays.length - 1))))) }}
+          onPointerMove={e => { if (!e.buttons && e.pointerType !== 'touch') return; const el = wrapRef.current; if (!el) return; const r = el.getBoundingClientRect(); setActive(Math.max(0, Math.min(stackDays.length - 1, Math.round(((e.clientX - r.left) / r.width) * (stackDays.length - 1))))) }}
+          onMouseMove={e => { const el = wrapRef.current; if (!el) return; const r = el.getBoundingClientRect(); setActive(Math.max(0, Math.min(stackDays.length - 1, Math.round(((e.clientX - r.left) / r.width) * (stackDays.length - 1))))) }}>
+          <SleepStackedBars days={stackDays} active={active} />
+        </div>
+      </>}
+    </div>
+    <p className="hh-note">Ziehe über den Chart, um Uhrzeit/Tag, Wert sowie Min/Max-Bereich zu prüfen.</p>
+    <div className="hh-infobox">
+      <h3>Infos zu: Schlaf</h3>
+      <p>Zeigt deine Schlafphasen über die Nacht: Tiefschlaf, Leichtschlaf, REM und Wachzeiten. Im Tagesverlauf streiche über die Kurve, um Phase und Uhrzeit zu prüfen.</p>
+    </div>
+  </section>
+}
+
+function SleepStackedBars({ days, active }) {
+  const W = 320, H = 150, P = { l: 34, r: 8, t: 10, b: 22 }
+  const max = Math.max(60, ...days.map(d => d.total || 0))
+  const Y = v => P.t + (1 - v / max) * (H - P.t - P.b)
+  const slot = (W - P.l - P.r) / Math.max(1, days.length)
+  const bw = Math.max(4, slot * 0.62)
+  return <svg className="hh-scrubchart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Gestapelte Schlafphasen">
+    {[0, 0.5, 1].map(f => {
+      const y = P.t + f * (H - P.t - P.b)
+      return <g key={f}>
+        <line x1={P.l} x2={W - P.r} y1={y} y2={y} stroke="rgba(255,255,255,.09)" strokeDasharray="3 4" />
+        <text x={P.l - 5} y={y + 3} textAnchor="end" fontSize="9" fill="#8b98ad">{fmtDurMin(max * (1 - f))}</text>
+      </g>
+    })}
+    {days.map((d, i) => {
+      const x = P.l + i * slot + (slot - bw) / 2
+      let yCursor = H - P.b
+      const parts = (d.parts || []).filter(p => p.mins > 0)
+      return <g key={d.day || i}>
+        {parts.map(p => {
+          const h = (p.mins / max) * (H - P.t - P.b)
+          yCursor -= h
+          return <rect key={p.key} x={x} y={yCursor} width={bw} height={Math.max(1.5, h)} rx="2.5" fill={p.color} opacity={i === active ? 1 : 0.88} />
+        })}
+        {i === active && <rect x={x - 2} y={Y(d.total || 0)} width={bw + 4} height={Math.max(4, (H - P.b) - Y(d.total || 0))} fill="none" stroke="#a3e635" strokeWidth="1.6" rx="4" />}
+        <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize="9" fill="#8b98ad">{d.label}</text>
+      </g>
+    })}
+  </svg>
+}
+
 export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
+  if (metricKey === 'sleep') return <SleepVitalDetail effDay={effDay} today={today} daily={daily} onClose={onClose} />
   const cfg = VITAL_CONFIG[metricKey]
   const [mode, setMode] = useState('tag')
   const [intraday, setIntraday] = useState([])
@@ -463,7 +669,7 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
     if (mode === 'tag') {
       if (cfg.chart === 'sleep') return sleepSegs.map(s => ({
         label: `${pad(new Date(s.at).getHours())}:${pad(new Date(s.at).getMinutes())}`,
-        value: STAGE_Y[num(s.value)] ?? 68, stage: num(s.value), mins: num(s.value2) || 0
+        value: SLEEP_STAGE_Y[num(s.value)] ?? 68, stage: num(s.value), mins: num(s.value2) || 0
       }))
       return intraday
     }

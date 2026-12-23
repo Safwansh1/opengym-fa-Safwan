@@ -216,10 +216,33 @@ describe('Health Hub renders without the error boundary', () => {
       act(() => weightCard.querySelector('.hh-dash-main').click())
       await act(async () => {})
       expect(host.querySelector('.hh-health-head')).toBeNull()
+      expect(host.textContent).not.toContain('Gesundes Leben · Tagesziele')
       expect(host.querySelector('.hh-tabs')).toBeNull()
       expect(host.querySelector('.hh-detail')).toBeTruthy()
       expect(host.textContent).toContain('WHO BMI-Rechner')
     } finally { OVERVIEW.daily = prevDaily; OVERVIEW.weight = prevWeight }
+  })
+
+  it('the sleep detail shows the phase overview and stacked week bars', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    OVERVIEW.daily = [{ day: TODAY, sleep_min: 294, sleep_deep: 83, sleep_rem: 73, sleep_light: 138, sleep_awake: 2 }]
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      const sleepCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Schlaf'))
+      act(() => sleepCard.querySelector('.hh-dash-main').click())
+      await act(async () => {})
+      expect(host.querySelector('.hh-health-head')).toBeNull()
+      expect(host.textContent).toContain('Schlafphasen der Nacht')
+      expect(host.textContent).toContain('Tiefschlaf')
+      expect(host.textContent).toContain('1h 23m')
+      expect(host.textContent).toContain('Infos zu: Schlaf')
+      const week = [...host.querySelectorAll('button')].find(b => b.textContent === 'Woche')
+      act(() => week.click())
+      await act(async () => {})
+      expect(host.querySelectorAll('.hh-scrubchart rect').length).toBeGreaterThan(0)
+      expect(host.querySelector('.hh-livebar')).toBeTruthy()
+    } finally { OVERVIEW.daily = prevDaily }
   })
 
   it('the chronicle shows month/year/pain stats, the entry form and entry cards', async () => {
@@ -229,6 +252,8 @@ describe('Health Hub renders without the error boundary', () => {
     act(() => chronicTile.querySelector('.hh-dash-main').click())
     await act(async () => {})
     expect(host.textContent).toContain('Krankentagebuch / Chronik')
+    expect(host.textContent).not.toContain('Gesundes Leben · Tagesziele')
+    expect(host.querySelector('.hh-tzcard')).toBeNull()
     expect(host.textContent).toContain('Dieser Monat')
     expect(host.textContent).toContain('3 T')
     expect(host.textContent).toContain('4 T')

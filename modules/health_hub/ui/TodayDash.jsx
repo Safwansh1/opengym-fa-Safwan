@@ -274,8 +274,8 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       <svg className="hh-dash-line" viewBox="0 0 260 88" preserveAspectRatio="none" role="img" aria-label="Schlafphasen">
         <defs>
           <linearGradient id="dlslp" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#818cf8" /><stop offset="40%" stopColor="#22d3ee" />
-            <stop offset="70%" stopColor="#c084fc" /><stop offset="100%" stopColor="#fb923c" />
+            <stop offset="0%" stopColor="#6366f1" /><stop offset="40%" stopColor="#22d3ee" />
+            <stop offset="70%" stopColor="#a855f7" /><stop offset="100%" stopColor="#fb923c" />
           </linearGradient>
         </defs>
         {sleepWave.length >= 2 && <>
@@ -285,9 +285,9 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
         </>}
       </svg>
       <span className="hh-sleep-legend" aria-hidden="true">
-        <span><i style={{ background: '#818cf8' }} />Tief</span>
+        <span><i style={{ background: '#6366f1' }} />Tief</span>
         <span><i style={{ background: '#22d3ee' }} />REM</span>
-        <span><i style={{ background: '#c084fc' }} />Leicht</span>
+        <span><i style={{ background: '#a855f7' }} />Leicht</span>
         <span><i style={{ background: '#fb923c' }} />Wach</span>
       </span>
     </ChartCard>
