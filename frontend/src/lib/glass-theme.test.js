@@ -160,6 +160,22 @@ describe('glass theme styles', () => {
     expect(hubCss).toContain(':root[data-glass^="light-"] .hh-phone-tile {\n  background: rgba(15,23,42,.07); border-color: var(--glass-sep);\n}')
   })
 
+  it('widget previews: soft gauge track, clipped tiles, white toggle knob', () => {
+    const hubJsx = readFileSync(fileURLToPath(new URL('../../../modules/health_hub/ui/HealthHub.jsx', import.meta.url)), 'utf8')
+    // The Stay Fit widget gauge track carries the ring-track class (soft grey),
+    // not only its hardcoded dark presentation attribute.
+    expect(hubJsx).toContain('<path d="M8 46 A34 34 0 0 1 76 46" className="hh-ring-track"')
+    // Short tile labels + clipping keep long words inside their box.
+    expect(hubJsx).toContain("tile('❤️', 'Herz',")
+    expect(hubJsx).toContain("tile('🌡️', 'Hauttemp.',")
+    expect(hubCss).toContain('min-width: 0; overflow: hidden; }')
+    expect(hubCss).toContain('white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--glass-text-2, #9aa48f);')
+    // Preview boxes step off the card; the on-toggle knob is white with shadow.
+    expect(hubCss).toContain(':root[data-glass^="light-"] .hh-phone-widget {\n  background: rgba(15,23,42,.06); border-color: var(--glass-sep);')
+    expect(hubCss).toContain(':root[data-glass^="dark-"] .hh-phone-widget {\n  background: rgba(0,0,0,.28); border-color: var(--glass-sep);')
+    expect(hubCss).toContain('.hh-toggle.on span { transform: translateX(16px); background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }')
+  })
+
   it('touch feedback: the tap glow animation exists and is wired to presses', () => {
     expect(indexCss).toContain('@keyframes theme-tap-glow')
     expect(indexCss).toContain('animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1)')

@@ -3844,7 +3844,7 @@ export function PhoneWidgetsPanel() {
   const arcPct = sf.burnKcal > 0 ? Math.min(1, Math.max(0, (sf.intakeKcal || 0) / sf.burnKcal)) : 0
   const rangeLabel = settings.range === 'month' ? 'letzte 30 Tage' : 'letzte 7 Tage'
   const tile = (icon, label, value) => <div key={label} className="hh-phone-tile">
-    <div className="hh-phone-tile-top">{icon} {label}</div><b>{value}</b>
+    <div className="hh-phone-tile-top" title={label}>{icon} {label}</div><b>{value}</b>
   </div>
 
   return <>
@@ -3906,7 +3906,7 @@ export function PhoneWidgetsPanel() {
       {settings.stayFit ? <>
         <div className="hh-phone-widget">
           <svg viewBox="0 0 84 50" className="hh-phone-gauge" role="img" aria-label={`Defizit ${fmt(sf.deficitKcal)} kcal`}>
-            <path d="M8 46 A34 34 0 0 1 76 46" fill="none" stroke="#23262d" strokeWidth="7" strokeLinecap="round" />
+            <path d="M8 46 A34 34 0 0 1 76 46" className="hh-ring-track" fill="none" stroke="#23262d" strokeWidth="7" strokeLinecap="round" />
             <path d="M8 46 A34 34 0 0 1 76 46" fill="none" stroke="#A3E635" strokeWidth="7" strokeLinecap="round"
               strokeDasharray={`${arcLen * arcPct} ${arcLen}`} />
             <text x="42" y="40" textAnchor="middle" className="hh-phone-gauge-t">{fmt(sf.deficitKcal)}</text>
@@ -3925,10 +3925,10 @@ export function PhoneWidgetsPanel() {
       {settings.health ? <>
         <div className="hh-phone-widget">
           <div className="hh-phone-tiles">
-            {tile('❤️', 'Herzfrequenz', health.heartRateBpm == null ? '-' : `${fmt(health.heartRateBpm)} bpm`)}
+            {tile('❤️', 'Herz', health.heartRateBpm == null ? '-' : `${fmt(health.heartRateBpm)} bpm`)}
             {tile('🌙', 'Schlaf', health.sleepMinutes == null ? '-' : fmtDur(health.sleepMinutes))}
             {tile('🫧', 'SpO₂', health.spo2Pct == null ? '-' : `${fmt(health.spo2Pct)} %`)}
-            {tile('🌡️', 'Hauttemperatur', health.skinTempC == null ? '-' : `${fmt(health.skinTempC, 1).replace('.', ',')} °C`)}
+            {tile('🌡️', 'Hauttemp.', health.skinTempC == null ? '-' : `${fmt(health.skinTempC, 1).replace('.', ',')} °C`)}
             {settings.extraWeight && tile('⚖️', 'Gewicht', health.weightKg == null ? '-' : `${fmt(health.weightKg, 1)} kg`)}
             {settings.extraStress && tile('😌', 'Stress', health.stressScore == null ? '-' : `${fmt(health.stressScore)}`)}
           </div>
