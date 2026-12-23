@@ -3,7 +3,7 @@
 
 .hh-watercard {
   border-radius: 20px; padding: 13px 14px 11px;
-  background: rgba(22,27,34,.88); border: 1px solid rgba(255,255,255,.09);
+  background: var(--glass-card, rgba(22,27,34,.88)); border: 1px solid rgba(255,255,255,.09);
   display: flex; flex-direction: column; min-width: 0;
 }
 .hh-water-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -55,3 +55,13 @@ button.hh-water-mini { appearance: none; font: inherit; padding: 0; cursor: poin
 button.hh-water-mini:hover, button.hh-water-mini:focus-visible { filter: brightness(1.2); outline: 2px solid rgba(125,211,252,.7); outline-offset: 1px; }
 button.hh-water-mini:active { transform: scale(.92); }
 .hh-watercard { cursor: pointer; }
+
+/* Glass themes: milky card, deep-blue text and tank edge standing on light glass
+   (the water fill itself stays the same blue in every theme). */
+:root[data-glass] .hh-watercard { -webkit-backdrop-filter: blur(14px) saturate(1.35); backdrop-filter: blur(14px) saturate(1.35); }
+:root[data-glass^="light-"] .hh-water-count { color: #0369a1; }
+:root[data-glass^="light-"] .hh-watertank { background: rgba(56,189,248,.14); border-color: rgba(2,132,199,.55); }
+:root[data-glass^="light-"] .hh-watertankpct { color: #075985; }
+:root[data-glass^="light-"] .hh-water-glasstext { fill: #083344; }
+:root[data-glass^="light-"] .hh-water-mini { border-color: rgba(2,132,199,.5); }
+:root[data-glass^="light-"] .hh-water-glassbtn { background: rgba(56,189,248,.16); border-color: rgba(2,132,199,.5); }

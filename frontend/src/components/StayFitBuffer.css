@@ -3,8 +3,8 @@
    colours (#141920 glass, a green hairline, lime actions). */
 
 .sf-card {
-  background: #141920;
-  color: #f2f5fa;
+  background: var(--glass-card, #141920);
+  color: var(--sf-label, #f2f5fa);
   border: 1px solid rgba(52, 211, 153, 0.34);
   border-radius: 18px;
   padding: 14px;
@@ -173,3 +173,23 @@
   align-self: center; padding: 3px 10px; border-radius: 999px; font-size: .68rem;
   background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .5); color: #FDE68A;
 }
+
+/* Glass themes: the card takes the theme fill; on light glass its fixed dark-glass
+   labels switch to dark ink (the lime/green accents darken to their -ink shades). */
+:root[data-glass] .sf-card { -webkit-backdrop-filter: blur(14px) saturate(1.35); backdrop-filter: blur(14px) saturate(1.35); }
+:root[data-glass^="light-"] .sf-card {
+  --sf-label: #182235; --sf-label-2: rgba(24,34,53,.78); --sf-label-3: rgba(24,34,53,.66);
+  --sf-surface: rgba(255,255,255,.45); --sf-sep: rgba(24,34,53,.16);
+  border-color: rgba(24,34,53,.18);
+}
+:root[data-glass^="light-"] .sf-proof.ok { color: #047857; }
+:root[data-glass^="light-"] .sf-head-actions .btn.tinted { color: #3f6212; }
+:root[data-glass^="light-"] .sf-strict { color: #3f6212; }
+:root[data-glass^="light-"] .sf-link { color: #3f6212; }
+:root[data-glass^="light-"] .sf-ring-bg { stroke: rgba(24,34,53,.12); }
+:root[data-glass^="light-"] .sf-bar { background: rgba(24,34,53,.1); }
+:root[data-glass^="light-"] .sf-pill small.sf-green { color: #047857; }
+:root[data-glass^="light-"] .sf-ampel.surplus { color: #b91c1c; }
+:root[data-glass^="light-"] .sf-ampel.under { color: #92400e; }
+:root[data-glass^="light-"] .sf-ampel.optimal { color: #065f46; }
+:root[data-glass^="light-"] .sf-hintpill { color: #92400e; background: rgba(245,158,11,.22); }

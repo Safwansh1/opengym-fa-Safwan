@@ -2624,7 +2624,7 @@ function ExerciseCard({ ex, onOpen }) {
   const glow = ex?.glow || '#9d8fff'
   return <button type="button" className="hh-bcard" onClick={onOpen} aria-label={`${ex?.name || 'Übung'} Details`}
     style={{
-      background: 'rgba(22, 27, 34, 0.88)',
+      background: 'var(--glass-card, rgba(22,27,34,.88))',
       borderColor: `${glow}38`,
       boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${glow}80`
     }}>
@@ -2932,7 +2932,7 @@ function BreathingHome({ refreshKey, breathDesign, onBreathDesign, onStart, onMa
         <button type="button" className="hh-backpill" onClick={() => setSelId(null)}>‹ Zurück</button>
         <h2>{sel.name}</h2>
       </div>
-      <div className="hh-bhero" style={{ background: 'rgba(22, 27, 34, 0.88)', boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${sel.glow || '#9d8fff'}80` }}>
+      <div className="hh-bhero" style={{ background: 'var(--glass-card, rgba(22,27,34,.88))', boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${sel.glow || '#9d8fff'}80` }}>
         <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: sel.glow || '#9d8fff' }} aria-hidden="true"><BreathingIcon name={sel.icon} /></span>
         <div>
           <strong>{sel.rhythm}</strong>

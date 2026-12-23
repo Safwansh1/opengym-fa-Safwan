@@ -84,4 +84,35 @@ describe('glass theme styles', () => {
     expect(indexCss).toContain('#tabbar button:not(.start):hover{transform:scale(1.06) translateY(-2px);z-index:20}')
     expect(indexCss).toContain('#tabbar button:not(.start):active{transform:scale(.96)}')
   })
+
+  it('contrast audit: no dark card fill survives without the glass variable', () => {
+    const waterCss = readFileSync(fileURLToPath(new URL('../../../modules/health_hub/ui/WaterGlass.css', import.meta.url)), 'utf8')
+    const sfCss = readFileSync(fileURLToPath(new URL('../components/StayFitBuffer.css', import.meta.url)), 'utf8')
+    const loopCss = readFileSync(fileURLToPath(new URL('../components/HealthLoop.css', import.meta.url)), 'utf8')
+    // Every card fill that used to be a fixed dark rgba now goes through the
+    // theme variable (the dark value survives only as the Standard fallback).
+    const stripped = hubCss.replaceAll('var(--glass-card, rgba(22,27,34,.88))', '').replaceAll('var(--glass-card, rgba(22,27,34,.9))', '')
+      .replaceAll('var(--glass-card, rgba(22,27,34,.92))', '').replaceAll('var(--glass-card, rgba(10,14,20,.92))', '')
+    for (const line of stripped.split('\n')) {
+      if (/background[^;]*rgba\(22,27,34/.test(line) || /background[^;]*rgba\(10,14,20/.test(line)) {
+        expect(line, line.trim()).toContain('var(--glass-card')
+      }
+    }
+    expect(waterCss).toContain('background: var(--glass-card, rgba(22,27,34,.88))')
+    expect(sfCss).toContain('background: var(--glass-card, #141920)')
+    // The undefined --label-1 token (white fallback on light glass) is gone.
+    expect(loopCss).not.toContain('--label-1')
+    expect(loopCss).toContain('.hl-ringnum { fill: var(--label);')
+    // Week-check traffic lights and the status line have light-glass inks.
+    expect(hubCss).toContain(':root[data-glass^="light-"] .hh-wday.due')
+    expect(hubCss).toContain('#92400e')
+    expect(hubCss).toContain(':root[data-glass^="light-"] .hh-statuspill')
+  })
+
+  it('touch feedback: the tap glow animation exists and is wired to presses', () => {
+    expect(indexCss).toContain('@keyframes theme-tap-glow')
+    expect(indexCss).toContain('animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1)')
+    expect(hubCss).toContain('animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1)')
+    expect(hubCss).toContain('var(--glass-hover, rgba(163,230,53,.45))')
+  })
 })

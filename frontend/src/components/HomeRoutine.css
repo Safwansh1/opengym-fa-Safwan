@@ -5,14 +5,14 @@
 .hl-routine-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 750; font-size: .95rem; }
 .hl-routine-head small { color: var(--label-3); font-size: var(--fs-caption, .75rem); }
 .hl-routine-row {
-  appearance: none; font: inherit; color: var(--label-1); cursor: pointer; width: 100%;
+  appearance: none; font: inherit; color: var(--label); cursor: pointer; width: 100%;
   display: flex; align-items: center; gap: 10px; text-align: left;
   padding: 8px 6px; border-radius: 12px; background: none; border: 0;
 }
-.hl-routine-row:hover, .hl-routine-row:focus-visible { background: rgba(255,255,255,.05); }
+.hl-routine-row:hover, .hl-routine-row:focus-visible { background: var(--press-fill); }
 .hl-routine-check {
   flex: none; width: 24px; height: 24px; border-radius: 50%;
-  border: 1.5px solid rgba(255,255,255,.35); color: #0b1204;
+  border: 1.5px solid var(--sep); color: #0b1204;
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 800;
 }

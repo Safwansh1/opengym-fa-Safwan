@@ -9,7 +9,7 @@
 .hl-date { color: var(--label-3); font-size: var(--fs-subhead, 13px); margin-top: 2px; }
 .hl-badge {
   flex: none; font-size: 11px; font-weight: 700; letter-spacing: .06em;
-  color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 55%, transparent);
+  color: var(--green-ink); border: 1px solid color-mix(in srgb, var(--green) 55%, transparent);
   border-radius: 999px; padding: 3px 10px;
 }
 .hl-ringwrap { display: flex; justify-content: center; padding: 10px 0 4px; }
@@ -22,20 +22,20 @@
   transition: filter .12s ease, transform .12s ease;
 }
 .hl-day:hover, .hl-day:focus-visible { filter: brightness(1.25); transform: translateY(-1px); }
-.hl-day.on { border-color: rgba(163,230,53,.65); color: #f2f5fa; background: rgba(163,230,53,.1); }
+.hl-day.on { border-color: rgba(163,230,53,.65); color: var(--label); background: rgba(163,230,53,.1); }
 .hl-daywd { font-size: 10px; font-weight: 650; }
 .hl-dayring { width: 24px; height: 24px; }
 .hl-daynum { font-size: 10px; font-variant-numeric: tabular-nums; }
-.hl-day.today .hl-daynum { color: #a3e635; font-weight: 800; }
+.hl-day.today .hl-daynum { color: var(--acc-ink); font-weight: 800; }
 .hl-nutrition {
-  appearance: none; font: inherit; color: #f2f5fa; cursor: pointer; text-align: left;
+  appearance: none; font: inherit; color: var(--label); cursor: pointer; text-align: left;
   display: flex; flex-direction: column; gap: 9px; padding: 13px 15px; width: 100%;
   transition: filter .12s ease, transform .12s ease;
 }
 .hl-nutrition:hover, .hl-nutrition:focus-visible { filter: brightness(1.12); transform: translateY(-1px); }
 .hl-nutrition-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .hl-nutrition-head b { font-size: .92rem; }
-.hl-nutrition-kcal { color: #a3e635; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-nutrition-kcal { color: var(--acc-ink); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hl-mealchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .hl-mealchip {
   font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-3);
@@ -44,12 +44,12 @@
 }
 .hl-mealchip.on { color: #0b1204; background: #a3e635; border-color: #a3e635; }
 .hl-ringsvg { width: min(230px, 62vw); height: auto; }
-.hl-ringnum { fill: var(--label-1, #f2f5fa); font-size: 20px; font-weight: 800; }
+.hl-ringnum { fill: var(--label); font-size: 20px; font-weight: 800; }
 .hl-ringsub { fill: var(--label-3); font-size: 9.5px; font-weight: 600; }
 .hl-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
 .hl-box {
   appearance: none; border: 1px solid var(--sep, rgba(255,255,255,.08));
-  background: var(--surface-2); color: var(--label-1);
+  background: var(--surface-2); color: var(--label);
   border-radius: 14px; padding: 9px 6px 8px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   font: inherit; transition: transform .12s ease, filter .12s ease;
@@ -60,7 +60,7 @@
 
 .hl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hl-card {
-  appearance: none; font: inherit; color: var(--label-1); text-align: left;
+  appearance: none; font: inherit; color: var(--label); text-align: left;
   display: flex; flex-direction: column; gap: 4px; padding: 13px 14px; cursor: pointer;
   transition: transform .12s ease, filter .12s ease; min-height: 104px;
 }
@@ -82,7 +82,7 @@
   background: #fff; border: 2px solid rgba(0,0,0,.35); transform: translate(-50%, -50%);
 }
 .hl-quick {
-  appearance: none; font: inherit; color: var(--label-1); cursor: pointer;
+  appearance: none; font: inherit; color: var(--label); cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 13px 16px; text-align: left; transition: filter .12s ease;
 }
@@ -90,3 +90,8 @@
 .hl-quick-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .hl-quick-main b { font-size: 14px; }
 .hl-quick-main small { color: var(--label-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Light glass: the white-tint tracks and chips need dark hairlines to show. */
+:root[data-glass^="light-"] .hl-day { background: rgba(255,255,255,.42); border-color: rgba(24,34,53,.16); }
+:root[data-glass^="light-"] .hl-mealchip { background: rgba(255,255,255,.42); border-color: rgba(24,34,53,.22); }
+:root[data-glass^="light-"] .hl-card-sub.violet { color: #7c3aed; }
