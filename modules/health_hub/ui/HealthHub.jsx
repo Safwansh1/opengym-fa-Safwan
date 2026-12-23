@@ -37,6 +37,7 @@ import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import WaterGlass from './WaterGlass.jsx'
 import MedicationsSection from './Medications.jsx'
+import { TageszieleCard, TageszieleDetail } from './Tagesziele.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
 
@@ -3096,94 +3097,11 @@ function ConnectionsPage({ status, busy, onSync }) {
  * matching detail page. The calendar button in the page header (and the
  * calendar itself) is lifted to the parent so both share the same state. */
 
-function CloverLeaves({ cats }) {
-  const leaves = [
-    { key: 'sleep', angle: -45, color: '#A78BFA' },
-    { key: 'train', angle: 45, color: '#FB923C' },
-    { key: 'relax', angle: 135, color: '#2DD4BF' },
-    { key: 'nutrition', angle: 225, color: '#34D399' }
-  ]
-  const done = leaves.filter(l => cats?.[l.key]).length
-  return <svg viewBox="0 0 200 200" width="190" height="190" role="img" aria-label="4-Blatt-Kleeblatt">
-    {leaves.map(l =>
-      <path key={l.key} transform={`rotate(${l.angle} 100 100)`}
-        d="M100 100 C 74 78 70 44 100 14 C 130 44 126 78 100 100 Z"
-        fill={l.color} fillOpacity={cats?.[l.key] ? 0.92 : 0.32}
-        stroke="rgba(255,255,255,.35)" strokeWidth="1.5" />)}
-    <circle cx="100" cy="100" r="33" fill="#0d1219" stroke="rgba(255,255,255,.14)" strokeWidth="1.5" />
-    <text x="100" y="98" textAnchor="middle" fill="#f2f5fa" fontSize="19" fontWeight="800">{done * 25} %</text>
-    <text x="100" y="114" textAnchor="middle" fill="#8b98ad" fontSize="9" letterSpacing="1.5">ZIEL</text>
-  </svg>
-}
-
-function ActivityRings({ rings }) {
-  const R = [78, 61, 44]
-  const colors = ['#FB7185', '#FBBF24', '#60A5FA']
-  const done = rings.filter(r => (num(r.pct) || 0) >= 1).length
-  return <svg viewBox="0 0 190 190" width="190" height="190" role="img" aria-label="Aktivitätsringe">
-    {R.map((r, i) => {
-      const C = 2 * Math.PI * r
-      const pct = Math.max(0, Math.min(1, num(rings[i]?.pct) || 0))
-      return <g key={i}>
-        <circle cx="95" cy="95" r={r} fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="13" />
-        <circle cx="95" cy="95" r={r} fill="none" stroke={colors[i]} strokeWidth="13" strokeLinecap="round"
-          strokeDasharray={`${C * pct} ${C}`} transform="rotate(-90 95 95)" />
-      </g>
-    })}
-    <text x="95" y="94" textAnchor="middle" fill="#f2f5fa" fontSize="19" fontWeight="800">{done}/3</text>
-    <text x="95" y="110" textAnchor="middle" fill="#8b98ad" fontSize="9" letterSpacing="1.5">RINGE</text>
-  </svg>
-}
-
-function CalendarModal({ month, selected, summary, onMonth, onSelect, onClose }) {
-  const [y, m] = month.split('-').map(Number)
-  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
-  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  const shift = delta => {
-    const d = new Date(Date.UTC(y, m - 1 + delta, 1))
-    onMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`)
-  }
-  const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString([], { month: 'long', year: 'numeric' })
-  const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => i + 1)]
-  return <div className="hh-sheet-back" onClick={onClose}>
-    <div className="hh-sheet" role="dialog" aria-modal="true" aria-label="Datum auswählen" onClick={e => e.stopPropagation()}>
-      <div className="hh-sheet-head">
-        <h2>Datum auswählen</h2>
-        <button type="button" className="hh-link" onClick={onClose}>Schließen</button>
-      </div>
-      <div className="hh-calnav">
-        <button type="button" className="hh-btn secondary hh-navbtn" aria-label="Vorheriger Monat" onClick={() => shift(-1)}>‹</button>
-        <strong>{monthName}</strong>
-        <button type="button" className="hh-btn secondary hh-navbtn" aria-label="Nächster Monat" onClick={() => shift(1)}>›</button>
-      </div>
-      <div className="hh-calgrid hh-calhead">
-        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(d => <span key={d}>{d}</span>)}
-      </div>
-      <div className="hh-calgrid">
-        {cells.map((dayNum, i) => {
-          if (!dayNum) return <span key={'b' + i} />
-          const iso = `${month}-${String(dayNum).padStart(2, '0')}`
-          const cats = summary?.[iso] || {}
-          return <button key={iso} type="button"
-            className={'hh-calcell' + (iso === selected ? ' on' : '') + (iso === todayISO() ? ' today' : '')}
-            onClick={() => onSelect(iso)} aria-label={`${dayLabel(iso)}`}>
-            <span>{dayNum}</span>
-            <span className="hh-minicleaf">
-              {['sleep', 'train', 'nutrition', 'relax'].map(k => <i key={k} className={cats?.[k] ? 'on' : ''} />)}
-            </span>
-          </button>
-        })}
-      </div>
-      <p className="hh-note">Leuchtendes Blatt = Kategorie an diesem Tag erledigt (Schlaf · Training · Ernährung · Entspannung). Tippe einen Tag, um seine Daten zu laden.</p>
-    </div>
-  </div>
-}
-
-function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, caloriesTarget, heroMode, onToggleHero, calOpen, setCalOpen, onSelectDay, onOpenMetric, onOpenActivities, onOpenBreathing }) {
+function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, caloriesTarget, onOpenTagesziele, onOpenStayFit, calOpen, setCalOpen, onSelectDay, onOpenMetric, onOpenActivities, onOpenBreathing }) {
   const [calMonth, setCalMonth] = useState(effDay.slice(0, 7))
   const [summary, setSummary] = useState({})
-  const [heartHours, setHeartHours] = useState(null)
   const [breathCount, setBreathCount] = useState(0)
+  const [breathMinutes, setBreathMinutes] = useState(0)
   const [wakeTime, setWakeTime] = useState(null)
   useEffect(() => { setCalMonth(effDay.slice(0, 7)) }, [effDay])
   useEffect(() => {
@@ -3193,15 +3111,12 @@ function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, calories
   }, [calMonth])
   useEffect(() => {
     let alive = true
-    getJson(`day-samples?day=${effDay}&metric=heart_rate`)
-      .then(d => {
-        if (!alive) return
-        setHeartHours(new Set((d.samples || []).map(s => new Date(s.at).getHours())).size)
-      }).catch(() => { if (alive) setHeartHours(0) })
     getJson('breathing-sessions?limit=60')
       .then(d => {
         if (!alive) return
-        setBreathCount((d.sessions || []).filter(s => String(s.started_at).slice(0, 10) === effDay || new Date(s.started_at).toLocaleDateString('en-CA') === effDay).length)
+        const todaySessions = (d.sessions || []).filter(s => String(s.started_at).slice(0, 10) === effDay || new Date(s.started_at).toLocaleDateString('en-CA') === effDay)
+        setBreathCount(todaySessions.length)
+        setBreathMinutes(todaySessions.reduce((a, s) => a + (num(s.duration_s) != null ? num(s.duration_s) / 60 : num(s.durationMin) || 0), 0))
       }).catch(() => {})
     getJson(`day-samples?day=${effDay}&metric=sleep_segment`)
       .then(d => {
@@ -3215,42 +3130,22 @@ function HeroHealth({ effDay, todayReal, row, healthGoals, trainingMin, calories
     return () => { alive = false }
   }, [effDay])
 
-  const dailyTarget = healthGoals?.stepsMonthly ? Math.round(healthGoals.stepsMonthly / 30) : (healthGoals?.stepsDaily || STEPS_GOAL)
-  const steps = num(row?.steps) || 0
-  const cats = summary?.[effDay] || {
-    sleep: num(row?.sleep_min) > 0, train: trainingMin > 0, nutrition: num(row?.kcal_in) > 0, relax: breathCount > 0
-  }
   const trainGoal = healthGoals?.trainingMinutes || 60
-  const standGoal = healthGoals?.standingHours || 12
-  const rings = [
-    { label: 'Bewegen', pct: dailyTarget ? steps / dailyTarget : 0 },
-    { label: 'Trainieren', pct: trainGoal ? trainingMin / trainGoal : 0 },
-    { label: 'Stehen', pct: standGoal ? (heartHours || 0) / standGoal : 0 }
-  ]
   const cloverTiles = [
     { label: 'Aufstehen', value: row?.wakeTime || wakeTime || '-', sub: 'Ziel 06:00', onClick: () => onOpenMetric('sleep') },
     { label: 'Trainieren', value: `${fmt(trainingMin)} Min.`, sub: `Ziel ${fmt(trainGoal)} Min.`, onClick: onOpenActivities },
     { label: 'Aufnahme', value: `${fmt(row?.intakeKcal ?? row?.kcal_in)} kcal`, sub: caloriesTarget ? `≤ ${fmt(caloriesTarget)} kcal` : 'Kalorien heute', onClick: () => onOpenMetric('weight') },
     { label: 'Entspannung', value: `${breathCount} / 2`, sub: breathCount >= 2 ? 'Im Zeitplan' : 'Atemübungen heute', onClick: onOpenBreathing }
   ]
-  const ringTiles = [
-    { label: 'Bewegen', value: `${fmt(row?.active_kcal)} kcal`, sub: 'kcal gesamt', onClick: () => onOpenMetric('steps') },
-    { label: 'Trainieren', value: `${fmt(trainingMin)} Min.`, sub: `/ ${fmt(trainGoal)} Min.`, onClick: onOpenActivities },
-    { label: 'Stehen', value: `${heartHours ?? '-'} Std.`, sub: `/ ${fmt(standGoal)} Std.`, onClick: () => onOpenMetric('heart_rate') },
-    { label: 'Schritte', value: fmt(row?.steps), sub: effDay === todayReal ? 'Heute' : dayLabel(effDay), onClick: () => onOpenMetric('steps') }
-  ]
-  const subtiles = heroMode === 'clover' ? cloverTiles : ringTiles
+  const subtiles = cloverTiles
   return <section className="hh-hero hh-card">
-    <div className="hh-hero-head">
-      <span className="hh-hero-title">{heroMode === 'clover' ? 'Gesundes Leben · 4-Blatt-Kleeblatt' : `Aktivitätsringe · ${effDay === todayReal ? 'Heute' : dayLabel(effDay)}`}</span>
-      <strong className="hh-hero-stepshead">{fmt(row?.steps)} / {fmt(dailyTarget)} Schritte{healthGoals?.stepsMonthly ? ` (${fmt(healthGoals.stepsMonthly)}/Monat ÷ 30)` : ''}</strong>
-    </div>
-    <div className="hh-hero-center">
-      <button type="button" className="hh-hero-centerbtn" onClick={onToggleHero}
-        aria-label={heroMode === 'clover' ? 'Zu den Aktivitätsringen wechseln' : 'Zum Kleeblatt wechseln'}>
-        {heroMode === 'clover' ? <CloverLeaves cats={cats} /> : <ActivityRings rings={rings} />}
-      </button>
-    </div>
+    <TageszieleCard row={row} achtsamMin={breathMinutes}
+      waterGoal={num(healthGoals?.waterMl) || 2000} kcalTarget={caloriesTarget}
+      onOpenRing={onOpenTagesziele}
+      onOpenGoal={key => key === 'sleep' ? onOpenMetric('sleep')
+        : key === 'water' ? onOpenMetric('water')
+        : key === 'mindful' ? onOpenBreathing()
+        : onOpenStayFit?.()} />
     <div className="hh-hero-subtiles">
       {subtiles.map(t => <button key={t.label} type="button" className="hh-subtile" onClick={t.onClick}>
         <span className="hh-subtile-label">{t.label}</span>
@@ -4412,7 +4307,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const todayRef = useRef(todayStr)
   const [entryTab, setEntryTab] = useState(null)
   const [healthGoals, setHealthGoals] = useState(null)
-  const [heroMode, setHeroMode] = useState('clover')
+  const [tageszieleOpen, setTageszieleOpen] = useState(false)
   const [calOpen, setCalOpen] = useState(false)
   const [savedMsg, setSavedMsg] = useState('')
   const [goalForm, setGoalForm] = useState(null)
@@ -4750,8 +4645,6 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           disabled={!!busy || !status?.canSync}
           title="Sync jetzt ausführen">🔄 Jetzt synchronisieren</button>
         <button type="button" className="hh-iconbtn" aria-label="Datum auswählen" onClick={() => setCalOpen(true)}>📅</button>
-        <button type="button" className="hh-iconbtn" aria-label={heroMode === 'clover' ? 'Zu den Aktivitätsringen wechseln' : 'Zum Kleeblatt wechseln'}
-          aria-pressed={heroMode === 'rings'} onClick={() => setHeroMode(m => (m === 'clover' ? 'rings' : 'clover'))}>{heroMode === 'clover' ? '🍀' : '⭕'}</button>
         <button type="button" className="hh-btn primary hh-entry-btn" onClick={() => openEntry('vital')}>+ Eintragen</button>
       </div>
     </div>
@@ -4769,7 +4662,17 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     <SyncInfoLine />
     {!overview && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
-    {overview && tab === 'today' && <>
+    {overview && tab === 'today' && (tageszieleOpen ? <TageszieleDetail
+        today={today} initialDay={effDay} daily={overview.daily || []}
+        waterGoal={num(healthGoals?.waterMl) || 2000}
+        kcalTarget={overview?.nutritionTargetKcal ?? overview?.target?.kcal}
+        onClose={() => setTageszieleOpen(false)}
+        onOpenGoal={k => {
+          setTageszieleOpen(false)
+          if (k === 'breathing') setTab('breathing')
+          else if (k === 'stayfit') setTab('stayfit')
+          else setSelMetric(k)
+        }} /> : <>
       {(status?.counts?.days || 0) === 0 && <Card title="Los geht’s" sub="Noch keine Gesundheitsdaten importiert">
         <p className="hh-note">Verbinde Google Drive oder einen lokalen Ordner und starte dann einen Sync. Jede Kachel unten zeigt ihre neuesten Werte, sobald eine Datei importiert ist.</p>
         <button type="button" className="hh-btn primary" disabled={!!busy || !status?.canSync} onClick={syncNow}>
@@ -4781,7 +4684,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       </Card>}
       <HeroHealth effDay={effDay} todayReal={today} row={todayRow} healthGoals={healthGoals}
         trainingMin={effTrainingMin} caloriesTarget={overview?.nutritionTargetKcal ?? overview?.target?.kcal}
-        heroMode={heroMode} onToggleHero={() => setHeroMode(m => (m === 'clover' ? 'rings' : 'clover'))}
+        onOpenTagesziele={() => setTageszieleOpen(true)} onOpenStayFit={() => setTab('stayfit')}
         calOpen={calOpen} setCalOpen={setCalOpen}
         onSelectDay={d => { setSelDay(d); setSelMetric(null) }} onOpenEntry={openEntry}
         onOpenMetric={m => setSelMetric(m)} onOpenActivities={() => setTab('activities')} onOpenBreathing={() => setTab('breathing')} />
@@ -4893,7 +4796,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           {overview.strength.filter(s => s.day === today).map(s =>
             <div key={s.id} className="hh-row"><span>{s.name}</span><span>{fmtDur(s.durationMin)} · {s.sets} sets · {fmt(s.volumeKg)} kg volume</span></div>)}
         </Card>}
-    </>}
+    </>)}
 
     {/* Stay Fit loads its own day model (with cache/local fallbacks), so it renders
         even before/without an overview — offline it must never wait on the shell. */}

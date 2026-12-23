@@ -230,6 +230,50 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).toContain('Bitte Medikamentennamen angeben.')
   })
 
+  it('the Tagesziele hero replaces the clover and opens the Monatsverlauf', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    const y = new Date(); y.setDate(y.getDate() - 1)
+    const p2 = n => String(n).padStart(2, '0')
+    const yesterday = `${y.getFullYear()}-${p2(y.getMonth() + 1)}-${p2(y.getDate())}`
+    OVERVIEW.daily = [
+      { day: yesterday, steps: 8000, sleep_min: 471, stress_avg: 30, kcal_in: 1500, intakeKcal: 1500, water_ml: 2000 },
+      { day: TODAY, steps: 10997, sleep_min: 294, sleep_deep: 83, stress_avg: 44, hr_avg: 84, resting_hr: 61, kcal_in: 1803, intakeKcal: 1803, water_ml: 750 }
+    ]
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      expect(host.textContent).not.toContain('4-Blatt-Kleeblatt')
+      expect(host.textContent).toContain('Gesundes Leben · Tagesziele')
+      expect(host.textContent).toContain('Monatsverlauf ›')
+      for (const label of ['Schlaf', 'Achtsamkeit', 'Wasser', 'StayFit']) {
+        expect(host.textContent).toContain(label)
+      }
+      expect(host.textContent).toContain('Tippe auf Mitte für Monats-Übersicht')
+      const ring = host.querySelector('.hh-tzringbtn')
+      expect(ring).toBeTruthy()
+      act(() => ring.click())
+      await act(async () => {})
+      expect(host.textContent).toContain('Healthy Living')
+      const strip = [...host.querySelectorAll('.hh-tzday')]
+      expect(strip.length).toBeGreaterThan(27)
+      // Today is highlighted with the short night; yesterday has its own values.
+      expect(host.textContent).toContain('Offen')
+      const yBtn = strip.find(b => b.getAttribute('aria-label') === yesterday)
+      expect(yBtn).toBeTruthy()
+      act(() => yBtn.click())
+      await act(async () => {})
+      expect(host.textContent).toContain('7,9')
+      // A future day stays empty: its ring arcs have zero length.
+      const now = new Date()
+      const future = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate() + 1)}`
+      const fBtn = strip.find(b => b.getAttribute('aria-label') === future)
+      if (fBtn) {
+        const arcs = fBtn.querySelectorAll('circle[stroke-dasharray]')
+        expect([...arcs].every(c => c.getAttribute('stroke-dasharray').startsWith('0'))).toBe(true)
+      }
+    } finally { OVERVIEW.daily = prevDaily }
+  })
+
   it('Heute follows the device date, not a stale server snapshot day', async () => {
     localStorage.clear()
     const now = new Date()
