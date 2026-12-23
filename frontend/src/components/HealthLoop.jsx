@@ -4,7 +4,7 @@
 // samples win per field, the last server cache fills what the phone cannot know
 // (active kilocalories, blood pressure, goals). Renders nothing until there is
 // health data to show, so Start stays exactly as it was without the health module.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Icon from './Icon.jsx'
 import './HealthLoop.css'
@@ -26,6 +26,7 @@ const addDaysIso = (day, n) => {
   return isoOf(d)
 }
 const fmtMin = m => (m == null ? '-' : `${fmtNum(Math.round(m))} ${t('min')}`)
+const pad = n => String(n).padStart(2, '0')
 
 /** Today's planned training from the core plan (week schedule, queue, KI programme):
  * at a training day the goal is that session's expected length (its last logged
@@ -140,6 +141,21 @@ export function loopWeekStatus({ samples = {}, cachedOverview = null, workouts =
   })
 }
 
+const LOOP_COLORS = ['#35c26e', '#f59e0b', '#22b8cf', '#a78bfa']
+
+/** One day as a small 4-colour ring: each quarter arc is one goal's share
+ * (steps green, training orange, moving cyan, standing violet). */
+function MiniRing({ pcts, future = false }) {
+  const C = 2 * Math.PI * 9
+  const quarter = C / 4
+  return <svg className="hl-dayring" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" className="hl-ring-track" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="3" />
+    {!future && pcts.map((pct, i) => <circle key={i} cx="12" cy="12" r="9" fill="none" stroke={LOOP_COLORS[i]} strokeWidth="3"
+      strokeLinecap="round" strokeDasharray={`${Math.max(0, Math.min(1, pct || 0) * quarter - 1)} ${C}`}
+      transform={`rotate(${-90 + i * 90} 12 12)`} />)}
+  </svg>
+}
+
 function LoopRings({ model }) {
   const rings = [
     { key: 'steps', color: '#35c26e', pct: model.stepsGoal ? (model.steps || 0) / model.stepsGoal : 0 },
@@ -168,6 +184,8 @@ export default function HealthLoop({ S, onOpenMetric }) {
   const [samples, setSamples] = useState(null)
   const [meals, setMeals] = useState([])
   const [selDay, setSelDay] = useState(() => isoOf(new Date()))
+  const [monthOpen, setMonthOpen] = useState(false)
+  const stripRef = useRef(null)
   useEffect(() => {
     let alive = true
     const load = () => loadHealth()
@@ -207,6 +225,34 @@ export default function HealthLoop({ S, onOpenMetric }) {
     samples, cachedOverview, workouts: S?.workouts || [], bodyweight: S?.bodyweight || [], today: todayStr
   })), [samples, cachedOverview, S, todayStr])
 
+  const monthKey = selDay.slice(0, 7)
+  const monthModels = useMemo(() => {
+    if (!monthOpen || samples == null) return []
+    const [y, mo] = monthKey.split('-').map(Number)
+    const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+    return Array.from({ length: dim }, (_, i) => {
+      const day = `${monthKey}-${pad(i + 1)}`
+      const m = healthLoopModel({
+        samples, cachedOverview, workouts: S?.workouts || [], bodyweight: S?.bodyweight || [],
+        today: day, plan: trainPlanForDay(S, day)
+      })
+      const pcts = [
+        m.stepsGoal ? (m.steps || 0) / m.stepsGoal : 0,
+        m.trainGoal ? m.trainMin / m.trainGoal : 0,
+        m.moveGoalMin ? m.moveMin / m.moveGoalMin : 0,
+        m.standGoal ? (m.standCount || 0) / m.standGoal : 0
+      ].map(v => Math.max(0, Math.min(1, v || 0)))
+      return { day, m, pcts }
+    })
+  }, [monthOpen, samples, cachedOverview, S, monthKey])
+  useEffect(() => { if (monthOpen) window.scrollTo(0, 0) }, [monthOpen])
+  useEffect(() => {
+    if (!monthOpen) return
+    const strip = stripRef.current
+    const active = strip?.querySelector('[aria-pressed="true"]')
+    if (strip && active) strip.scrollLeft = Math.max(0, active.offsetLeft - 70)
+  }, [monthOpen, monthKey, selDay])
+
   if (!todayModel?.hasData || !model) return null
   const open = metric => (onOpenMetric ? onOpenMetric(metric) : nav(`/health-hub/metric/${metric}`))
   const openStats = () => (onOpenMetric ? onOpenMetric('training') : nav('/health-hub/stats'))
@@ -231,6 +277,64 @@ export default function HealthLoop({ S, onOpenMetric }) {
     { key: 'move', icon: 'flame', color: '#22b8cf', label: t('Move'), value: `${fmtNum(Math.round(model.moveMin))} ${t('min')}`, onClick: () => open('steps') },
     { key: 'stand', icon: 'person', color: '#a78bfa', label: t('Standing'), value: model.standCount == null ? '-' : `${fmtNum(model.standCount)} / ${fmtNum(model.standGoal)}`, onClick: () => open('heart_rate') }
   ]
+  if (monthOpen) {
+    const monthCards = [
+      { key: 'steps', icon: 'footsteps', label: t('Steps'), color: LOOP_COLORS[0], value: model.steps || 0, goal: model.stepsGoal, fmt: v => fmtNum(v), unit: '', onClick: () => open('steps') },
+      { key: 'train', icon: 'dumbbell', label: t('Training'), color: LOOP_COLORS[1], value: model.trainMin, goal: model.trainGoal, fmt: v => fmtNum(Math.round(v)), unit: t('min'), onClick: openStats },
+      { key: 'move', icon: 'flame', label: t('Move'), color: LOOP_COLORS[2], value: model.moveMin, goal: model.moveGoalMin, fmt: v => fmtNum(Math.round(v)), unit: t('min'), onClick: () => open('steps') },
+      { key: 'stand', icon: 'person', label: t('Standing'), color: LOOP_COLORS[3], value: model.standCount || 0, goal: model.standGoal, fmt: v => fmtNum(v), unit: '×', onClick: () => open('heart_rate') }
+    ]
+    const shiftMonth = delta => {
+      const [y, mo] = monthKey.split('-').map(Number)
+      const d = new Date(Date.UTC(y, mo - 1 + delta, 1))
+      setSelDay(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-01`)
+    }
+    return <section className="hl hl-month" aria-label="Vital-Zentrum Monatsverlauf">
+      <div className="card hl-main">
+        <div className="hl-month-head">
+          <button type="button" className="hl-backpill" onClick={() => setMonthOpen(false)}>‹ Zurück</button>
+          <div className="hl-month-title">
+            <h2>{t('Vital centre / Health Loop')}</h2>
+            <div className="hl-date">{dateLabel}</div>
+          </div>
+          <div className="hl-monthnav">
+            <button type="button" className="hl-monthnavbtn" aria-label="Voriger Monat" onClick={() => shiftMonth(-1)}>‹</button>
+            <span>{new Date(selDay + 'T12:00:00').toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' })}</span>
+            <button type="button" className="hl-monthnavbtn" aria-label="Nächster Monat" disabled={monthKey >= todayStr.slice(0, 7)} onClick={() => shiftMonth(1)}>›</button>
+          </div>
+        </div>
+        <div className="hl-monthstrip" ref={stripRef} role="group" aria-label={t('Month')}>
+          {monthModels.map(d => {
+            const wd = new Date(d.day + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'short' })
+            return <button key={d.day} type="button"
+              className={'hl-mday' + (d.day === selDay ? ' on' : '') + (d.day === todayStr ? ' today' : '')}
+              aria-pressed={d.day === selDay} aria-label={new Date(d.day + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}
+              onClick={() => setSelDay(d.day)}>
+              <span className="hl-daywd">{wd}</span>
+              <MiniRing pcts={d.pcts} future={d.day > todayStr} />
+              <span className="hl-daynum">{Number(d.day.slice(8))}</span>
+            </button>
+          })}
+        </div>
+        <div className="hl-monthcards">
+          {monthCards.map(c => {
+            const pct = c.goal ? Math.max(0, Math.min(1, c.value / c.goal)) : 0
+            const reached = c.goal > 0 && c.value >= c.goal
+            return <button key={c.key} type="button" className="hl-mcard" style={{ '--mc': c.color }} onClick={c.onClick}
+              aria-label={`${c.label}: ${c.fmt(c.value)}${c.unit ? ' ' + c.unit : ''} / ${c.fmt(c.goal)}${c.unit ? ' ' + c.unit : ''} · ${reached ? 'Erreicht' : 'Offen'}`}>
+              <span className="hl-mcard-head">
+                <span className="hl-mcard-label"><Icon name={c.icon} size={15} />{c.label}</span>
+                <span className={'hl-mcard-status' + (reached ? ' ok' : '')}>{reached ? 'Erreicht' : 'Offen'}</span>
+              </span>
+              <span className="hl-mcard-val">{c.fmt(c.value)}{c.unit ? <small> {c.unit}</small> : null}<span className="hl-mcard-goal"> / {c.fmt(c.goal)}{c.unit ? ` ${c.unit}` : ''}</span></span>
+              <span className="hl-mcard-bar" aria-hidden="true"><i style={{ width: `${Math.round(pct * 100)}%` }} /></span>
+            </button>
+          })}
+        </div>
+      </div>
+    </section>
+  }
+
   return <section className="hl" aria-label={t('Vital centre / Health Loop')}>
     <div className="card hl-main">
       <div className="hl-head">
@@ -238,7 +342,7 @@ export default function HealthLoop({ S, onOpenMetric }) {
           <h2>{t('Vital centre / Health Loop')}</h2>
           <div className="hl-date">{dateLabel}</div>
         </div>
-        <span className="hl-badge">{selDay === todayStr ? t('Today') : new Date(selDay + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'short' })}</span>
+        <button type="button" className="hl-monthbtn" onClick={() => setMonthOpen(true)}>Monatsverlauf ›</button>
       </div>
       <div className="hl-weekstrip" role="group" aria-label={t('Week')}>
         {weekStrip.map(d => {
@@ -260,7 +364,11 @@ export default function HealthLoop({ S, onOpenMetric }) {
           </button>
         })}
       </div>
-      <div className="hl-ringwrap"><LoopRings model={model} /></div>
+      <div className="hl-ringwrap">
+        <button type="button" className="hl-ringbtn" onClick={() => setMonthOpen(true)} aria-label="Monatsverlauf öffnen">
+          <LoopRings model={model} />
+        </button>
+      </div>
       <div className="hl-boxes">
         {boxes.map(b => <button key={b.key} type="button" className="hl-box" onClick={b.onClick} aria-label={b.label}>
           <span className="hl-box-top" style={{ color: b.color }}><Icon name={b.icon} size={15} />{b.label}</span>

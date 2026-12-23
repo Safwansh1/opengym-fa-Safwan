@@ -4833,3 +4833,36 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
   .plan-indoor-row .plan-indoor-times { order: 3; margin-inline-start: 44px; }
   .plan-indoor-row .btn { order: 4; margin-inline-start: auto; }
 }
+
+/* Universal hover/press polish (web + touch): every card, button, pill and tab
+   lifts with a themed glow pulse on desktop hover and answers a press with a
+   short scale-back plus the theme-tap-glow flash. */
+@keyframes theme-hover-pulse {
+  0%,100% { box-shadow: 0 12px 28px -14px rgba(0,0,0,.35), 0 0 0 1px var(--glass-hover, var(--acc-line)); }
+  50% { box-shadow: 0 14px 34px -14px rgba(0,0,0,.42), 0 0 0 3px var(--glass-hover, var(--acc-line)); }
+}
+@media (hover:hover) {
+  .card.tappable:hover,.tile.tappable:hover {
+    transform: scale(1.03) translateY(-2px); z-index: 20;
+    animation: theme-hover-pulse 1.8s ease-in-out infinite;
+  }
+  .btn:hover:not(:disabled),.chip:hover,.iconbtn:hover {
+    transform: scale(1.05) translateY(-1px); z-index: 20;
+  }
+  .seg button:hover { transform: scale(1.06) translateY(-2px); z-index: 20; }
+  .lrow.tap:hover,.item.tap-host:hover,.menu-item:hover {
+    transform: scale(1.02) translateY(-1px); z-index: 20;
+  }
+  .wday:hover,.cal-d:hover,.swatch:hover {
+    transform: scale(1.06) translateY(-2px); z-index: 20;
+  }
+}
+.btn:focus-visible,.chip:focus-visible,.seg button:focus-visible,
+.card.tappable:focus-visible,.tile.tappable:focus-visible {
+  transform: scale(1.03) translateY(-1px);
+}
+.btn:active,.chip:active,.seg button:active,.iconbtn:active,.wday:active,.cal-d:active,
+.swatch:active,.lrow.tap:active,.item.tap-host:active,.menu-item:active,
+.card.tappable:active,.tile.tappable:active {
+  transform: scale(.96); animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1);
+}

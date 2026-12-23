@@ -141,6 +141,34 @@ describe('HealthLoop on Start', () => {
     expect(opened).toContain('sleep')
   })
 
+  it('opens the month view with day rings and goal cards that hand their metric on', async () => {
+    const opened = []
+    await render(m => opened.push(m))
+    const monthBtn = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Monatsverlauf'))
+    expect(monthBtn).toBeTruthy()
+    act(() => monthBtn.click())
+    await act(async () => {})
+    // Scrollable month strip with a mini ring per day, today selected.
+    const strip = host.querySelector('.hl-monthstrip')
+    expect(strip).toBeTruthy()
+    expect(host.querySelectorAll('.hl-mday').length).toBeGreaterThanOrEqual(28)
+    expect(host.querySelector('.hl-mday.on')).toBeTruthy()
+    // Four goal cards for the selected day, with reached/open status.
+    const cards = host.querySelectorAll('.hl-mcard')
+    expect(cards).toHaveLength(4)
+    expect(host.textContent).toContain('Erreicht')
+    expect(host.textContent).toContain('Offen')
+    act(() => cards[0].click())
+    expect(opened).toContain('steps')
+    act(() => cards[1].click())
+    expect(opened).toContain('training')
+    // Back returns to the ring view.
+    act(() => host.querySelector('.hl-backpill').click())
+    await act(async () => {})
+    expect(host.querySelector('.hl-monthstrip')).toBeNull()
+    expect(host.querySelectorAll('.hl-box')).toHaveLength(4)
+  })
+
   it('renders nothing without health data', async () => {
     mocks.samples = {}
     localStorage.removeItem('gym_health_cache_v1')

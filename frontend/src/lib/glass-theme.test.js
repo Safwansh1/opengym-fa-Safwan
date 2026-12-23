@@ -176,6 +176,15 @@ describe('glass theme styles', () => {
     expect(hubCss).toContain('.hh-toggle.on span { transform: translateX(16px); background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }')
   })
 
+  it('universal hover pulse and the capped health-hub column', () => {
+    expect(indexCss).toContain('@keyframes theme-hover-pulse')
+    expect(indexCss).toContain('.card.tappable:hover,.tile.tappable:hover')
+    expect(indexCss).toContain('animation: theme-hover-pulse 1.8s ease-in-out infinite')
+    expect(indexCss).toContain('.btn:active,.chip:active,.seg button:active')
+    expect(hubCss).toContain('width: 100%; max-width: 980px; margin-inline: auto;')
+    expect(hubCss).toContain('@media (min-width: 768px) {\n  .health-hub { gap: 8px; }')
+  })
+
   it('touch feedback: the tap glow animation exists and is wired to presses', () => {
     expect(indexCss).toContain('@keyframes theme-tap-glow')
     expect(indexCss).toContain('animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1)')

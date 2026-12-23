@@ -4,6 +4,7 @@
 
 .health-hub {
   display: flex; flex-direction: column; gap: 10px; padding-bottom: 120px;
+  width: 100%; max-width: 980px; margin-inline: auto;
   padding-left: 12px; padding-right: 12px; padding-top: 12px;
   background: #0b0f14; border-radius: 18px;
   --label: #f2f5fa; --label-2: #aeb9c9; --label-3: #8b98ad;
@@ -1621,4 +1622,16 @@
 }
 :root[data-glass^="dark-"] .hh-phone-widget {
   background: rgba(0,0,0,.28); border-color: var(--glass-sep);
+}
+
+/* Wide screens stay calm: a touch tighter rhythm inside the capped column. */
+@media (min-width: 768px) {
+  .health-hub { gap: 8px; }
+  .hh-dashgrid { gap: 8px; }
+  .hh-tzcards { gap: 8px; }
+}
+@media (hover:hover) {
+  .hh-dashcard:hover,.hh-tile:hover,.hh-tzpill:hover,.hh-tzcard2:hover {
+    animation: theme-hover-pulse 1.8s ease-in-out infinite;
+  }
 }
