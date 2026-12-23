@@ -1,42 +1,44 @@
-/* The water card (ui/WaterGlass.jsx): ring + big glass on one row, the small
- * glasses underneath — dark glass like the rest of Today. */
+/* The water card (ui/WaterGlass.jsx): title with amount and glasses count, the
+ * big glass and the tank side by side, the small glasses underneath. */
 
 .hh-watercard {
-  border-radius: 20px; padding: 14px 16px 12px;
+  border-radius: 20px; padding: 13px 14px 11px;
   background: rgba(22,27,34,.88); border: 1px solid rgba(255,255,255,.09);
+  display: flex; flex-direction: column; min-width: 0;
 }
-.hh-water-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hh-water-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .hh-water-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 750; font-size: .95rem; }
-.hh-water-badge {
-  font-size: var(--fs-caption, .72rem); font-weight: 700; color: #7dd3fc;
-  border: 1px solid rgba(56,189,248,.5); background: rgba(56,189,248,.1);
-  border-radius: 999px; padding: 3px 10px; flex: none;
-}
-.hh-water-sub { color: var(--label-3); font-size: var(--fs-caption, .75rem); margin: 3px 0 0; }
-.hh-water-main { display: flex; align-items: center; justify-content: space-around; gap: 12px; padding: 10px 6px 2px; }
-.hh-water-ring { position: relative; width: 92px; height: 92px; flex: none; }
-.hh-water-ring svg { width: 100%; height: 100%; }
-.hh-water-pct {
-  position: absolute; left: 0; right: 0; top: 36px; text-align: center;
-  font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums;
-}
-.hh-water-ml {
-  position: absolute; left: 0; right: 0; top: 55px; text-align: center;
-  font-size: .55rem; color: var(--label-3); font-variant-numeric: tabular-nums; letter-spacing: -.01em;
-}
+.hh-water-count { color: #38bdf8; font-weight: 750; font-size: var(--fs-caption, .8rem); font-variant-numeric: tabular-nums; }
+.hh-water-main { display: flex; align-items: stretch; gap: 12px; padding: 10px 2px 2px; flex: 1; }
 .hh-water-glassbtn {
-  appearance: none; background: none; border: 0; padding: 4px; cursor: pointer;
-  border-radius: 16px; transition: transform .12s ease, filter .12s ease;
+  appearance: none; background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.35);
+  padding: 6px 10px; cursor: pointer; border-radius: 16px;
+  transition: transform .12s ease, filter .12s ease; flex: none;
+  display: flex; align-items: center; justify-content: center;
 }
 .hh-water-glassbtn:hover:not(:disabled), .hh-water-glassbtn:focus-visible { transform: translateY(-2px); filter: brightness(1.15); }
 .hh-water-glassbtn:active:not(:disabled) { transform: scale(.96); }
 .hh-water-glassbtn:disabled { cursor: default; opacity: .75; }
-.hh-water-glassbtn svg { width: 64px; height: auto; display: block; }
+.hh-water-glassbtn svg { width: 52px; height: auto; display: block; }
 .hh-water-glasstext { fill: #e0f2fe; font-size: 15px; font-weight: 800; }
 .hh-water-glasstext.small { font-size: 10px; font-weight: 700; }
-.hh-water-minis { display: flex; justify-content: space-between; gap: 6px; padding: 8px 2px 2px; }
+.hh-watertank {
+  position: relative; flex: 1; min-width: 0; min-height: 86px;
+  border-radius: 16px; border: 1.5px solid rgba(56,189,248,.5);
+  background: rgba(56,189,248,.05); overflow: hidden;
+}
+.hh-watertankfill {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(180deg, rgba(56,189,248,.55), rgba(2,132,199,.85));
+  transition: height .35s ease;
+}
+.hh-watertankpct {
+  position: absolute; top: 8px; right: 10px;
+  font-size: .8rem; font-weight: 800; color: #7dd3fc; font-variant-numeric: tabular-nums;
+}
+.hh-water-minis { display: flex; justify-content: space-between; gap: 5px; padding: 9px 2px 2px; }
 .hh-water-mini {
-  flex: 1; height: 22px; border-radius: 3px 3px 6px 6px;
+  flex: 1; height: 20px; border-radius: 3px 3px 6px 6px;
   border: 1.5px solid rgba(125,211,252,.45); background: transparent;
   clip-path: polygon(8% 0, 92% 0, 82% 100%, 18% 100%);
 }

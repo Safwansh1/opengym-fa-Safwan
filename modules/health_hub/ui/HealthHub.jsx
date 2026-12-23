@@ -37,6 +37,7 @@ import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
 import WaterGlass from './WaterGlass.jsx'
 import MedicationsSection from './Medications.jsx'
+import TodayDash from './TodayDash.jsx'
 import { TageszieleCard, TageszieleDetail } from './Tagesziele.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
@@ -4637,63 +4638,10 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
             onBack={() => setSelMetric(null)} onManual={openManual} onOpenEntry={openEntry}
             onStartPreset={startPreset} onReload={load} healthGoals={healthGoals} heightCm={goalForm?.heightCm} />
         : <>
-          <div className="hh-tiles">
-            <Tile metaKey="nutrition" glow="#34D399" icon="🥗" label="Stay Fit & Kalorien" onClick={() => setTab('stayfit')}
-              value={`${fmt(stayBuffer?.intake)} kcal`}
-              sub={`Foto-Scan, Zutaten & Rezepte (${fmt(stayBuffer?.target?.kcal)} kcal Ziel)`}>
-              <Bar value={stayBuffer?.intake || 0} max={stayBuffer?.target?.kcal || 2400} color="#34D399" />
-            </Tile>
-            <Tile metaKey="heart_rate" glow="#FB7185" icon="❤️" label="Herz & HFV" onClick={() => setSelMetric('heart_rate')}
-              value={`${fmt(todayRow.hr_avg)} bpm`}
-              sub={todayRow.resting_hr == null ? 'Ruhepuls –' : `Ruhepuls ${fmt(todayRow.resting_hr)} bpm`}>
-              {sparkOf('hr_avg', '#FB7185')}
-            </Tile>
-            <Tile metaKey="sleep" glow="#A78BFA" icon="🌙" label="Schlaf" onClick={() => setSelMetric('sleep')}
-              value={todayRow.sleep_min == null ? '-' : fmtDur(todayRow.sleep_min)}
-              sub={todayRow.sleep_deep == null ? 'Keine Schlafdaten' : `${fmtDur(todayRow.sleep_deep)} Tiefschlaf · ${fmtDur(todayRow.sleep_rem)} REM`}>
-              <SleepPhaseBar row={todayRow} />
-            </Tile>
-            <Tile metaKey="weight" glow="#34D399" icon="⚖️" label="Gewicht & Waage" onClick={() => setSelMetric('weight')}
-              value={`${fmt(todayRow.weight_kg ?? overview.weight?.kg, 1)} kg`}
-              sub={[overview.weight?.day ? dayLabel(overview.weight.day) : '', goalForm?.targetWeightKg != null ? `Ziel ${fmt(goalForm.targetWeightKg, 1)} kg` : '', weightDelta != null ? `${weightDelta > 0 ? '+' : ''}${fmt(weightDelta, 1)} kg` : ''].filter(Boolean).join(' · ') || 'Keine Wiege-Daten'}>
-              {sparkOf('weight_kg', '#34D399')}
-            </Tile>
-            <Tile metaKey="stress" glow="#2DD4BF" icon="🧘" label="Stress & Emotion" onClick={() => setSelMetric('stress')}
-              value={fmt(todayRow.stress_avg)}
-              sub={todayRow.stress_avg == null ? 'Nicht gemessen' : (num(todayRow.stress_avg) < 25 ? 'Niedrig' : num(todayRow.stress_avg) < 50 ? 'Normal' : num(todayRow.stress_avg) < 75 ? 'Mittel' : 'Hoch')}>
-              <Bar value={todayRow.stress_avg || 0} max={100} color="#2DD4BF" />
-            </Tile>
-            <Tile metaKey="spo2" glow="#60A5FA" icon="🩸" label="SpO₂ Blutsauerstoff" onClick={() => setSelMetric('spo2')}
-              value={`${fmt(todayRow.spo2_avg)} %`}
-              sub="Ø heute">
-              <Bar value={todayRow.spo2_avg || 0} max={100} color="#60A5FA" />
-            </Tile>
-            <Tile metaKey="bp" glow="#FBBF24" icon="🩺" label="Blutdruck" onClick={() => setSelMetric('bp')}
-              value={todayRow.bp_sys == null ? '-' : `${fmt(todayRow.bp_sys)}/${fmt(todayRow.bp_dia)}`}
-              sub={todayRow.bp_sys == null ? 'mmHg · nicht gemessen' : 'Systolisch / Diastolisch · mmHg'}>
-              {sparkOf('bp_sys', '#FBBF24')}
-            </Tile>
-            <Tile metaKey="skin_temp" glow="#38BDF8" icon="🌡️" label="Hauttemperatur" onClick={() => setSelMetric('skin_temp')}
-              value={`${fmt(todayRow.skin_temp_c, 1)} °C`}
-              sub={(() => {
-                const prior = (overview.daily || []).filter(d => d.day < effDay && num(d.skin_temp_c) != null).slice(-14)
-                if (!prior.length || num(todayRow.skin_temp_c) == null) return 'Abweichung zur Basis in den Details'
-                const base = prior.reduce((a, d) => a + num(d.skin_temp_c), 0) / prior.length
-                const dev = Math.round((num(todayRow.skin_temp_c) - base) * 10) / 10
-                return `${dev > 0 ? '+' : ''}${fmt(dev, 1)} °C zur 14-Tage-Basis`
-              })()}>
-              {sparkOf('skin_temp_c', '#38BDF8')}
-            </Tile>
-            <Tile metaKey="water" glow="#38BDF8" icon="💧" label="Wasser" onClick={() => document.getElementById('hh-water-card')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })}
-              value={`${fmt(waterMlShown)} ml`}
-              sub={`${Math.min(Math.round(waterGoalMl / 250), Math.floor(waterMlShown / 250))} / ${Math.round(waterGoalMl / 250)} Gläser · Ziel ${fmt(waterGoalMl)} ml`}>
-              <Bar value={waterMlShown} max={waterGoalMl} color="#38BDF8" />
-            </Tile>
-            <Tile metaKey="bp" glow="#FB7185" icon="📋" label="Krankentagebuch" onClick={() => setSelMetric('illness')}
-              value="Chronik"
-              sub="Symptome, Ursachen & Arztberichte" />
-          </div>
-          <WaterGlass ml={waterMlShown} goalMl={waterGoalMl} onAdd={addWater} />
+          <TodayDash row={todayRow} daily={overview.daily || []} effDay={effDay} today={today}
+            weightNow={todayRow.weight_kg ?? overview.weight?.kg} weightGoal={goalForm?.targetWeightKg}
+            onOpenMetric={m => setSelMetric(m)} onOpenChronicle={() => setSelMetric('illness')}
+            waterMl={waterMlShown} waterGoalMl={waterGoalMl} onAddWater={addWater} />
           {!todayRow.day && <div className="hh-note">Noch keine Health-Daten für den {dayLabel(effDay)}. Wähle oben ein anderes Datum oder synchronisiere deine Daten.</div>}
         </>}
 

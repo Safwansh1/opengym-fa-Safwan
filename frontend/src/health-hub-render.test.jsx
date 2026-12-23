@@ -157,8 +157,8 @@ describe('Health Hub renders without the error boundary', () => {
   it('the chronicle shows month/year/pain stats, the entry form and entry cards', async () => {
     localStorage.clear()
     const host = await render(<HealthHub initialTab="today" />)
-    const chronicTile = [...host.querySelectorAll('.hh-tile')].find(t => t.textContent.includes('Krankentagebuch'))
-    act(() => chronicTile.click())
+    const chronicTile = [...host.querySelectorAll('.hh-dashcard')].find(t => t.textContent.includes('Krankentagebuch'))
+    act(() => chronicTile.querySelector('.hh-dash-main').click())
     await act(async () => {})
     expect(host.textContent).toContain('Krankentagebuch / Chronik')
     expect(host.textContent).toContain('Dieser Monat')
@@ -187,7 +187,8 @@ describe('Health Hub renders without the error boundary', () => {
   it('water tile and glass fill by 250 ml taps', async () => {
     localStorage.clear()
     const host = await render(<HealthHub initialTab="today" />)
-    const waterTile = [...host.querySelectorAll('.hh-tile')].find(t => t.textContent.includes('Wasser'))
+    const waterTile = host.querySelector('.hh-watercard')
+    expect(waterTile?.textContent).toContain('Wasser')
     expect(waterTile?.textContent).toContain('0 / 8 Gläser')
     const glass = host.querySelector('.hh-water-glassbtn')
     expect(glass).toBeTruthy()
@@ -260,6 +261,11 @@ describe('Health Hub renders without the error boundary', () => {
       }
       expect(host.textContent).toContain('Tippe auf Mitte für Monats-Übersicht')
       expect(host.querySelector('.hh-hero-subtiles')).toBeNull()
+      // The dashboard grid under the card carries the new vital cards.
+      for (const label of ['Herzfrequenz', 'SpO₂ & Vital', 'Blutdruck', 'Hauttemperatur', 'Gewicht & Waage']) {
+        expect(host.textContent).toContain(label)
+      }
+      expect(host.querySelectorAll('.hh-dashcard').length).toBeGreaterThanOrEqual(7)
       // The duplicate shortcut tiles and the tasks card are gone from Today.
       expect(host.querySelector('.hh-quickbar')).toBeNull()
       expect(host.textContent).not.toContain('Aufgaben, Medikamente')

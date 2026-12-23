@@ -1149,3 +1149,55 @@
 .hh-tzbadge.ok { color: #34d399; border-color: rgba(52,211,153,.55); background: rgba(52,211,153,.1); }
 .hh-tzcard2 strong { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .hh-tzcard2 small { color: var(--label-3); font-size: var(--fs-caption, .72rem); }
+
+/* Today dashboard cards (ui/TodayDash.jsx): two-column glass grid under the
+ * Tagesziele hero, big glowing icons, large values and one chart per card. */
+.hh-dashgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.hh-dashcard {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 15px 11px;
+  border-radius: 22px; background: rgba(22,27,34,.9); border: 1px solid rgba(255,255,255,.09);
+  min-width: 0;
+}
+.hh-dash-main {
+  appearance: none; font: inherit; color: #f2f5fa; background: none; border: 0; cursor: pointer;
+  text-align: left; padding: 0; display: flex; flex-direction: column; gap: 8px; width: 100%;
+}
+.hh-dash-main:hover, .hh-dash-main:focus-visible { filter: brightness(1.1); }
+.hh-dash-head { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.hh-dash-icon { font-size: 32px; line-height: 1; flex: none; }
+.hh-dash-titles { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.hh-dash-titles > b { font-size: var(--fs-subhead, .88rem); font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hh-dash-value { font-size: 1.42rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.12; }
+.hh-dash-value small { font-size: var(--fs-caption, .75rem); font-weight: 650; color: var(--label-3); }
+.hh-dash-sub { color: var(--label-3); font-size: var(--fs-caption, .75rem); }
+.hh-dash-sub.ok { color: #34d399; }
+.hh-dash-line { width: 100%; height: 44px; display: block; }
+.hh-dash-empty { color: var(--label-3); font-size: var(--fs-caption, .75rem); padding: 10px 0 4px; }
+.hh-dash-pills { display: flex; gap: 5px; flex-wrap: wrap; margin-top: auto; }
+.hh-dash-pill {
+  appearance: none; font: inherit; cursor: pointer; flex: 1 0 auto;
+  font-size: var(--fs-caption, .7rem); font-weight: 650; color: #aeb9c9;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+  border-radius: 999px; padding: 4px 9px; white-space: nowrap;
+}
+.hh-dash-pill:hover, .hh-dash-pill:focus-visible { filter: brightness(1.25); }
+.hh-dash-pill.on { color: #0b1204; background: #a3e635; border-color: #a3e635; }
+.hh-dash-bars { display: flex; align-items: flex-end; gap: 6px; height: 46px; padding-top: 4px; }
+.hh-dash-barcol { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; height: 100%; min-width: 0; }
+.hh-dash-barcol i {
+  display: block; width: 100%; max-width: 22px; border-radius: 6px 6px 3px 3px;
+  background: linear-gradient(180deg, #a3e635, #22b8cf);
+}
+.hh-dash-barcol small { color: var(--label-3); font-size: .6rem; }
+.hh-sleep-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--label-3); font-size: var(--fs-caption, .7rem); }
+.hh-sleep-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hh-sleep-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.hh-chronic-card .hh-dash-value.small { font-size: 1.05rem; }
+.hh-chronic-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+.hh-chronic-act {
+  appearance: none; font: inherit; cursor: pointer; flex: 1 0 auto;
+  font-size: var(--fs-caption, .72rem); font-weight: 650; color: #dbe4f0;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.13);
+  border-radius: 999px; padding: 6px 10px; white-space: nowrap;
+}
+.hh-chronic-act:hover, .hh-chronic-act:focus-visible { filter: brightness(1.25); }

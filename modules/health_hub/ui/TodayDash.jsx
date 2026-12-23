@@ -1,0 +1,309 @@
+/* The Today dashboard cards (Health -> Heute, under the Tagesziele hero): heart
+ * rate with its EKG curve, sleep with its phase wave, the water glass and tank,
+ * the chronicle mini card, SpO2, blood pressure, skin temperature and weight —
+ * big glowing icons, large values, a chart each and the period pills. Every card
+ * loads its own intraday points for the Tag view and reads the merged day rows
+ * for Woche/Monat/Jahr, so the grid works offline from cache and local samples. */
+import { useEffect, useMemo, useState } from 'react'
+import { healthHubGet } from '../../../frontend/src/lib/healthhub-api.js'
+import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
+import { HEALTH_FILE } from '../../../frontend/src/lib/health-sync.js'
+import { STAYFIT_LOCAL_FILE, cleanStayFitLocal, illnessInRange } from '../../../frontend/src/lib/stayfit-local.js'
+import { localDaySamples, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
+import { isoOf } from '../../../frontend/src/lib/format.js'
+import WaterGlass from './WaterGlass.jsx'
+
+const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
+const fmt = (v, digits = 0) => (num(v) == null ? '-' : Number(v).toLocaleString(undefined, { maximumFractionDigits: digits }))
+const pad = n => String(n).padStart(2, '0')
+const addDaysIso = (day, n) => {
+  const d = new Date(day + 'T12:00:00')
+  d.setDate(d.getDate() + n)
+  return isoOf(d)
+}
+function apiBase() {
+  const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
+  return (p.slice(0, p.lastIndexOf('/') + 1) || '/').replace(/\/$/, '')
+}
+const getJson = path => healthHubGet(path, { apiBase: apiBase() })
+
+const WD_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+const MONTH_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+const PERIODS = [['tag', 'Tag (24h)'], ['woche', 'Woche'], ['monat', 'Monat'], ['jahr', 'Jahr']]
+
+function PeriodPills({ mode, setMode }) {
+  return <div className="hh-dash-pills" role="group" aria-label="Zeitraum">
+    {PERIODS.map(([id, label]) =>
+      <button key={id} type="button" className={'hh-dash-pill' + (mode === id ? ' on' : '')}
+        aria-pressed={mode === id} onClick={e => { e.stopPropagation(); setMode(id) }}>{label}</button>)}
+  </div>
+}
+
+/* One smooth coloured line with a soft area under it and dots on the points. */
+function DashLine({ points, from = '#fb7185', to = '#2dd4bf', height = 44, gid }) {
+  const vals = (points || []).filter(p => num(p.value) != null)
+  if (vals.length < 2) return <div className="hh-dash-empty">-</div>
+  const W = 260, H = height, P = { l: 4, r: 4, t: 6, b: 6 }
+  const lo = Math.min(...vals.map(p => p.value)), hi = Math.max(...vals.map(p => p.value)), span = Math.max(1, hi - lo)
+  const X = i => P.l + i / (vals.length - 1) * (W - P.l - P.r)
+  const Y = v => P.t + (1 - (v - lo) / span) * (H - P.t - P.b)
+  const line = vals.map((p, i) => `${X(i)},${Y(p.value)}`).join(' ')
+  const area = `${P.l},${H - 2} ${line} ${W - P.r},${H - 2}`
+  return <svg className="hh-dash-line" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Verlauf">
+    <defs>
+      <linearGradient id={`dl${gid}`} x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stopColor={from} /><stop offset="100%" stopColor={to} />
+      </linearGradient>
+    </defs>
+    <polygon points={area} fill={`url(#dl${gid})`} opacity="0.14" />
+    <polyline points={line} fill="none" stroke={`url(#dl${gid})`} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+    {vals.filter((_, i) => i === 0 || i === vals.length - 1 || vals.length <= 8).map((p, j, arr) => {
+      const i = vals.indexOf(p)
+      return <circle key={i} cx={X(i)} cy={Y(p.value)} r="3" fill={i === vals.length - 1 ? to : from} stroke="#0b0e14" strokeWidth="1"><title>{`${p.label}: ${p.value}`}</title></circle>
+    })}
+  </svg>
+}
+
+/* Daily values of one column shaped by the period: last 7 days, last 30 days,
+ * or the 12 monthly averages ending this month. */
+function dailyPoints(daily, col, mode, effDay) {
+  const rows = (daily || []).filter(r => num(r[col]) != null)
+  if (mode === 'woche') {
+    return Array.from({ length: 7 }, (_, i) => {
+      const day = addDaysIso(effDay, -(6 - i))
+      const r = rows.find(x => x.day === day)
+      return { label: WD_SHORT[(new Date(day + 'T12:00:00').getDay() + 6) % 7], value: r ? num(r[col]) : null }
+    }).filter(p => p.value != null)
+  }
+  if (mode === 'monat') {
+    return rows.filter(r => r.day >= addDaysIso(effDay, -29)).slice(-30).map(r => ({ label: `${Number(r.day.slice(8))}.`, value: num(r[col]) }))
+  }
+  const out = []
+  const base = new Date(effDay.slice(0, 8) + '01T12:00:00Z')
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - i, 1))
+    const key = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`
+    const vals = rows.filter(r => r.day.startsWith(key)).map(r => num(r[col]))
+    out.push({ label: MONTH_SHORT[d.getUTCMonth()], value: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null })
+  }
+  return out.filter(p => p.value != null)
+}
+
+/* Intraday points for the Tag view: hourly averages (raw samples decimated for
+ * the heart curve's EKG look), from the server day-samples. */
+function useIntraday(metric, effDay, decimate = false) {
+  const [points, setPoints] = useState([])
+  useEffect(() => {
+    let alive = true
+    getJson(`day-samples?day=${effDay}&metric=${metric}`)
+      .then(d => {
+        if (!alive) return
+        const samples = (d.samples || []).filter(s => num(s.value) != null)
+        if (decimate && samples.length > 64) {
+          const step = Math.ceil(samples.length / 64)
+          setPoints(samples.filter((_, i) => i % step === 0).map(s => ({ label: s.at, value: num(s.value) })))
+          return
+        }
+        const byHour = new Map()
+        for (const s of samples) {
+          const h = new Date(s.at).getHours()
+          if (!byHour.has(h)) byHour.set(h, [])
+          byHour.get(h).push(num(s.value))
+        }
+        setPoints(Array.from({ length: 24 }, (_, h) => {
+          const v = byHour.get(h)
+          return { label: `${pad(h)}:00`, value: v?.length ? v.reduce((a, b) => a + b, 0) / v.length : null }
+        }).filter(p => p.value != null))
+      }).catch(() => { if (alive) setPoints([]) })
+    return () => { alive = false }
+  }, [metric, effDay, decimate])
+  return points
+}
+
+function ChartCard({ icon, glow, title, value, unit, sub, subTone, onClick, children, pills }) {
+  return <section className="hh-dashcard">
+    <button type="button" className="hh-dash-main" onClick={onClick} aria-label={`${title} Details`}>
+      <span className="hh-dash-head">
+        <span className="hh-dash-icon" style={{ filter: `drop-shadow(0 0 10px ${glow})` }} aria-hidden="true">{icon}</span>
+        <span className="hh-dash-titles">
+          <b>{title}</b>
+          <span className="hh-dash-value">{value}{unit && <small> {unit}</small>}</span>
+          {sub && <small className={'hh-dash-sub' + (subTone ? ' ' + subTone : '')}>{sub}</small>}
+        </span>
+      </span>
+      {children}
+    </button>
+    {pills}
+  </section>
+}
+
+export default function TodayDash({ row, daily = [], effDay, today, weightNow, weightGoal, onOpenMetric, onOpenChronicle, waterMl, waterGoalMl, onAddWater }) {
+  const [hrMode, setHrMode] = useState('tag')
+  const [spo2Mode, setSpo2Mode] = useState('tag')
+  const [skinMode, setSkinMode] = useState('tag')
+  const [bpMode, setBpMode] = useState('tag')
+  const hrDay = useIntraday('heart_rate', effDay, true)
+  const spo2Day = useIntraday('spo2', effDay)
+  const skinDay = useIntraday('skin_temp', effDay)
+  const bpDay = useIntraday('bp_sys', effDay)
+  const [segs, setSegs] = useState([])
+  const [chronic, setChronic] = useState(null)
+  useEffect(() => {
+    let alive = true
+    readJsonFile(HEALTH_FILE).then(f => {
+      if (alive) setSegs(localDaySamples(f?.localSamples || {}, effDay, 'sleep_segment'))
+    }).catch(() => {})
+    ;(async () => {
+      try {
+        const d = await getJson('illness-days')
+        if (alive && (d.days || []).length) { setChronic(d.days[0]); return }
+        throw new Error('empty')
+      } catch {
+        try {
+          const store = cleanStayFitLocal(await readJsonFile(STAYFIT_LOCAL_FILE).catch(() => null))
+          const local = illnessInRange(store, '0000-01-01', '9999-12-31')
+          if (alive && local.length) setChronic(local[0])
+        } catch { /* the card simply shows its empty line */ }
+      }
+    })()
+    return () => { alive = false }
+  }, [effDay])
+
+  const pick = (mode, intraday, col) => mode === 'tag' ? intraday : dailyPoints(daily, col, mode, effDay)
+  const hrPoints = pick(hrMode, hrDay, 'hr_avg')
+  const spo2Points = pick(spo2Mode, spo2Day, 'spo2_avg')
+  const skinPoints = pick(skinMode, skinDay, 'skin_temp_c')
+
+  const skinPrior = daily.filter(d => d.day < effDay && num(d.skin_temp_c) != null).slice(-14)
+  const skinBase = skinPrior.length ? skinPrior.reduce((a, d) => a + num(d.skin_temp_c), 0) / skinPrior.length : null
+  const skinDev = num(row?.skin_temp_c) != null && skinBase != null ? num(row.skin_temp_c) - skinBase : null
+
+  const bpBars = bpMode === 'tag'
+    ? bpDay.slice(-5).map(p => ({ label: p.label.slice(0, 2), value: p.value }))
+    : dailyPoints(daily, 'bp_sys', bpMode, effDay).slice(-5)
+  const bpMax = Math.max(1, ...bpBars.map(p => p.value || 0))
+  const weightBars = daily.filter(r => num(r.weight_kg) != null).slice(-7)
+  const chronicText = chronic
+    ? [chronic.kind || (chronic.symptoms || [])[0] || '', chronic.meds || chronic.notes || ''].filter(Boolean).join(' · ')
+    : 'Keine Einträge'
+
+  const sleepWave = useMemo(() => {
+    const yOf = code => ({ 3: 26, 1: 48, 2: 66, 0: 12 }[code] ?? 48)
+    if (segs.length >= 2) {
+      const total = segs.reduce((a, s) => a + (num(s.value2) || 0), 0) || 1
+      let x = 6
+      const pts = [{ x, y: yOf(segs[0].value) }]
+      for (const s of segs) { x += (num(s.value2) || 0) / total * 248; pts.push({ x, y: yOf(s.value) }) }
+      return pts
+    }
+    const defs = [[row.sleep_deep, 3], [row.sleep_light, 1], [row.sleep_rem, 2], [row.sleep_awake, 0]].filter(([v]) => num(v) > 0)
+    const total = defs.reduce((a, [v]) => a + num(v), 0) || 1
+    let x = 6
+    const pts = []
+    for (const [v, code] of defs) { pts.push({ x, y: yOf(code) }); x += num(v) / total * 248 }
+    pts.push({ x: 254, y: yOf(defs[defs.length - 1]?.[1] ?? 1) })
+    return pts
+  }, [segs, row])
+
+  return <div className="hh-dashgrid">
+    <ChartCard icon="❤️" glow="rgba(248,113,133,.8)" title="Herzfrequenz"
+      value={num(row.hr_avg) == null ? '-' : fmt(row.hr_avg)} unit="bpm"
+      sub={num(row.resting_hr) == null ? '-' : `Ruhe: ${fmt(row.resting_hr)} bpm`}
+      onClick={() => onOpenMetric('heart_rate')}
+      pills={<PeriodPills mode={hrMode} setMode={setHrMode} />}>
+      <DashLine points={hrPoints} from="#fb7185" to="#2dd4bf" gid="hr" />
+    </ChartCard>
+
+    <ChartCard icon="🌙" glow="rgba(167,139,250,.8)" title="Schlaf"
+      value={num(row.sleep_min) == null ? '-' : `${Math.floor(num(row.sleep_min) / 60)}h ${pad(Math.round(num(row.sleep_min) % 60))}m`}
+      sub={`Erholung: ${num(row.sleep_min) == null ? '-' : `${sleepDurationScore(num(row.sleep_min))}%`}`}
+      onClick={() => onOpenMetric('sleep')}>
+      <svg className="hh-dash-line" viewBox="0 0 260 88" preserveAspectRatio="none" role="img" aria-label="Schlafphasen">
+        <defs>
+          <linearGradient id="dlslp" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#818cf8" /><stop offset="40%" stopColor="#22d3ee" />
+            <stop offset="70%" stopColor="#c084fc" /><stop offset="100%" stopColor="#fb923c" />
+          </linearGradient>
+        </defs>
+        {sleepWave.length >= 2 && <>
+          <polygon points={`6,86 ${sleepWave.map(p => `${p.x},${p.y}`).join(' ')} 254,86`} fill="url(#dlslp)" opacity="0.14" />
+          <polyline points={sleepWave.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="url(#dlslp)" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+          {sleepWave.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="3" fill="#fff" opacity="0.85" />)}
+        </>}
+      </svg>
+      <span className="hh-sleep-legend" aria-hidden="true">
+        <span><i style={{ background: '#818cf8' }} />Tief</span>
+        <span><i style={{ background: '#22d3ee' }} />REM</span>
+        <span><i style={{ background: '#c084fc' }} />Leicht</span>
+        <span><i style={{ background: '#fb923c' }} />Wach</span>
+      </span>
+    </ChartCard>
+
+    <WaterGlass ml={waterMl} goalMl={waterGoalMl} onAdd={onAddWater} />
+
+    <section className="hh-dashcard hh-chronic-card">
+      <button type="button" className="hh-dash-main" onClick={onOpenChronicle} aria-label="Krankentagebuch Details">
+        <span className="hh-dash-head">
+          <span className="hh-dash-icon" style={{ filter: 'drop-shadow(0 0 10px rgba(45,212,191,.8))' }} aria-hidden="true">📋</span>
+          <span className="hh-dash-titles">
+            <b>Krankentagebuch</b>
+            <span className="hh-dash-value small">Chronik</span>
+            <small className="hh-dash-sub">{chronicText}</small>
+          </span>
+        </span>
+      </button>
+      <div className="hh-chronic-actions">
+        <button type="button" className="hh-chronic-act" onClick={onOpenChronicle}>+ Symptom</button>
+        <button type="button" className="hh-chronic-act" onClick={onOpenChronicle}>Verlauf</button>
+        <button type="button" className="hh-chronic-act" onClick={onOpenChronicle}>Berichte</button>
+      </div>
+    </section>
+
+    <ChartCard icon="🩸" glow="rgba(248,113,133,.8)" title="SpO₂ & Vital"
+      value={num(row.spo2_avg) == null ? '-' : fmt(row.spo2_avg)} unit="%"
+      sub={num(row.spo2_avg) == null ? '-' : `${num(row.spo2_avg) >= 95 ? 'Optimal' : num(row.spo2_avg) >= 90 ? 'Normal' : 'Niedrig'} · 95–100%`}
+      subTone="ok"
+      onClick={() => onOpenMetric('spo2')}
+      pills={<PeriodPills mode={spo2Mode} setMode={setSpo2Mode} />}>
+      <DashLine points={spo2Points} from="#2dd4bf" to="#a3e635" gid="spo2" />
+    </ChartCard>
+
+    <ChartCard icon="🩺" glow="rgba(45,212,191,.8)" title="Blutdruck"
+      value={num(row.bp_sys) == null ? '-' : `${fmt(row.bp_sys)}/${fmt(row.bp_dia)}`} unit="mmHg"
+      sub={num(row.bp_sys) == null ? 'Heute nicht gemessen' : `Normal · HRV ${num(row.hrv_avg) == null ? '-' : `${fmt(row.hrv_avg)} ms`}`}
+      onClick={() => onOpenMetric('bp')}
+      pills={<PeriodPills mode={bpMode} setMode={setBpMode} />}>
+      <span className="hh-dash-bars" aria-hidden="true">
+        {bpBars.length ? bpBars.map((p, i) => <span key={i} className="hh-dash-barcol">
+          <i style={{ height: `${Math.max(12, Math.round(p.value / bpMax * 100))}%` }} />
+          <small>{p.label}</small>
+        </span>) : <span className="hh-dash-empty">-</span>}
+      </span>
+    </ChartCard>
+
+    <ChartCard icon="🌡️" glow="rgba(56,189,248,.8)" title="Hauttemperatur"
+      value={num(row.skin_temp_c) == null ? '-' : fmt(row.skin_temp_c, 1)} unit="°C"
+      sub={skinDev == null ? 'Basis in den Details' : `${skinDev >= 0 ? '+' : ''}${fmt(skinDev, 1).replace('.', ',')} °C zur 14-Tage-Basis`}
+      onClick={() => onOpenMetric('skin_temp')}
+      pills={<PeriodPills mode={skinMode} setMode={setSkinMode} />}>
+      <DashLine points={skinPoints} from="#38bdf8" to="#2dd4bf" gid="skin" />
+    </ChartCard>
+
+    <ChartCard icon="⚖️" glow="rgba(163,230,53,.8)" title="Gewicht & Waage"
+      value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
+      sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
+      onClick={() => onOpenMetric('weight')}>
+      <span className="hh-dash-bars" aria-hidden="true">
+        {weightBars.length ? weightBars.map((r, i) => {
+          const wMax = Math.max(...weightBars.map(x => num(x.weight_kg) || 0))
+          const wMin = Math.min(...weightBars.map(x => num(x.weight_kg) || 0))
+          const h = wMax > wMin ? 18 + (num(r.weight_kg) - wMin) / (wMax - wMin) * 72 : 55
+          return <span key={r.day} className="hh-dash-barcol">
+            <i style={{ height: `${Math.round(h)}%` }} />
+            <small>{WD_SHORT[(new Date(r.day + 'T12:00:00').getDay() + 6) % 7]}</small>
+          </span>
+        }) : <span className="hh-dash-empty">-</span>}
+      </span>
+    </ChartCard>
+  </div>
+}
