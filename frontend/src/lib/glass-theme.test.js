@@ -131,6 +131,35 @@ describe('glass theme styles', () => {
     expect(loopCss).toContain('.hl-day.today .hl-daynum { color: var(--acc-ink);')
   })
 
+  it('contrast audit round 3: empty ring tracks and selection boxes read on light glass', () => {
+    const loopJsx = readFileSync(fileURLToPath(new URL('../components/HealthLoop.jsx', import.meta.url)), 'utf8')
+    const tzJsx = readFileSync(fileURLToPath(new URL('../../../modules/health_hub/ui/Tagesziele.jsx', import.meta.url)), 'utf8')
+    // Every glass theme carries a visible grey ring track.
+    for (const [id, track] of [
+      ['light-champagne', 'rgba(51,39,15,.15)'],
+      ['light-ice', 'rgba(15,23,42,.12)'],
+      ['light-sage', 'rgba(18,46,30,.14)'],
+      ['dark-neon', 'rgba(255,255,255,.13)'],
+      ['dark-midnight', 'rgba(255,255,255,.13)'],
+      ['dark-obsidian', 'rgba(255,255,255,.13)'],
+    ]) {
+      const rule = indexCss.slice(indexCss.indexOf(`:root[data-glass="${id}"]`))
+      expect(rule.slice(0, rule.indexOf('}')), id).toContain(`--ring-track:${track}`)
+    }
+    // Big and mini ring tracks carry the class that paints the token.
+    expect(loopJsx).toContain('className="hl-ring-track"')
+    expect(tzJsx).toContain('className="hh-ring-track"')
+    expect(hubCss).toContain('.hh-ring-track { stroke: var(--ring-track, rgba(255,255,255,.1)); }')
+    // Tagesziele bar track + tinted pill surfaces on light glass.
+    expect(hubCss).toContain(':root[data-glass^="light-"] .hh-tzpillbar { background-color: var(--ring-track); }')
+    expect(hubCss).toContain(':root[data-glass^="light-"] .hh-tzpill { background-color: rgba(15,23,42,.06); }')
+    // Breathing design cards: theme ink, grey-sep edge, accent frame when active.
+    expect(hubCss).toContain('color: var(--glass-text, #f2f5fa); border: 1px solid var(--glass-sep, rgba(255,255,255,.09));')
+    expect(hubCss).toContain(':root[data-glass^="light-"] .hh-design { border-color: var(--glass-sep); }')
+    // Widget tiles sit on a visible grey tint in light glass.
+    expect(hubCss).toContain(':root[data-glass^="light-"] .hh-phone-tile {\n  background: rgba(15,23,42,.07); border-color: var(--glass-sep);\n}')
+  })
+
   it('touch feedback: the tap glow animation exists and is wired to presses', () => {
     expect(indexCss).toContain('@keyframes theme-tap-glow')
     expect(indexCss).toContain('animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1)')

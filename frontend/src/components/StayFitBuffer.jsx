@@ -224,8 +224,8 @@ export function StayFitGauge({ gauge }) {
   const toneColor = tone === 'surplus' ? '#EF4444' : tone === 'under' ? '#FDE68A' : '#6EE7B7'
   return <div className={'sf-gauge tone-' + tone} role="img" aria-label={`Kalorienbilanz ${fmt(value)} kcal`}>
     <svg viewBox="0 0 310 160" aria-hidden="true">
-      <path d="M 47 132 A 108 108 0 0 1 263 132" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={14} strokeLinecap="round"
-        style={{ fill: 'none', stroke: 'rgba(255,255,255,0.14)', strokeWidth: 14, opacity: 1 }} />
+      <path d="M 47 132 A 108 108 0 0 1 263 132" className="sf-gauge-track" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth={14} strokeLinecap="round"
+        style={{ fill: 'none', stroke: 'var(--ring-track, rgba(255,255,255,0.14))', strokeWidth: 14, opacity: 1 }} />
       <g className="sf-gauge-arcs">
         {GAUGE_SEGMENTS.map((seg, i) => <path key={i}
           d={`M ${seg.from[0]} ${seg.from[1]} A 108 108 0 0 1 ${seg.to[0]} ${seg.to[1]}`}

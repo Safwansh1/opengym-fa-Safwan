@@ -774,7 +774,7 @@ function SleepVitalDetail({ effDay, today, daily = [], onClose }) {
           <div className="hh-sleep-report-top">
             <div className="hh-sleepdonut" role="img" aria-label="Phasenverteilung der Nacht">
               <svg viewBox="0 0 140 140" className="hh-sleepdonut-svg">
-                <circle cx="70" cy="70" r={donutR} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="16" />
+                <circle cx="70" cy="70" r={donutR} className="hh-ring-track" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="16" />
                 {donutSegs.map(s => <circle key={s.key} cx="70" cy="70" r={donutR} fill="none" stroke={s.color} strokeWidth="16"
                   strokeDasharray={s.dash} strokeDashoffset={s.offset} transform="rotate(-90 70 70)" />)}
               </svg>

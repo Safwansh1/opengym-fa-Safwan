@@ -674,7 +674,7 @@ function GaugeArc({ pct, label, valueText, color = '#a3e635' }) {
   const len = Math.PI * 60
   return <div className="hh-gauge">
     <svg viewBox="0 0 140 82" role="img" aria-label={`${label}: ${valueText}`}>
-      <path d="M10 78 A 60 60 0 0 1 130 78" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="11" strokeLinecap="round" />
+      <path d="M10 78 A 60 60 0 0 1 130 78" className="hh-ring-track" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="11" strokeLinecap="round" />
       <path d="M10 78 A 60 60 0 0 1 130 78" fill="none" stroke={color} strokeWidth="11" strokeLinecap="round"
         strokeDasharray={`${len * clamped} ${len}`} />
     </svg>

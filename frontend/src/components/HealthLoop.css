@@ -95,3 +95,9 @@
 :root[data-glass^="light-"] .hl-day { background: rgba(255,255,255,.42); border-color: rgba(24,34,53,.16); }
 :root[data-glass^="light-"] .hl-mealchip { background: rgba(255,255,255,.42); border-color: rgba(24,34,53,.22); }
 :root[data-glass^="light-"] .hl-card-sub.violet { color: #7c3aed; }
+
+.hl-ring-track { stroke: var(--ring-track, rgba(255,255,255,.1)); }
+/* Light glass: boxes and day cells sit on a grey tint so their edges read. */
+:root[data-glass^="light-"] .hl-box { background: rgba(15,23,42,.06); border-color: var(--glass-sep, rgba(15,23,42,.18)); }
+:root[data-glass^="light-"] .hl-day { background: rgba(15,23,42,.05); border-color: rgba(15,23,42,.13); }
+:root[data-glass^="light-"] .hl-bars i { background: rgba(15,23,42,.14); }

@@ -153,7 +153,7 @@ function LoopRings({ model }) {
       const C = 2 * Math.PI * R[i]
       const pct = Math.max(0, Math.min(1, r.pct || 0))
       return <g key={r.key}>
-        <circle cx="100" cy="100" r={R[i]} fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="11" />
+        <circle cx="100" cy="100" r={R[i]} className="hl-ring-track" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="11" />
         <circle cx="100" cy="100" r={R[i]} fill="none" stroke={r.color} strokeWidth="11" strokeLinecap="round"
           strokeDasharray={`${C * pct} ${C}`} transform="rotate(-90 100 100)" />
       </g>
@@ -251,7 +251,7 @@ export default function HealthLoop({ S, onOpenMetric }) {
             onClick={() => setSelDay(d.day)}>
             <span className="hl-daywd">{new Date(d.day + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'short' })}</span>
             <svg className="hl-dayring" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="3" />
+              <circle cx="12" cy="12" r="9" className="hl-ring-track" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="3" />
               <circle cx="12" cy="12" r="9" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round"
                 strokeDasharray={`${C * Math.max(0, Math.min(1, d.avg))} ${C}`} transform="rotate(-90 12 12)" />
               <circle cx="12" cy="12" r="3.2" fill={d.status === 'full' ? '#35c26e' : d.status === 'partial' ? '#f59e0b' : 'rgba(255,255,255,.25)'} />

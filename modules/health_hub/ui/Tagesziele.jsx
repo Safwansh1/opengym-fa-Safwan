@@ -61,7 +61,7 @@ export function TageszieleCard({ row, achtsamMin = 0, waterGoal = 2000, kcalTarg
       </div>
       <button type="button" className="hh-tzringbtn" onClick={onOpenRing} aria-label="Monatsverlauf öffnen">
         <svg viewBox="0 0 120 120" className="hh-tzring" aria-hidden="true">
-          <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="10" />
+          <circle cx="60" cy="60" r="52" className="hh-ring-track" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="10" />
           <circle cx="60" cy="60" r="52" fill="none" stroke="#a3e635" strokeWidth="10" strokeLinecap="round"
             strokeDasharray={`${C * pct / 100} ${C}`} transform="rotate(-90 60 60)" />
         </svg>
@@ -87,7 +87,7 @@ function DayRings({ pcts, future }) {
     { key: 'food', color: '#facc15', rot: 180 }
   ]
   return <svg className="hh-tzdayring" viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="3" />
+    <circle cx="12" cy="12" r="9" className="hh-ring-track" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="3" />
     {!future && segs.map(s => <circle key={s.key} cx="12" cy="12" r="9" fill="none" stroke={s.color} strokeWidth="3"
       strokeLinecap="round" strokeDasharray={`${Math.max(0, (pcts[s.key] / 100) * quarter - 1)} ${C}`}
       transform={`rotate(${s.rot} 12 12)`} />)}

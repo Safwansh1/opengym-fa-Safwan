@@ -58,7 +58,8 @@
 .sf-macro-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .sf-ring { position: relative; width: 96px; height: 96px; flex: none; }
 .sf-ring svg { width: 100%; height: 100%; }
-.sf-ring-bg { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 10; }
+.sf-ring-bg { fill: none; stroke: var(--ring-track, rgba(255,255,255,.08)); stroke-width: 10; }
+.sf-gauge-track { stroke: var(--ring-track, rgba(255,255,255,.14)); }
 .sf-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
 .sf-ring-center strong { font-size: 1.02rem; font-weight: 800; }
 .sf-ring-center span { font-size: .6rem; color: var(--sf-label-3); }
@@ -187,7 +188,7 @@
 :root[data-glass^="light-"] .sf-head-actions .btn.tinted { color: #3f6212; }
 :root[data-glass^="light-"] .sf-strict { color: #3f6212; }
 :root[data-glass^="light-"] .sf-link { color: #3f6212; }
-:root[data-glass^="light-"] .sf-ring-bg { stroke: rgba(24,34,53,.12); }
+:root[data-glass^="light-"] .sf-ring-bg { stroke: var(--ring-track); }
 :root[data-glass^="light-"] .sf-bar { background: rgba(24,34,53,.1); }
 :root[data-glass^="light-"] .sf-pill small.sf-green { color: #047857; }
 :root[data-glass^="light-"] .sf-ampel.surplus { color: #b91c1c; }
@@ -196,3 +197,6 @@
 :root[data-glass^="light-"] .sf-hintpill { color: #92400e; background: rgba(245,158,11,.22); }
 :root[data-glass^="light-"] .sf-title { color: var(--glass-text, #182235); }
 :root[data-glass^="light-"] .sf-gauge-center strong { color: var(--glass-text, #182235); }
+:root[data-glass^="light-"] .sf-gauge.tone-surplus .sf-gauge-center strong { color: #b91c1c !important; }
+:root[data-glass^="light-"] .sf-gauge.tone-under .sf-gauge-center strong { color: #92400e !important; }
+:root[data-glass^="light-"] .sf-gauge.tone-optimal .sf-gauge-center strong { color: #047857 !important; }
