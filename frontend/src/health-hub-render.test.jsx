@@ -194,6 +194,24 @@ describe('Health Hub renders without the error boundary', () => {
     } finally { OVERVIEW.daily = prevDaily }
   })
 
+  it('the weight card stays in the grid and opens the existing weight report', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    const prevWeight = OVERVIEW.weight
+    OVERVIEW.weight = { kg: 116.2, day: TODAY, source: 'health_connect' }
+    OVERVIEW.daily = [{ day: TODAY, weight_kg: 116.2 }]
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      const weightCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Gewicht & Waage'))
+      expect(weightCard).toBeTruthy()
+      expect(weightCard.textContent).toContain('116,2')
+      act(() => weightCard.querySelector('.hh-dash-main').click())
+      await act(async () => {})
+      expect(host.querySelector('.hh-detail')).toBeTruthy()
+      expect(host.textContent).toContain('WHO BMI-Rechner')
+    } finally { OVERVIEW.daily = prevDaily; OVERVIEW.weight = prevWeight }
+  })
+
   it('the chronicle shows month/year/pain stats, the entry form and entry cards', async () => {
     localStorage.clear()
     const host = await render(<HealthHub initialTab="today" />)

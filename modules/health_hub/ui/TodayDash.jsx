@@ -293,7 +293,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     <ChartCard icon="⚖️" glow="rgba(163,230,53,.8)" title="Gewicht & Waage"
       value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
       sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
-      onClick={() => (onOpenVital ? onOpenVital('weight') : onOpenMetric('weight'))}>
+      onClick={() => onOpenMetric('weight')}>
       <span className="hh-dash-bars" aria-hidden="true">
         {weightBars.length ? weightBars.map((r, i) => {
           const wMax = Math.max(...weightBars.map(x => num(x.weight_kg) || 0))
