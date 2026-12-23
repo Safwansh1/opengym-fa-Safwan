@@ -30,7 +30,7 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
-import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, pickPrimaryOrigin, originShortLabel, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
+import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
 import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries, onHealthChange } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
@@ -60,55 +60,6 @@ async function localDailyForRange(from, to) {
     return mergeDailyRows(cacheRows, localRows)
   }
   return localRows
-}
-
-/** One-line local-first diagnosis for the Daten tab: what the phone actually has,
- * whether Health Connect may be read, when it was last read, and whether the
- * laptop answered just now. */
-function SyncInfoLine() {
-  const [info, setInfo] = useState(null)
-  const lastFetch = useRef(0)
-  const loadInfo = useCallback(async () => {
-    try {
-      const [hf, st, serverOk] = await Promise.all([
-        readJsonFile(HEALTH_FILE).catch(() => null),
-        healthStatus().catch(() => null),
-        healthHubGet('status', { timeoutMs: 1500 }).then(() => true).catch(() => false)
-      ])
-      lastFetch.current = Date.now()
-      const read = st?.read || {}
-      const perm = !!(read.vitals || read.heartRate || read.weight || read.oxygenSaturation || read.skinTemperature || st?.granted)
-      const todayStr = isoOf(new Date())
-      const stepTotals = new Map()
-      for (const smp of Object.values(hf?.localSamples || {})) {
-        const at = Date.parse(smp?.start_at || '')
-        if (smp?.metric !== 'steps' || !Number.isFinite(at) || isoOf(new Date(at)) !== todayStr) continue
-        const o = String(smp.origin || '')
-        stepTotals.set(o, (stepTotals.get(o) || 0) + (Number(smp.value) || 0))
-      }
-      setInfo({
-        samples: Object.keys(hf?.localSamples || {}).length,
-        perm,
-        switches: { vital: !!hf?.readVitals, hr: !!hf?.readHr, weight: !!hf?.readWeight },
-        error: hf?.ingestError || hf?.readError || null,
-        stepsOrigin: pickPrimaryOrigin(stepTotals),
-        lastRead: hf?.lastReadAt || hf?.ingestAt || null,
-        serverOk
-      })
-    } catch { /* the line simply stays hidden */ }
-  }, [])
-  useEffect(() => { loadInfo() }, [loadInfo])
-  // Live tick: every health-file save (reads, toggles, pushes) refreshes the line,
-  // throttled so the status probe does not run on every save.
-  useEffect(() => onHealthChange(() => {
-    if (Date.now() - lastFetch.current > 5000) loadInfo()
-  }), [loadInfo])
-  if (!info) return null
-  const clock = info.lastRead ? new Date(info.lastRead).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'
-  const sw = info.switches || {}
-  return <div className="hh-note" role="status">
-    Lokal: {fmt(info.samples)} Samples · HC-Berechtigung: {info.perm ? 'ja' : 'nein'} (Vital {sw.vital ? 'an' : 'aus'}, Puls {sw.hr ? 'an' : 'aus'}, Gewicht {sw.weight ? 'an' : 'aus'}) · Letzter Read: {clock} · Schritte von: {info.stepsOrigin ? originShortLabel(info.stepsOrigin) : '-'} · Laptop-Sync: {info.serverOk ? 'ok' : 'offline'}{info.error ? ` · Fehler: ${info.error}` : ''}
-  </div>
 }
 
 function apiBase() {
@@ -152,7 +103,7 @@ const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok
  * profile, breathing studio, connections, backup — is bundled in the account
  * view behind the bottom Konto tab (/health-hub/account). */
 const TABS = [
-  ['today', 'Heute'], ['stayfit', 'Stay Fit'], ['kiplan', 'KI-Plan'], ['trends', 'Statistik'], ['breathing', 'Atmung'], ['goal', 'Ziel'], ['activities', 'Aktivitäten'], ['data', 'Daten']
+  ['today', 'Heute'], ['stayfit', 'Stay Fit'], ['kiplan', 'KI-Plan'], ['trends', 'Statistik'], ['breathing', 'Atmen'], ['goal', 'Ziel'], ['activities', 'Aktivitäten'], ['data', 'Daten']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -4606,19 +4557,16 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       <div className="hh-titleblock">
         <div className="hh-titleline">
           <h1>Health Hub</h1>
-          <span className="hh-probadge">Huawei Health Pro</span>
+          <span className="hh-live-dot" aria-hidden="true" />
         </div>
         <div className="hh-statusline">
-          <span className="hh-live-dot" aria-hidden="true" />
           {new Date(effDay + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · {effDay === today ? 'Heute' : 'Ausgewählter Tag'}
         </div>
       </div>
       <div className="hh-head-actions">
-        <button type="button" className="hh-btn primary hh-entry-btn" onClick={syncNow}
-          disabled={!!busy || !status?.canSync}
-          title="Sync jetzt ausführen">🔄 Jetzt synchronisieren</button>
-        <button type="button" className="hh-iconbtn" aria-label="Datum auswählen" onClick={() => setCalOpen(true)}>📅</button>
-        <button type="button" className="hh-btn primary hh-entry-btn" onClick={() => openEntry('vital')}>+ Eintragen</button>
+        <button type="button" className="hh-syncpill" onClick={syncNow}
+          disabled={!!busy}
+          title="Sync jetzt ausführen">↻ Sync</button>
       </div>
     </div>
     <Tabs value={tab} onChange={setTab} />
@@ -4628,11 +4576,17 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     <ErrorBoundary key={tab}>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
-    {cacheInfo && <div className="hh-note" role="status">{cacheInfo.local
-      ? <>Offline · lokale Handy-Daten, Stand {fmtAgo(cacheInfo.savedAt)} – kein Server nötig, der Sync folgt automatisch.</>
-      : <>Offline · zuletzt synchronisiert {fmtAgo(cacheInfo.savedAt)} – Daten vom Handy-Cache, Änderungen werden beim nächsten Sync übertragen.</>}</div>}
-    {offlineEmpty && !overview && <div className="hh-note" role="status">Offline · keine lokalen Daten vorhanden – verbinde dich mit dem Server oder lies Health Connect ein.</div>}
-    <SyncInfoLine />
+    <div className="hh-statuspill" role="status">
+      <span className={'hh-statusdot' + (cacheInfo || offlineEmpty ? ' warn' : '')} aria-hidden="true" />
+      <span className="hh-statustext">{cacheInfo
+        ? cacheInfo.local
+          ? `Offline · lokale Handy-Daten · Stand ${fmtAgo(cacheInfo.savedAt)}`
+          : `Offline · zuletzt synchronisiert ${fmtAgo(cacheInfo.savedAt)}`
+        : offlineEmpty && !overview
+          ? 'Offline · keine lokalen Daten vorhanden'
+          : 'Verbunden · Server aktuell'}</span>
+      <button type="button" className="hh-statussync" onClick={syncNow} disabled={!!busy}>{busy ? '…' : 'Sync'}</button>
+    </div>
     {!overview && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
     {overview && tab === 'today' && (tageszieleOpen ? <TageszieleDetail

@@ -662,15 +662,34 @@
 .hh-health-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .hh-titleline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hh-titleline h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -.02em; }
-.hh-probadge {
-  background: #a3e635; color: #0B1204; border-radius: 999px; padding: 3px 10px;
-  font-size: var(--fs-caption, .72rem); font-weight: 750; white-space: nowrap;
-}
 .hh-statusline { color: var(--label-2); font-size: var(--fs-footnote, .82rem); margin-top: 4px; display: flex; align-items: center; }
 .hh-live-dot {
   width: 9px; height: 9px; border-radius: 50%; background: #a3e635; flex: none;
-  box-shadow: 0 0 10px #a3e635; margin-right: 7px; animation: hh-pulse-dot 2.2s ease-in-out infinite;
+  box-shadow: 0 0 10px #a3e635; animation: hh-pulse-dot 2.2s ease-in-out infinite;
 }
+.hh-syncpill {
+  appearance: none; font: inherit; cursor: pointer; flex: none;
+  background: #a3e635; color: #0b1204; border: 0; font-weight: 800; font-size: var(--fs-subhead, .85rem);
+  border-radius: 999px; padding: 7px 16px; white-space: nowrap;
+  box-shadow: 0 4px 14px -6px rgba(163,230,53,.6);
+}
+.hh-syncpill:hover, .hh-syncpill:focus-visible { filter: brightness(1.08); }
+.hh-syncpill:disabled { opacity: .55; cursor: default; }
+.hh-statuspill {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(22,27,34,.88); border: 1px solid rgba(255,255,255,.09);
+  border-radius: 999px; padding: 7px 8px 7px 14px; margin: 2px 0 10px;
+}
+.hh-statusdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #a3e635; box-shadow: 0 0 8px rgba(163,230,53,.8); }
+.hh-statusdot.warn { background: #facc15; box-shadow: 0 0 8px rgba(250,204,21,.8); }
+.hh-statustext { flex: 1; min-width: 0; color: var(--label-2); font-size: var(--fs-caption, .78rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hh-statussync {
+  appearance: none; font: inherit; cursor: pointer; flex: none;
+  background: none; border: 0; color: #a3e635; font-weight: 750; font-size: var(--fs-caption, .78rem);
+  padding: 4px 8px; border-radius: 999px;
+}
+.hh-statussync:hover, .hh-statussync:focus-visible { background: rgba(163,230,53,.12); }
+.hh-statussync:disabled { opacity: .5; cursor: default; }
 @keyframes hh-pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 .hh-head-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; flex-wrap: wrap; }
 .hh-entry-btn { background: #a3e635; color: #0B1204; border-color: transparent; font-weight: 750; border-radius: 999px; padding-left: 18px; padding-right: 18px; }

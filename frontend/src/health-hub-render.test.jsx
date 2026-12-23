@@ -242,6 +242,11 @@ describe('Health Hub renders without the error boundary', () => {
     ]
     try {
       const host = await render(<HealthHub initialTab="today" />)
+      // Header: title with live dot, compact Sync pill, no Pro badge or big buttons.
+      expect(host.textContent).not.toContain('Huawei Health Pro')
+      expect(host.textContent).not.toContain('Jetzt synchronisieren')
+      expect(host.querySelector('.hh-syncpill')?.textContent).toContain('Sync')
+      expect(host.querySelector('.hh-statuspill')).toBeTruthy()
       expect(host.textContent).not.toContain('4-Blatt-Kleeblatt')
       expect(host.textContent).toContain('Gesundes Leben · Tagesziele')
       expect(host.textContent).toContain('Monatsverlauf ›')
