@@ -91,7 +91,8 @@ describe('day views', () => {
   it('doctor summary from local data carries illness, active meds and vital averages', () => {
     const idFn = ids()
     let s = emptyStayFitLocal()
-    s = upsertIllnessDay(s, { day: '2026-12-18', symptoms: ['Husten'], cause: 'Infekt', meds: 'Tee' }, { now: NOW, idFn })
+    s = upsertIllnessDay(s, { day: '2026-12-18', kind: 'Erkältung / Grippe', pain: 6, durationDays: 3, symptoms: ['Husten'], cause: 'Infekt', meds: 'Tee' }, { now: NOW, idFn })
+    expect(s.illnessDays[0]).toMatchObject({ kind: 'Erkältung / Grippe', pain: 6, durationDays: 3 })
     s = upsertIllnessDay(s, { day: '2026-11-01', symptoms: ['Alt'] }, { now: NOW, idFn })
     s = upsertMedication(s, { name: 'Vitamin D', dose: '1000 IE', schedule: '08:00', frequency: 'daily', startDay: '2026-12-01' }, { now: NOW, idFn })
     const daily = [

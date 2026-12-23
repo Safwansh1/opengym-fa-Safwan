@@ -40,6 +40,7 @@ import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { StayFitBuffer } from '../components/StayFitBuffer.jsx'
+import HealthLoop from '../components/HealthLoop.jsx'
 import { aiProgramSheet } from '../components/AiProgramStudio.jsx'
 import { isOn } from '../lib/modules.js'
 import { healthHubAvailable } from '../lib/build-caps.js'
@@ -164,6 +165,11 @@ export default function Home() {
       </div>
     </div>
     <TrainerNotice />
+
+    {/* The Vital centre (Health Loop): today's rings and day cards from this phone's
+        Health Connect samples over the last server cache, above the plan. The full
+        Stay Fit studio stays right below it on Start, as before. */}
+    {on('health') && healthHubAvailable({ mobile: MOBILE, user, syncServer, hasCache: hasHealthCache() }) && <HealthLoop S={S} onOpenMetric={m => nav(m === 'training' ? '/health-hub/stats' : `/health-hub/metric/${m}`)} />}
 
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}

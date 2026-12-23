@@ -76,16 +76,16 @@ function upsertMedication(uid, e) {
   const row = resolveRow('medications', uid, c.clientId)
   if (row && c.updatedAt <= stampOf(row)) return { id: row.id, skipped: true }
   if (row) {
-    run(`UPDATE medications SET name = ?, dose = ?, schedule = ?, frequency = ?, start_day = ?,
+    run(`UPDATE medications SET name = ?, kind = ?, dose = ?, schedule = ?, frequency = ?, start_day = ?,
         end_day = ?, notes = ?, active = ?, client_id = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
-    v.name, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active,
+    v.name, v.kind, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active,
       c.clientId, iso(c.updatedAt), c.deletedAt, row.id)
     return { id: row.id }
   }
-  const res = run(`INSERT INTO medications (uid, name, dose, schedule, frequency, start_day,
+  const res = run(`INSERT INTO medications (uid, name, kind, dose, schedule, frequency, start_day,
       end_day, notes, active, client_id, updated_at, deleted_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  uid, v.name, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  uid, v.name, v.kind, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active,
     c.clientId, iso(c.updatedAt), c.deletedAt, iso(c.updatedAt))
   return { id: Number(res.lastInsertRowid) }
 }
@@ -99,21 +99,27 @@ function upsertIllness(uid, e) {
   let row = resolveRow('illness_days', uid, c.clientId)
   if (!row) row = get('SELECT * FROM illness_days WHERE uid = ? AND day = ?', uid, day) || null
   if (row && c.updatedAt <= stampOf(row)) return { id: row.id, skipped: true }
+  const painRaw = e.pain == null || e.pain === '' ? null : Math.round(Number(e.pain))
+  const durRaw = Math.round(Number(e.durationDays ?? e.duration_days))
   const fields = {
     symptoms: JSON.stringify(symptoms),
-    cause: str(e.cause, 500), meds: str(e.meds, 500), notes: str(e.notes, 500)
+    cause: str(e.cause, 500), meds: str(e.meds, 500), notes: str(e.notes, 500),
+    kind: str(e.kind, 60),
+    pain: painRaw != null && painRaw >= 1 && painRaw <= 10 ? painRaw : null,
+    durationDays: Number.isFinite(durRaw) && durRaw >= 1 ? Math.min(365, durRaw) : 1
   }
   if (row) {
-    run(`UPDATE illness_days SET symptoms = ?, cause = ?, meds = ?, notes = ?,
-        client_id = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
-    fields.symptoms, fields.cause, fields.meds, fields.notes, c.clientId, iso(c.updatedAt), c.deletedAt, row.id)
+    run(`UPDATE illness_days SET symptoms = ?, cause = ?, meds = ?, notes = ?, kind = ?, pain = ?,
+        duration_days = ?, client_id = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
+    fields.symptoms, fields.cause, fields.meds, fields.notes, fields.kind, fields.pain,
+      fields.durationDays, c.clientId, iso(c.updatedAt), c.deletedAt, row.id)
     return { id: row.id }
   }
-  const res = run(`INSERT INTO illness_days (uid, day, symptoms, cause, meds, notes,
-      client_id, updated_at, deleted_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  uid, day, fields.symptoms, fields.cause, fields.meds, fields.notes,
-    c.clientId, iso(c.updatedAt), c.deletedAt, iso(c.updatedAt))
+  const res = run(`INSERT INTO illness_days (uid, day, symptoms, cause, meds, notes, kind, pain,
+      duration_days, client_id, updated_at, deleted_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  uid, day, fields.symptoms, fields.cause, fields.meds, fields.notes, fields.kind, fields.pain,
+    fields.durationDays, c.clientId, iso(c.updatedAt), c.deletedAt, iso(c.updatedAt))
   return { id: Number(res.lastInsertRowid) }
 }
 

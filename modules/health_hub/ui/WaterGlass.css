@@ -1,0 +1,43 @@
+/* The water card (ui/WaterGlass.jsx): ring + big glass on one row, the small
+ * glasses underneath — dark glass like the rest of Today. */
+
+.hh-watercard {
+  border-radius: 20px; padding: 14px 16px 12px;
+  background: rgba(22,27,34,.88); border: 1px solid rgba(255,255,255,.09);
+}
+.hh-water-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hh-water-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 750; font-size: .95rem; }
+.hh-water-badge {
+  font-size: var(--fs-caption, .72rem); font-weight: 700; color: #7dd3fc;
+  border: 1px solid rgba(56,189,248,.5); background: rgba(56,189,248,.1);
+  border-radius: 999px; padding: 3px 10px; flex: none;
+}
+.hh-water-sub { color: var(--label-3); font-size: var(--fs-caption, .75rem); margin: 3px 0 0; }
+.hh-water-main { display: flex; align-items: center; justify-content: space-around; gap: 12px; padding: 10px 6px 2px; }
+.hh-water-ring { position: relative; width: 92px; height: 92px; flex: none; }
+.hh-water-ring svg { width: 100%; height: 100%; }
+.hh-water-pct {
+  position: absolute; left: 0; right: 0; top: 36px; text-align: center;
+  font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.hh-water-ml {
+  position: absolute; left: 0; right: 0; top: 55px; text-align: center;
+  font-size: .55rem; color: var(--label-3); font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+}
+.hh-water-glassbtn {
+  appearance: none; background: none; border: 0; padding: 4px; cursor: pointer;
+  border-radius: 16px; transition: transform .12s ease, filter .12s ease;
+}
+.hh-water-glassbtn:hover:not(:disabled), .hh-water-glassbtn:focus-visible { transform: translateY(-2px); filter: brightness(1.15); }
+.hh-water-glassbtn:active:not(:disabled) { transform: scale(.96); }
+.hh-water-glassbtn:disabled { cursor: default; opacity: .75; }
+.hh-water-glassbtn svg { width: 64px; height: auto; display: block; }
+.hh-water-glasstext { fill: #e0f2fe; font-size: 15px; font-weight: 800; }
+.hh-water-glasstext.small { font-size: 10px; font-weight: 700; }
+.hh-water-minis { display: flex; justify-content: space-between; gap: 6px; padding: 8px 2px 2px; }
+.hh-water-mini {
+  flex: 1; height: 22px; border-radius: 3px 3px 6px 6px;
+  border: 1.5px solid rgba(125,211,252,.45); background: transparent;
+  clip-path: polygon(8% 0, 92% 0, 82% 100%, 18% 100%);
+}
+.hh-water-mini.filled { background: #38bdf8; border-color: #38bdf8; }

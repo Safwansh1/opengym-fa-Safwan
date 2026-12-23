@@ -1,0 +1,213 @@
+// The Start screen's Vital centre (Health Loop): today's steps, training, movement
+// and standing as four rings, then the day's training split, heart/stress, sleep and
+// weight cards. Local-first like the Health tab: the phone's own Health Connect
+// samples win per field, the last server cache fills what the phone cannot know
+// (active kilocalories, blood pressure, goals). Renders nothing until there is
+// health data to show, so Start stays exactly as it was without the health module.
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import Icon from './Icon.jsx'
+import './HealthLoop.css'
+import { buildLocalOverview, mergeDailyRows, sleepDurationScore } from '../lib/health-local.js'
+import { loadHealth, onHealthChange } from '../lib/health-sync.js'
+import { readHealthCache } from '../lib/health-cache.js'
+import { stressBand } from '../lib/stress-estimate.js'
+import { durationMinOf } from '../lib/workout-date.js'
+import { fmtNum, fmtDur, isoOf } from '../lib/format.js'
+import { t, dateLocale } from '../lib/i18n.js'
+
+const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
+const addDaysIso = (day, n) => {
+  const d = new Date(day + 'T12:00:00')
+  d.setDate(d.getDate() + n)
+  return isoOf(d)
+}
+const fmtMin = m => (m == null ? '-' : `${fmtNum(Math.round(m))} ${t('min')}`)
+
+/** Today's loop figures from local samples, the server cache stand and the core
+ * document (workouts, weigh-ins). Pure: the component only loads and renders. */
+export function healthLoopModel({ samples = {}, cachedOverview = null, workouts = [], bodyweight = [], today }) {
+  const weekFrom = addDaysIso(today, -27)
+  const localRows = buildLocalOverview(samples, { from: weekFrom, to: today }).daily
+  const cacheRows = (cachedOverview?.daily || []).filter(r => r.day >= weekFrom && r.day <= today)
+  const rows = mergeDailyRows(cacheRows, localRows)
+  const row = rows.find(r => r.day === today) || {}
+  const goals = cachedOverview?.goals || {}
+
+  // Training minutes of the last 7 days from the core workouts (w.d is the day).
+  const weekTrain = []
+  for (let i = 6; i >= 0; i--) {
+    const day = addDaysIso(today, -i)
+    weekTrain.push(workouts.filter(w => w.d === day).reduce((s, w) => s + durationMinOf(w), 0))
+  }
+  // Standing hours: the distinct local hours carrying a heart-rate sample today
+  // (the same reading the Health hero's Stehen ring uses).
+  const standHours = new Set(Object.values(samples || {})
+    .filter(s => s?.metric === 'heart_rate')
+    .map(s => Date.parse(s.start_at || ''))
+    .filter(t => Number.isFinite(t) && isoOf(new Date(t)) === today)
+    .map(t => new Date(t).getHours())).size || null
+
+  const localStress = Object.values(samples || {})
+    .filter(s => s?.metric === 'stress' && isoOf(new Date(Date.parse(s.start_at || ''))) === today)
+    .map(s => num(s.value)).filter(v => v != null)
+  const stress = num(row.stress_avg) ?? (localStress.length ? Math.round(localStress.reduce((a, b) => a + b, 0) / localStress.length) : null)
+
+  const recToday = (cachedOverview?.recovery || []).find(r => r.day === today)
+    || (cachedOverview?.recoveryToday?.day === today ? cachedOverview.recoveryToday : null)
+  const sleepScore = recToday?.sleepScore ?? sleepDurationScore(num(row.sleep_min))
+  const lastBw = bodyweight.length ? num(bodyweight[bodyweight.length - 1].w) : null
+
+  const stepsGoal = num(goals.stepsDaily) || 10000
+  const trainGoal = num(goals.trainingMinutes) || 60
+  const standGoal = num(goals.standingHours) || 12
+  return {
+    rows,
+    row,
+    steps: num(row.steps),
+    stepsGoal,
+    trainMin: weekTrain[6] || 0,
+    trainGoal,
+    weekTrain,
+    activeKcal: num(row.active_kcal),
+    activeGoal: num(goals.activeKcal) || 700,
+    standHours,
+    standGoal,
+    sleepMin: num(row.sleep_min),
+    sleepScore,
+    restingHr: num(row.resting_hr) ?? num(row.hr_avg),
+    stress,
+    stressLabel: stress != null ? stressBand(stress) : null,
+    weightKg: num(row.weight_kg) ?? lastBw,
+    weightGoal: num(goals.targetWeightKg),
+    spo2: num(row.spo2_avg),
+    skinTemp: num(row.skin_temp_c),
+    bpSys: num(row.bp_sys),
+    bpDia: num(row.bp_dia),
+    hasData: Boolean(num(row.steps) != null || num(row.sleep_min) != null || weekTrain.some(v => v > 0)
+      || num(row.weight_kg) != null || num(row.hr_avg) != null || num(row.active_kcal) != null)
+  }
+}
+
+function LoopRings({ model }) {
+  const rings = [
+    { key: 'steps', color: '#35c26e', pct: model.stepsGoal ? (model.steps || 0) / model.stepsGoal : 0 },
+    { key: 'train', color: '#f59e0b', pct: model.trainGoal ? model.trainMin / model.trainGoal : 0 },
+    { key: 'move', color: '#22b8cf', pct: model.activeGoal ? (model.activeKcal || 0) / model.activeGoal : 0 },
+    { key: 'stand', color: '#a78bfa', pct: model.standGoal ? (model.standHours || 0) / model.standGoal : 0 }
+  ]
+  const R = [84, 68, 52, 38]
+  return <svg className="hl-ringsvg" viewBox="0 0 200 200" role="img" aria-label={t('Vital centre / Health Loop')}>
+    {rings.map((r, i) => {
+      const C = 2 * Math.PI * R[i]
+      const pct = Math.max(0, Math.min(1, r.pct || 0))
+      return <g key={r.key}>
+        <circle cx="100" cy="100" r={R[i]} fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="11" />
+        <circle cx="100" cy="100" r={R[i]} fill="none" stroke={r.color} strokeWidth="11" strokeLinecap="round"
+          strokeDasharray={`${C * pct} ${C}`} transform="rotate(-90 100 100)" />
+      </g>
+    })}
+    <text x="100" y="97" textAnchor="middle" className="hl-ringnum">{model.steps == null ? '-' : fmtNum(model.steps)}</text>
+    <text x="100" y="113" textAnchor="middle" className="hl-ringsub">{`/ ${fmtNum(model.stepsGoal)}`}</text>
+  </svg>
+}
+
+export default function HealthLoop({ S, onOpenMetric }) {
+  const nav = useNavigate()
+  const [samples, setSamples] = useState(null)
+  useEffect(() => {
+    let alive = true
+    const load = () => loadHealth()
+      .then(f => { if (alive) setSamples(f?.localSamples || {}) })
+      .catch(() => { if (alive) setSamples({}) })
+    load()
+    const off = onHealthChange(f => { if (alive) setSamples(f?.localSamples || {}) })
+    return () => { alive = false; off() }
+  }, [])
+
+  const todayStr = isoOf(new Date())
+  const model = useMemo(() => (samples == null ? null : healthLoopModel({
+    samples,
+    cachedOverview: readHealthCache()?.overview || null,
+    workouts: S?.workouts || [],
+    bodyweight: S?.bodyweight || [],
+    today: todayStr
+  })), [samples, S, todayStr])
+
+  if (!model?.hasData) return null
+  const open = metric => (onOpenMetric ? onOpenMetric(metric) : nav(`/health-hub/metric/${metric}`))
+  const openStats = () => (onOpenMetric ? onOpenMetric('training') : nav('/health-hub/stats'))
+  const dateLabel = new Date(todayStr + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  const weekMax = Math.max(1, ...model.weekTrain)
+  const weightDiff = model.weightKg != null && model.weightGoal != null ? Math.round((model.weightKg - model.weightGoal) * 10) / 10 : null
+  const sleepWord = model.sleepScore == null ? null
+    : model.sleepScore >= 80 ? t('Recovered') : model.sleepScore >= 60 ? t('Okay') : t('Short')
+  const boxes = [
+    { key: 'steps', icon: 'footsteps', color: '#35c26e', label: t('Steps'), value: model.steps == null ? '-' : fmtNum(model.steps), onClick: () => open('steps') },
+    { key: 'train', icon: 'dumbbell', color: '#f59e0b', label: t('Training'), value: fmtMin(model.trainMin), onClick: openStats },
+    { key: 'move', icon: 'flame', color: '#22b8cf', label: t('Move'), value: model.activeKcal == null ? '-' : `${fmtNum(Math.round(model.activeKcal))} kcal`, onClick: () => open('steps') },
+    { key: 'stand', icon: 'person', color: '#a78bfa', label: t('Standing'), value: model.standHours == null ? '-' : `${fmtNum(model.standHours)} ${t('hours')}`, onClick: () => open('heart_rate') }
+  ]
+  return <section className="hl" aria-label={t('Vital centre / Health Loop')}>
+    <div className="card hl-main">
+      <div className="hl-head">
+        <div>
+          <h2>{t('Vital centre / Health Loop')}</h2>
+          <div className="hl-date">{dateLabel}</div>
+        </div>
+        <span className="hl-badge">{t('Today')}</span>
+      </div>
+      <div className="hl-ringwrap"><LoopRings model={model} /></div>
+      <div className="hl-boxes">
+        {boxes.map(b => <button key={b.key} type="button" className="hl-box" onClick={b.onClick} aria-label={b.label}>
+          <span className="hl-box-top" style={{ color: b.color }}><Icon name={b.icon} size={15} />{b.label}</span>
+          <b>{b.value}</b>
+        </button>)}
+      </div>
+    </div>
+
+    <div className="hl-grid">
+      <button type="button" className="card hl-card" onClick={openStats}>
+        <span className="hl-card-title"><Icon name="chart" size={15} />{t('Training breakdown')}</span>
+        <span className="hl-card-sub">{fmtMin(model.trainMin)} {t('today')}</span>
+        <span className="hl-bars" aria-hidden="true">
+          {model.weekTrain.map((v, i) => <i key={i} style={{ height: `${Math.max(8, Math.round(v / weekMax * 100))}%` }} className={i === 6 ? 'on' : ''} />)}
+        </span>
+      </button>
+      <button type="button" className="card hl-card" onClick={() => open('heart_rate')}>
+        <span className="hl-card-title"><Icon name="heart" size={15} />{t('Heart rate & stress')}</span>
+        <span className="hl-big">{model.restingHr == null ? '-' : fmtNum(Math.round(model.restingHr))} <small>bpm</small></span>
+        <span className="hl-card-sub" style={model.stress != null ? { color: '#34d399' } : undefined}>
+          {model.stress == null ? '-' : `${t('Stress')} ${fmtNum(Math.round(model.stress))} · ${model.stressLabel}`}
+        </span>
+        <span className="hl-stressbar" aria-hidden="true">
+          <span className="hl-stressmark" style={{ left: `${model.stress == null ? 0 : Math.max(0, Math.min(100, model.stress))}%` }} />
+        </span>
+      </button>
+      <button type="button" className="card hl-card" onClick={() => open('sleep')}>
+        <span className="hl-card-title"><Icon name="moon" size={15} />{t('Sleep & recovery')}</span>
+        <span className="hl-big">{model.sleepMin == null ? '-' : fmtMin(model.sleepMin)}</span>
+        <span className="hl-card-sub violet">
+          {model.sleepScore == null ? '-' : `${fmtNum(model.sleepScore)}/100 · ${sleepWord}`}
+        </span>
+      </button>
+      <button type="button" className="card hl-card" onClick={() => open('weight')}>
+        <span className="hl-card-title"><Icon name="scale" size={15} />{t('Body weight & goal')}</span>
+        <span className="hl-big">{model.weightKg == null ? '-' : `${fmtNum(model.weightKg, 1)} kg`}</span>
+        <span className="hl-card-sub" style={weightDiff != null ? { color: '#34d399' } : undefined}>
+          {model.weightGoal == null ? '-' : `${t('Goal')}: ${fmtNum(model.weightGoal, 1)} kg${weightDiff != null ? ` (${weightDiff > 0 ? '+' : ''}${fmtNum(weightDiff, 1)} kg)` : ''}`}
+        </span>
+      </button>
+    </div>
+
+    <button type="button" className="card hl-quick" onClick={() => open('skin_temp')}>
+      <span className="hl-quick-main">
+        <b>{t('Vital signs quick check')}</b>
+        <small>
+          {`SpO2 ${model.spo2 == null ? '-' : `${fmtNum(model.spo2, 0)} %`} · ${t('Skin temp.')} ${model.skinTemp == null ? '-' : `${fmtNum(model.skinTemp, 1)} °C`} · ${t('Blood pressure')} ${model.bpSys == null ? '-' : `${fmtNum(model.bpSys, 0)}/${fmtNum(model.bpDia ?? 0, 0)} mmHg`}`}
+        </small>
+      </span>
+      <Icon name="chevronRight" className="chev" />
+    </button>
+  </section>
+}

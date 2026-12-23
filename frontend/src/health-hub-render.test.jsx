@@ -52,6 +52,12 @@ const payload = url => {
   if (u.includes('/nutrition/shopping')) return { weekStart: TODAY, items: [] }
   if (u.includes('/widget-summary')) return { to: TODAY, week: null, month: null }
   if (u.includes('/activity-heatmap')) return { year: Number(TODAY.slice(0, 4)), counts: {} }
+  if (u.includes('/illness-days')) return {
+    days: [
+      { id: 2, day: TODAY, kind: 'Erkältung / Grippe', symptoms: ['Erkältung / Grippe'], notes: 'Halsschmerzen und Müdigkeit', pain: 6, duration_days: 3 },
+      { id: 1, day: `${TODAY.slice(0, 4)}-01-15`, kind: 'Kopfschmerzen', symptoms: ['Kopfschmerzen'], notes: 'Leichter Druck an den Schläfen', pain: 4, duration_days: 1 }
+    ]
+  }
   if (u.includes('/sync-runs')) return { runs: [] }
   if (u.includes('/files')) return { files: [] }
   if (u.includes('/avatar')) return { ok: true }
@@ -146,6 +152,67 @@ describe('Health Hub renders without the error boundary', () => {
     await act(async () => { await saveManualEntry({ metric: 'stress', value: 44, at: `${today}T10:00:00.000Z` }) })
     await act(async () => {})
     expect(host.textContent).not.toContain('Etwas ist schiefgelaufen')
+  })
+
+  it('the chronicle shows month/year/pain stats, the entry form and entry cards', async () => {
+    localStorage.clear()
+    const host = await render(<HealthHub initialTab="today" />)
+    const chronicTile = [...host.querySelectorAll('.hh-tile')].find(t => t.textContent.includes('Krankentagebuch'))
+    act(() => chronicTile.click())
+    await act(async () => {})
+    expect(host.textContent).toContain('Krankentagebuch / Chronik')
+    expect(host.textContent).toContain('Dieser Monat')
+    expect(host.textContent).toContain('3 T')
+    expect(host.textContent).toContain('4 T')
+    expect(host.textContent).toContain('5,0 / 10')
+    expect(host.textContent).toContain('Erkältung / Grippe')
+    expect(host.textContent).toContain('Schmerz 6/10')
+    expect(host.textContent).toContain('3 Tage')
+    const add = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Hinzufügen'))
+    act(() => add.click())
+    await act(async () => {})
+    expect(host.textContent).toContain('Neuer Krankheitseintrag')
+    expect(host.textContent).toContain('Schmerzskala')
+    expect(host.textContent).toContain('Dauer (Tage)')
+    const kindSel = host.querySelector('select[aria-label="Krankheitsart"]')
+    const selSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set
+    await act(async () => { selSetter.call(kindSel, '__custom__'); kindSel.dispatchEvent(new window.Event('change', { bubbles: true })) })
+    expect(host.querySelector('input[aria-label="Eigener Krankheitsname"]')).toBeTruthy()
+    const save = [...host.querySelectorAll('button')].find(b => b.textContent === 'Eintrag speichern')
+    act(() => save.click())
+    await act(async () => {})
+    expect(host.textContent).toContain('Bitte eigenen Krankheitsnamen angeben.')
+  })
+
+  it('water tile and glass fill by 250 ml taps', async () => {
+    localStorage.clear()
+    const host = await render(<HealthHub initialTab="today" />)
+    const waterTile = [...host.querySelectorAll('.hh-tile')].find(t => t.textContent.includes('Wasser'))
+    expect(waterTile?.textContent).toContain('0 / 8 Gläser')
+    const glass = host.querySelector('.hh-water-glassbtn')
+    expect(glass).toBeTruthy()
+    expect(host.textContent).toContain('0 / 8 Gläser')
+    await act(async () => { glass.click() })
+    expect(host.textContent).toContain('1 / 8 Gläser')
+    await act(async () => { glass.click() })
+    expect(host.textContent).toContain('2 / 8 Gläser')
+  })
+
+  it('Stay Fit carries the medications form', async () => {
+    const host = await render(<HealthHub initialTab="stayfit" />)
+    expect(host.textContent).toContain('Medikamente & Supplements')
+    const add = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Neu hinzufügen'))
+    expect(add).toBeTruthy()
+    act(() => add.click())
+    await act(async () => {})
+    expect(host.querySelector('input[aria-label="Medikamentenname"]')).toBeTruthy()
+    expect(host.querySelector('select[aria-label="Art / Wichtigkeit"]')).toBeTruthy()
+    expect(host.querySelector('select[aria-label="Häufigkeit"]')).toBeTruthy()
+    expect(host.querySelector('select[aria-label="Einnahmezeit"]')).toBeTruthy()
+    const save = [...host.querySelectorAll('button')].find(b => b.textContent === 'Speichern')
+    act(() => save.click())
+    await act(async () => {})
+    expect(host.textContent).toContain('Bitte Medikamentennamen angeben.')
   })
 
   it('Heute follows the device date, not a stale server snapshot day', async () => {

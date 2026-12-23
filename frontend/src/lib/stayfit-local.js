@@ -6,7 +6,8 @@
 // Pure data logic only — persistence (readJsonFile/writeJsonFile) lives in the screens.
 
 export const STAYFIT_LOCAL_FILE = 'opengym-stayfit.json'
-export const MED_FREQUENCIES = ['daily', 'weekly', 'monthly', 'as_needed']
+export const MED_FREQUENCIES = ['daily', 'weekly', 'monthly', 'as_needed', '1x', '2x', '3x', '6x']
+export const MED_KINDS = ['supplement', 'standard', 'important', 'once']
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 const DAY_MS = 86400000
@@ -88,6 +89,7 @@ export function upsertMedication(store, input = {}, { now = Date.now(), idFn = n
   return upsert(store, 'medications', {
     clientId,
     name,
+    kind: MED_KINDS.includes(input.kind) ? input.kind : '',
     dose: str(input.dose, 60),
     schedule: str(input.schedule, 80),
     frequency,
@@ -111,10 +113,15 @@ export function upsertIllnessDay(store, input = {}, { now = Date.now(), idFn = n
   const clientId = str(input.clientId, 80) || prev?.clientId || (idFn ? idFn() : newId()) || fallbackId(now)
   const symptoms = (Array.isArray(input.symptoms) ? input.symptoms : [])
     .map(s => str(s, 60)).filter(Boolean).slice(0, 20)
+  const painRaw = input.pain == null || input.pain === '' ? null : Math.round(Number(input.pain))
+  const durRaw = Math.round(Number(input.durationDays ?? input.duration_days))
   return upsert(clean, 'illnessDays', {
     clientId,
     day,
     symptoms,
+    kind: str(input.kind, 60),
+    pain: painRaw != null && painRaw >= 1 && painRaw <= 10 ? painRaw : null,
+    durationDays: Number.isFinite(durRaw) && durRaw >= 1 ? Math.min(365, durRaw) : 1,
     cause: str(input.cause, 500),
     meds: str(input.meds, 500),
     notes: str(input.notes, 500),

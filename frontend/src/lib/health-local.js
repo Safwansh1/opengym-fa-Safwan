@@ -125,7 +125,7 @@ export function buildLocalOverview(store, { from, to } = {}) {
   const byDay = new Map()
   const bucket = day => {
     if (!byDay.has(day)) {
-      byDay.set(day, { day, stepsByOrigin: new Map(), sleep: 0, wakeEnd: 0, deep: 0, light: 0, rem: 0, awake: 0, hr: [], spo2: [], skin: [], weights: [] })
+      byDay.set(day, { day, stepsByOrigin: new Map(), sleep: 0, wakeEnd: 0, deep: 0, light: 0, rem: 0, awake: 0, water: 0, hr: [], spo2: [], skin: [], weights: [] })
     }
     return byDay.get(day)
   }
@@ -163,7 +163,8 @@ export function buildLocalOverview(store, { from, to } = {}) {
       const g = stepsGroup(b, s.origin)
       if (s.value_kind === 'total') g.totals.push(v)
       else g.delta += v
-    } else if (s.metric === 'heart_rate') b.hr.push(v)
+    } else if (s.metric === 'water') b.water += v
+    else if (s.metric === 'heart_rate') b.hr.push(v)
     else if (s.metric === 'spo2') b.spo2.push(v)
     else if (s.metric === 'skin_temp') b.skin.push(v)
     else if (s.metric === 'weight') b.weights.push([startMs(s), v])
@@ -195,6 +196,7 @@ export function buildLocalOverview(store, { from, to } = {}) {
         sleep_light: stage(1),
         sleep_rem: stage(2),
         sleep_awake: stage(0),
+        water_ml: b.water ? Math.round(b.water) : null,
         wakeTime: b.wakeEnd ? new Date(b.wakeEnd).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null,
         hr_avg: avg1(b.hr),
         spo2_avg: avg1(b.spo2),

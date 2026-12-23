@@ -69,9 +69,14 @@ test('health goals store daily and monthly steps splits', () => {
 
 test('illness days upsert by day and doctor reports round-trip', () => {
   const day = upsertIllnessDay('u1', {
-    day: '2026-12-10', symptoms: ['Fieber', 'Kopfschmerzen'], cause: 'Erkältung', meds: 'Ibuprofen'
+    day: '2026-12-10', kind: 'Erkältung / Grippe', pain: 6, durationDays: 3,
+    symptoms: ['Fieber', 'Kopfschmerzen'], cause: 'Erkältung', meds: 'Ibuprofen'
   })
   assert.equal(day.day, '2026-12-10')
+  assert.equal(day.kind, 'Erkältung / Grippe')
+  assert.equal(day.pain, 6)
+  assert.equal(day.duration_days, 3)
+  assert.throws(() => upsertIllnessDay('u1', { day: '2026-12-11', pain: 11 }), /pain/)
   const again = upsertIllnessDay('u1', { day: '2026-12-10', symptoms: ['Fieber'], cause: 'Grippe' })
   assert.equal(again.id, day.id)
   assert.equal(listIllnessDays('u1').length, 1)
@@ -137,11 +142,12 @@ test('taskStats counts planned slots against ticked ones and the water total', (
 
 test('medications round-trip with dose, schedule, frequency and period', () => {
   const med = createMedication('u1', {
-    name: 'Vitamin D', dose: '1000 IE', schedule: '08:00', frequency: 'daily',
+    name: 'Vitamin D', kind: 'supplement', dose: '1000 IE', schedule: 'Morgens', frequency: '1x',
     startDay: '2026-12-01', endDay: '', notes: 'zum Frühstück'
   })
   assert.equal(med.active, true)
-  assert.equal(med.frequency, 'daily')
+  assert.equal(med.kind, 'supplement')
+  assert.equal(med.frequency, '1x')
   assert.equal(listMedications('u1').length, 1)
   assert.equal(listMedications('someone-else').length, 0)
 
@@ -153,6 +159,7 @@ test('medications round-trip with dose, schedule, frequency and period', () => {
 
   assert.throws(() => createMedication('u1', { name: '' }), /name is required/)
   assert.throws(() => createMedication('u1', { name: 'X', frequency: 'hourly' }), /frequency/)
+  assert.throws(() => createMedication('u1', { name: 'X', kind: 'vitamin' }), /kind/)
   assert.throws(() => createMedication('u1', { name: 'X', startDay: '2026-12-20', endDay: '2026-12-01' }), /end day is before/)
   assert.throws(() => createMedication('u1', { name: 'X', startDay: '20.12.2026' }), /YYYY-MM-DD/)
 

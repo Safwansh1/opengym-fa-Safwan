@@ -118,6 +118,18 @@ describe('buildLocalOverview', () => {
     expect(segs[0].at).toBe(at('2026-12-22', 0, 48))
   })
 
+  it('water entries sum into the day’s water_ml (the glass card)', () => {
+    const store = {
+      w1: s('water', at('2026-12-22', 9), 250, 'w1', { unit: 'ml' }),
+      w2: s('water', at('2026-12-22', 13), 250, 'w2', { unit: 'ml' }),
+      w3: s('water', at('2026-12-22', 18), 500, 'w3', { unit: 'ml' }),
+      w4: s('water', at('2026-12-21', 18), 250, 'w4', { unit: 'ml' })
+    }
+    const ov = buildLocalOverview(store, { from: '2026-12-22', to: '2026-12-22' })
+    expect(ov.daily).toHaveLength(1)
+    expect(ov.daily[0].water_ml).toBe(1000)
+  })
+
   it('sleepDurationScore weighs duration against a 7–9 h target', () => {
     expect(sleepDurationScore(294)).toBe(61)
     expect(sleepDurationScore(480)).toBe(100)

@@ -439,6 +439,9 @@ function Shell() {
       {healthHubOn && <Route path="/health-hub/account" element={<HealthHub initialTab="account" />} />}
       {healthHubOn && <Route path="/health-hub/breathing" element={<HealthHub initialTab="breathing" />} />}
       {healthHubOn && <Route path="/health-hub/sleep" element={<HealthHub initialMetric="sleep" />} />}
+      {healthHubOn && ['steps', 'heart_rate', 'stress', 'spo2', 'skin_temp', 'bp', 'weight'].map(m => (
+        <Route key={m} path={`/health-hub/metric/${m}`} element={<HealthHub initialMetric={m} />} />
+      ))}
       {healthHubOn && <Route path="/health-hub/manual" element={<HealthHub initialManual="weight" />} />}
       {healthHubOn && <Route path="/health-hub/stats" element={<HealthHub initialTab="trends" />} />}
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the

@@ -173,11 +173,17 @@ export function upsertIllnessDay(uid, body = {}) {
   const cause = String(body.cause || '').trim().slice(0, 500)
   const meds = String(body.meds || '').trim().slice(0, 500)
   const notes = String(body.notes || '').trim().slice(0, 500)
-  run(`INSERT INTO illness_days (uid, day, symptoms, cause, meds, notes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  const kind = String(body.kind || '').trim().slice(0, 60)
+  const painRaw = body.pain == null || body.pain === '' ? null : Math.round(Number(body.pain))
+  if (painRaw != null && !(painRaw >= 1 && painRaw <= 10)) throw bad('pain must be between 1 and 10')
+  const durRaw = Math.round(Number(body.durationDays ?? body.duration_days))
+  const durationDays = Number.isFinite(durRaw) && durRaw >= 1 ? Math.min(365, durRaw) : 1
+  run(`INSERT INTO illness_days (uid, day, symptoms, cause, meds, notes, kind, pain, duration_days, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (uid, day) DO UPDATE SET symptoms = excluded.symptoms, cause = excluded.cause,
-        meds = excluded.meds, notes = excluded.notes, updated_at = excluded.updated_at`,
-  uid, day, JSON.stringify(symptoms), cause, meds, notes, nowIso(), nowIso())
+        meds = excluded.meds, notes = excluded.notes, kind = excluded.kind, pain = excluded.pain,
+        duration_days = excluded.duration_days, updated_at = excluded.updated_at`,
+  uid, day, JSON.stringify(symptoms), cause, meds, notes, kind, painRaw, durationDays, nowIso(), nowIso())
   const row = get('SELECT * FROM illness_days WHERE uid = ? AND day = ?', uid, day)
   return { ...row, symptoms: JSON.parse(row.symptoms || '[]') }
 }
@@ -191,7 +197,8 @@ export function deleteIllnessDay(uid, id) {
  * Dose and schedule are free text on purpose ("10 mg", "08:00 morgens"); the frequency is the
  * coarse rhythm. An empty start/end day means open-ended. Like the illness diary this is
  * module-only data and stays out of every AI payload (nutrition/context.js). */
-export const MED_FREQUENCIES = ['daily', 'weekly', 'monthly', 'as_needed']
+export const MED_FREQUENCIES = ['daily', 'weekly', 'monthly', 'as_needed', '1x', '2x', '3x', '6x']
+export const MED_KINDS = ['supplement', 'standard', 'important', 'once']
 
 export function parseMedicationInput(body = {}) {
   const name = String(body.name || '').trim().slice(0, 100)
@@ -206,8 +213,11 @@ export function parseMedicationInput(body = {}) {
   const startDay = day(body.startDay ?? body.start_day, 'start day')
   const endDay = day(body.endDay ?? body.end_day, 'end day')
   if (startDay && endDay && endDay < startDay) throw bad('end day is before start day')
+  const kind = String(body.kind || '').trim()
+  if (kind && !MED_KINDS.includes(kind)) throw bad('unknown kind')
   return {
     name,
+    kind,
     dose: String(body.dose || '').trim().slice(0, 60),
     schedule: String(body.schedule || '').trim().slice(0, 80),
     frequency,
@@ -227,18 +237,18 @@ export function listMedications(uid) {
 export function createMedication(uid, body) {
   const v = parseMedicationInput(body)
   const res = run(`INSERT INTO medications
-      (uid, name, dose, schedule, frequency, start_day, end_day, notes, active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  uid, v.name, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active, nowIso(), nowIso())
+      (uid, name, kind, dose, schedule, frequency, start_day, end_day, notes, active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  uid, v.name, v.kind, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active, nowIso(), nowIso())
   return shapeMedication(get('SELECT * FROM medications WHERE id = ?', Number(res.lastInsertRowid)))
 }
 
 export function updateMedication(uid, id, body) {
   if (!get('SELECT id FROM medications WHERE id = ? AND uid = ?', id, uid)) return null
   const v = parseMedicationInput(body)
-  run(`UPDATE medications SET name = ?, dose = ?, schedule = ?, frequency = ?, start_day = ?,
+  run(`UPDATE medications SET name = ?, kind = ?, dose = ?, schedule = ?, frequency = ?, start_day = ?,
       end_day = ?, notes = ?, active = ?, updated_at = ? WHERE id = ? AND uid = ?`,
-  v.name, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active, nowIso(), id, uid)
+  v.name, v.kind, v.dose, v.schedule, v.frequency, v.startDay, v.endDay, v.notes, v.active, nowIso(), id, uid)
   return shapeMedication(get('SELECT * FROM medications WHERE id = ?', id))
 }
 

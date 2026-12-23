@@ -7,6 +7,7 @@
  * training bonus, intake, buffer), so this screen and Start's card can never disagree. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StayFitBuffer } from '../../../frontend/src/components/StayFitBuffer.jsx'
+import MedicationsSection from './Medications.jsx'
 import { packagePortion, packageWeight } from '../../../frontend/src/lib/package-portion.js'
 import { useStore } from '../../../frontend/src/store/useStore.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
@@ -1170,6 +1171,8 @@ export function StayFitView({ day, onDay, action = null }) {
           </div>)}
         </div>
       </div>
+
+      <MedicationsSection refreshKey={day} />
 
       {(settings.strictMode || settings.photoProof) && <div className="hh-card">
         <div className="hh-card-head"><div className="hh-card-title"><h2>Foto-Nachweis</h2>

@@ -35,6 +35,8 @@ import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stre
 import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries, onHealthChange } from '../../../frontend/src/lib/health-sync.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import DayflowPanel from './Dayflow.jsx'
+import WaterGlass from './WaterGlass.jsx'
+import MedicationsSection from './Medications.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
 
@@ -582,135 +584,6 @@ function IllnessLists({ refreshKey, onAdd }) {
 }
 
 
-/* Medication chronicle (Step 3): minimal form + list on the illness detail page. Name, dose,
- * time/frequency, period and a note per medication; Bearbeiten laedt den Eintrag ins
- * Formular (PUT), Loeschen entfernt ihn. Never part of any AI payload (nutrition/context.js). */
-const MED_FREQUENCIES = [['daily', 'täglich'], ['weekly', 'wöchentlich'], ['monthly', 'monatlich'], ['as_needed', 'bei Bedarf']]
-
-function MedicationsSection({ refreshKey }) {
-  const [meds, setMeds] = useState(null)
-  const [err, setErr] = useState('')
-  const [name, setName] = useState('')
-  const [dose, setDose] = useState('')
-  const [schedule, setSchedule] = useState('')
-  const [frequency, setFrequency] = useState('daily')
-  const [startDay, setStartDay] = useState('')
-  const [endDay, setEndDay] = useState('')
-  const [notes, setNotes] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [editingId, setEditingId] = useState(null)
-  const [localMode, setLocalMode] = useState(false)
-  const toDisplay = m => ({ ...m, id: m.clientId || m.id, start_day: m.startDay ?? m.start_day ?? '', end_day: m.endDay ?? m.end_day ?? '' })
-  const loadLocal = useCallback(async () => {
-    const store = await loadStayFitLocalFile()
-    const local = store.medications.filter(m => !m.deletedAt)
-      .sort((a, b) => (b.active !== false) - (a.active !== false) || String(a.name).localeCompare(String(b.name)))
-    setMeds(local.map(toDisplay))
-    setLocalMode(true)
-    setErr('')
-  }, [])
-  const load = useCallback(async () => {
-    try {
-      setMeds((await getJson('medications')).medications || [])
-      setErr(''); setLocalMode(false)
-    } catch (e) {
-      try { await loadLocal() } catch { setErr(e.message) }
-    }
-  }, [loadLocal])
-  useEffect(() => { load() }, [load, refreshKey])
-  const clearForm = () => {
-    setName(''); setDose(''); setSchedule(''); setFrequency('daily'); setStartDay(''); setEndDay(''); setNotes(''); setEditingId(null)
-  }
-  const persistLocalMed = async fields => {
-    const store = await loadStayFitLocalFile()
-    await saveStayFitLocalFile(upsertLocalMedication(store, fields))
-  }
-  const submit = async () => {
-    if (!name.trim()) { setErr('Bitte Medikamentennamen angeben.'); return }
-    setBusy(true); setErr('')
-    const body = { name, dose, schedule, frequency, startDay, endDay, notes, active: true }
-    const localEdit = typeof editingId === 'string'
-    try {
-      if (localEdit) await persistLocalMed({ ...body, clientId: editingId })
-      else if (editingId) await sendJson('medications/' + editingId, 'PUT', body)
-      else await sendJson('medications', 'POST', body)
-      clearForm()
-      await load()
-    } catch (e) {
-      // Offline: keep the entry on this phone (Phase 4 pushes it up).
-      try {
-        await persistLocalMed({ ...body, clientId: localEdit ? editingId : undefined })
-        clearForm()
-        await loadLocal()
-      } catch { setErr(e.message) }
-    } finally { setBusy(false) }
-  }
-  const edit = m => {
-    setEditingId(m.clientId || m.id); setName(m.name || ''); setDose(m.dose || ''); setSchedule(m.schedule || '')
-    setFrequency(m.frequency || 'daily'); setStartDay(m.startDay ?? m.start_day ?? ''); setEndDay(m.endDay ?? m.end_day ?? ''); setNotes(m.notes || '')
-    setErr('')
-  }
-  const del = async m => {
-    try {
-      if (typeof m.id !== 'string') await sendJson('medications/' + m.id, 'DELETE', {})
-      else throw new Error('local entry')
-      if (editingId === m.id || editingId === m.clientId) clearForm()
-      await load()
-    } catch (e) {
-      try {
-        const store = await loadStayFitLocalFile()
-        const key = m.clientId || `srv-${m.id}`
-        await saveStayFitLocalFile(tombstoneLocal(store, 'medications', key, Date.now(), { name: m.name || '' }))
-        if (editingId === m.id || editingId === m.clientId) clearForm()
-        await loadLocal()
-      } catch { setErr(e.message) }
-    }
-  }
-  const freqLabel = f => (MED_FREQUENCIES.find(([v]) => v === f) || [])[1] || f
-  return <div style={{ marginTop: 18 }}>
-    <h3>Medikamente</h3>
-    {err && <div className="hh-error small" role="alert">{err}</div>}
-    {localMode && <div className="hh-note" role="status">Offline · lokale Handy-Daten, kein Server nötig — der Sync folgt automatisch.</div>}
-    {meds && meds.length === 0 && <Empty>Keine Medikamente eingetragen.</Empty>}
-    {meds && meds.map(m => <div key={m.id} className="hh-row">
-      <span><b>{m.name}</b>{m.dose ? ` ${m.dose}` : ''}
-        <small className="hh-blocksub">{[m.schedule, freqLabel(m.frequency), m.start_day ? `ab ${dayLabel(m.start_day)}` : '', m.end_day ? `bis ${dayLabel(m.end_day)}` : '', m.active ? '' : 'pausiert', m.notes].filter(Boolean).join(' · ')}</small>
-      </span>
-      <span>
-        <button type="button" className="hh-link" onClick={() => edit(m)}>Bearbeiten</button>{' '}
-        <button type="button" className="hh-link" onClick={() => del(m)}>Löschen</button>
-      </span>
-    </div>)}
-    <label className="hh-field"><span>Medikament</span>
-      <input value={name} onChange={e => setName(e.target.value)} placeholder="z. B. Vitamin D" />
-    </label>
-    <label className="hh-field"><span>Dosis</span>
-      <input value={dose} onChange={e => setDose(e.target.value)} placeholder="z. B. 1000 IE" />
-    </label>
-    <label className="hh-field"><span>Zeit</span>
-      <input value={schedule} onChange={e => setSchedule(e.target.value)} placeholder="z. B. 08:00 morgens" />
-    </label>
-    <label className="hh-field"><span>Häufigkeit</span>
-      <select value={frequency} onChange={e => setFrequency(e.target.value)}>
-        {MED_FREQUENCIES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-      </select>
-    </label>
-    <label className="hh-field"><span>Zeitraum (optional)</span>
-      <span style={{ display: 'flex', gap: 8 }}>
-        <input type="date" value={startDay} onChange={e => setStartDay(e.target.value)} aria-label="Von" />
-        <input type="date" value={endDay} onChange={e => setEndDay(e.target.value)} aria-label="Bis" />
-      </span>
-    </label>
-    <label className="hh-field"><span>Notiz (optional)</span>
-      <input value={notes} onChange={e => setNotes(e.target.value)} />
-    </label>
-    <button type="button" className="hh-btn secondary" disabled={busy} onClick={submit}>
-      {busy ? 'Wird gespeichert…' : editingId ? 'Änderungen speichern' : 'Medikament eintragen'}
-    </button>
-    {editingId && <button type="button" className="hh-btn secondary" disabled={busy} onClick={clearForm}>Abbrechen</button>}
-  </div>
-}
-
 /* One-page doctor printout (frontend/src/lib/doctor-print.js over print-doc): the last
  * 7/14/30 days of illness, active medications and vital averages, via the browser print
  * dialog or the phone print sheet. */
@@ -1203,6 +1076,174 @@ function PulseChart({ samples, onSelect }) {
   </div>
 }
 
+/* Krankentagebuch / Chronik: month and year totals with the average pain on top,
+ * the entry form behind '+ Hinzufügen' (kind incl. a custom name, short
+ * description, pain 1-10, duration in days) and the entries as cards. One entry
+ * per day (the server's unique day), saved local-first like the old form. */
+const CHRONIC_KINDS = ['Kopfschmerzen', 'Migräne', 'Erkältung / Grippe', 'Magen-Darm', 'Fieber', 'Halsschmerzen', 'Rückenschmerzen', 'Allergie', 'Schwindel']
+
+function ChronicleView({ onBack, onOpenEntry, refreshKey }) {
+  const [days, setDays] = useState(null)
+  const [reports, setReports] = useState(null)
+  const [err, setErr] = useState('')
+  const [localMode, setLocalMode] = useState(false)
+  const [showForm, setShowForm] = useState(false)
+  const [kindSel, setKindSel] = useState('Kopfschmerzen')
+  const [customName, setCustomName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [pain, setPain] = useState(5)
+  const [duration, setDuration] = useState(1)
+  const [busy, setBusy] = useState(false)
+  const todayStr = isoOf(new Date())
+
+  const loadLocal = useCallback(async () => {
+    const store = await loadStayFitLocalFile()
+    const local = localIllnessInRange(store, '0000-01-01', '9999-12-31')
+    setDays(local.map(d => ({ ...d, id: d.clientId })))
+    setReports([])
+    setLocalMode(true)
+    setErr('')
+  }, [])
+  const load = useCallback(async () => {
+    try {
+      const [d, r] = await Promise.all([getJson('illness-days'), getJson('doctor-reports')])
+      setDays(d.days || [])
+      setReports(r.reports || [])
+      setErr('')
+      setLocalMode(false)
+    } catch (e) {
+      try { await loadLocal() } catch { setErr(e.message) }
+    }
+  }, [loadLocal])
+  useEffect(() => { load() }, [load, refreshKey])
+
+  const del = async (path, id) => {
+    try { await sendJson(path + '/' + id, 'DELETE', {}); await load() }
+    catch (e) {
+      if (path !== 'illness-days') { setErr(e.message); return }
+      try {
+        const entry = (days || []).find(d => String(d.id) === String(id))
+        const store = await loadStayFitLocalFile()
+        const key = entry?.clientId || `srv-${id}`
+        await saveStayFitLocalFile(tombstoneLocal(store, 'illnessDays', key, Date.now(),
+          entry ? { day: entry.day, symptoms: entry.symptoms || [] } : {}))
+        await loadLocal()
+      } catch { setErr(e.message) }
+    }
+  }
+
+  const durOf = d => {
+    const v = num(d.durationDays ?? d.duration_days)
+    return v != null && v >= 1 ? Math.round(v) : 1
+  }
+  const monthKey = todayStr.slice(0, 7), yearKey = todayStr.slice(0, 4)
+  const monthT = (days || []).filter(d => String(d.day).startsWith(monthKey)).reduce((a, d) => a + durOf(d), 0)
+  const yearT = (days || []).filter(d => String(d.day).startsWith(yearKey)).reduce((a, d) => a + durOf(d), 0)
+  const yearPains = (days || []).filter(d => String(d.day).startsWith(yearKey) && num(d.pain) != null).map(d => num(d.pain))
+  const avgPain = yearPains.length ? (yearPains.reduce((a, b) => a + b, 0) / yearPains.length).toFixed(1).replace('.', ',') : '-'
+
+  const save = async () => {
+    const kind = kindSel === '__custom__' ? customName.trim() : kindSel
+    if (kindSel === '__custom__' && !kind) { setErr('Bitte eigenen Krankheitsnamen angeben.'); return }
+    setBusy(true); setErr('')
+    const body = {
+      day: todayStr, kind, symptoms: [kind], cause: '', meds: '', notes: desc.trim(),
+      pain, durationDays: Math.max(1, Math.round(Number(duration) || 1))
+    }
+    try {
+      await sendJson('illness-days', 'POST', body)
+      setDesc(''); setCustomName(''); setPain(5); setDuration(1); setShowForm(false)
+      await load()
+    } catch (e) {
+      try {
+        const store = await loadStayFitLocalFile()
+        await saveStayFitLocalFile(upsertLocalIllness(store, body))
+        setDesc(''); setCustomName(''); setPain(5); setDuration(1); setShowForm(false)
+        await loadLocal()
+      } catch { setErr(e.message) }
+    } finally { setBusy(false) }
+  }
+
+  return <div className="hh-detail hh-chronic">
+    <div className="hh-chronic-head">
+      <button type="button" className="hh-btn secondary hh-backbtn" onClick={onBack}>← Übersicht</button>
+      <h2>📋 Krankentagebuch / Chronik</h2>
+      <button type="button" className="hh-btn primary hh-entry-btn" onClick={() => setShowForm(v => !v)}>+ Hinzufügen</button>
+    </div>
+
+    {err && <div className="hh-error small" role="alert">{err}</div>}
+    {localMode && <div className="hh-note" role="status">Offline · lokale Handy-Daten, kein Server nötig — der Sync folgt automatisch.</div>}
+
+    <div className="hh-chronic-stats">
+      <div className="hh-chronic-stat"><span>Dieser Monat</span><b>{monthT} T</b></div>
+      <div className="hh-chronic-stat"><span>Jahr {yearKey}</span><b className="pink">{yearT} T</b></div>
+      <div className="hh-chronic-stat"><span>Ø Schmerz</span><b className="yellow">{avgPain} / 10</b></div>
+    </div>
+
+    {showForm && <div className="hh-card hh-chronic-form">
+      <h3>Neuer Krankheitseintrag</h3>
+      <label className="hh-field"><span className="hh-sronly">Krankheitsart</span>
+        <select value={kindSel} onChange={e => setKindSel(e.target.value)} aria-label="Krankheitsart">
+          {CHRONIC_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+          <option value="__custom__">Benutzerdefiniert…</option>
+        </select>
+      </label>
+      {kindSel === '__custom__' && <label className="hh-field"><span className="hh-sronly">Eigener Krankheitsname</span>
+        <input value={customName} onChange={e => setCustomName(e.target.value)} placeholder="Eigener Krankheitsname" aria-label="Eigener Krankheitsname" />
+      </label>}
+      <label className="hh-field"><span className="hh-sronly">Kurzbeschreibung</span>
+        <textarea rows={3} value={desc} onChange={e => setDesc(e.target.value)} placeholder="Kurz beschreiben, was genau ist..." aria-label="Kurzbeschreibung" />
+      </label>
+      <div className="hh-painrow">
+        <span>Schmerzskala</span>
+        <b>{pain} / 10</b>
+      </div>
+      <input type="range" min="1" max="10" step="1" value={pain} aria-label="Schmerzskala"
+        className="hh-painrange"
+        style={{ background: `linear-gradient(to right, #f43f5e 0%, #f43f5e ${(pain - 1) / 9 * 100}%, rgba(255,255,255,.18) ${(pain - 1) / 9 * 100}%)` }}
+        onChange={e => setPain(Number(e.target.value))} />
+      <div className="hh-painrow">
+        <label htmlFor="hh-chronic-dur">Dauer (Tage)</label>
+        <input id="hh-chronic-dur" type="number" min="1" max="365" value={duration}
+          className="hh-chronic-dur" onChange={e => setDuration(e.target.value)} aria-label="Dauer in Tagen" />
+      </div>
+      <button type="button" className="hh-btn primary hh-entry-btn hh-chronic-save" disabled={busy} onClick={save}>
+        {busy ? 'Wird gespeichert…' : 'Eintrag speichern'}
+      </button>
+    </div>}
+
+    {days && days.length === 0 && <Empty>Keine Krankheitseinträge vorhanden.</Empty>}
+    {days && days.map(d => {
+      const dur = durOf(d)
+      const title = d.kind || (d.symptoms || [])[0] || 'Krankheit'
+      const sub = d.notes || [d.cause ? `Ursache: ${d.cause}` : '', d.meds || ''].filter(Boolean).join(' · ')
+      return <div key={d.id} className="hh-chronic-entry">
+        <div className="hh-chronic-entrytop">
+          <b>{title}</b>
+          {num(d.pain) != null && <span className="hh-painbadge">Schmerz {num(d.pain)}/10</span>}
+        </div>
+        {sub && <p>{sub}</p>}
+        <div className="hh-chronic-entryfoot">
+          <span>{new Date(d.day + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+          <span>{dur} Tag{dur > 1 ? 'e' : ''}</span>
+          <button type="button" className="hh-link" onClick={() => del('illness-days', d.id)}>Löschen</button>
+        </div>
+      </div>
+    })}
+
+    {reports && reports.length > 0 && <>
+      <h3 className="hh-chronic-subhead">Arztberichte</h3>
+      {reports.map(r => <div key={r.id} className="hh-row">
+        <span>{r.doctor}{r.specialty ? ` (${r.specialty})` : ''}
+          <small className="hh-blocksub">{dayLabel(r.day)}{r.findings ? ` · ${r.findings}` : ''}{r.recommendation ? ` · Empfehlung: ${r.recommendation}` : ''}</small>
+        </span>
+        <button type="button" className="hh-link" onClick={() => del('doctor-reports', r.id)}>Löschen</button>
+      </div>)}
+    </>}
+    <button type="button" className="hh-btn secondary" onClick={() => onOpenEntry('arzt')}>+ Arztbericht</button>
+  </div>
+}
+
 function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onManual, onOpenEntry, onStartPreset, onReload, healthGoals, heightCm }) {
   const [mode, setMode] = useState('tag')
   const [offset, setOffset] = useState(0)
@@ -1482,15 +1523,11 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
   }, [tendenz, today])
 
   if (metricKey === 'illness') {
-    return <div className="hh-detail">
-      <div className="hh-detail-head">
-        <button type="button" className="hh-btn secondary hh-backbtn" onClick={onBack}>← Zurück zur Übersicht</button>
-        <h2>Krankentagebuch</h2>
-      </div>
-      <IllnessLists refreshKey={refreshKey || 0} onAdd={tab => onOpenEntry(tab)} />
+    return <>
+      <ChronicleView onBack={onBack} onOpenEntry={onOpenEntry} refreshKey={refreshKey || 0} />
       <MedicationsSection refreshKey={refreshKey || 0} />
       <DoctorExportButtons />
-    </div>
+    </>
   }
 
   const meta = METRIC_META[metricKey]
@@ -4366,6 +4403,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   const [breathKey, setBreathKey] = useState(0)
   const [breathDesign, setBreathDesign] = useState('sphere')
   const [selDay, setSelDay] = useState(null)
+  const [waterAdd, setWaterAdd] = useState({ day: null, amount: 0 })
   // The device's real today (local time), re-checked below. The overview's own
   // `today` is the day the server/cache snapshot was generated on, so trusting
   // it froze this tab on yesterday after midnight while the phone's local store
@@ -4388,6 +4426,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
 
   const today = todayStr
   const effDay = selDay || today
+  useEffect(() => { setWaterAdd({ day: null, amount: 0 }) }, [effDay])
   const coreS = useStore(s => s.S)
   const routinesToday = useMemo(() => { try { return effectiveRoutines(coreS, effDay) } catch { return [] } }, [coreS, effDay])
   const routinesTodayIds = useMemo(() => { try { return effectiveRoutineIds(coreS, effDay) } catch { return [] } }, [coreS, effDay])
@@ -4629,6 +4668,17 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   }
 
   const todayRow = overview?.daily?.find(d => d.day === effDay) || {}
+  // Water tapped today (optimistic until the pushed entry lands in the day row,
+  // then the row itself carries it and the max() below keeps counting once).
+  const waterGoalMl = num(healthGoals?.waterMl) || 2000
+  const waterMlShown = Math.max(num(todayRow.water_ml) || 0, waterAdd.day === effDay ? waterAdd.amount : 0)
+  const addWater = (amount, day = effDay) => {
+    if (day === effDay) setWaterAdd(prev => ({ day, amount: (prev.day === day ? prev.amount : 0) + amount }))
+    const n = new Date()
+    const p2 = v => String(v).padStart(2, '0')
+    saveManualEntry({ metric: 'water', value: amount, at: `${day}T${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}` })
+      .then(() => pushManualEntries()).then(() => load()).catch(() => {})
+  }
   const rec = overview?.recoveryToday
   const energy = overview?.energy
   const target = overview?.target
@@ -4824,10 +4874,16 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
               })()}>
               {sparkOf('skin_temp_c', '#38BDF8')}
             </Tile>
+            <Tile metaKey="water" glow="#38BDF8" icon="💧" label="Wasser" onClick={() => document.getElementById('hh-water-card')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })}
+              value={`${fmt(waterMlShown)} ml`}
+              sub={`${Math.min(Math.round(waterGoalMl / 250), Math.floor(waterMlShown / 250))} / ${Math.round(waterGoalMl / 250)} Gläser · Ziel ${fmt(waterGoalMl)} ml`}>
+              <Bar value={waterMlShown} max={waterGoalMl} color="#38BDF8" />
+            </Tile>
             <Tile metaKey="bp" glow="#FB7185" icon="📋" label="Krankentagebuch" onClick={() => setSelMetric('illness')}
               value="Chronik"
               sub="Symptome, Ursachen & Arztberichte" />
           </div>
+          <WaterGlass ml={waterMlShown} goalMl={waterGoalMl} onAdd={addWater} />
           {!todayRow.day && <div className="hh-note">Noch keine Health-Daten für den {dayLabel(effDay)}. Wähle oben ein anderes Datum oder synchronisiere deine Daten.</div>}
         </>}
 

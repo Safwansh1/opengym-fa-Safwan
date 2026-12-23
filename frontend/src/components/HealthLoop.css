@@ -1,0 +1,62 @@
+/* The Start screen's Vital centre (components/HealthLoop.jsx), after the reference
+ * screenshot: one glass card with the four rings, its icon boxes inside the same
+ * card, then the day's two-by-two cards and the vital-signs quick check row. */
+
+.hl { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.hl-main { padding: 16px 16px 14px; }
+.hl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.hl-head h2 { font-size: var(--fs-title, 17px); margin: 0; }
+.hl-date { color: var(--label-3); font-size: var(--fs-subhead, 13px); margin-top: 2px; }
+.hl-badge {
+  flex: none; font-size: 11px; font-weight: 700; letter-spacing: .06em;
+  color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 55%, transparent);
+  border-radius: 999px; padding: 3px 10px;
+}
+.hl-ringwrap { display: flex; justify-content: center; padding: 10px 0 4px; }
+.hl-ringsvg { width: min(230px, 62vw); height: auto; }
+.hl-ringnum { fill: var(--label-1, #f2f5fa); font-size: 20px; font-weight: 800; }
+.hl-ringsub { fill: var(--label-3); font-size: 9.5px; font-weight: 600; }
+.hl-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.hl-box {
+  appearance: none; border: 1px solid var(--sep, rgba(255,255,255,.08));
+  background: var(--surface-2); color: var(--label-1);
+  border-radius: 14px; padding: 9px 6px 8px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  font: inherit; transition: transform .12s ease, filter .12s ease;
+}
+.hl-box:hover, .hl-box:focus-visible { filter: brightness(1.15); transform: translateY(-1px); }
+.hl-box-top { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; }
+.hl-box b { font-size: 13px; }
+
+.hl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hl-card {
+  appearance: none; font: inherit; color: var(--label-1); text-align: left;
+  display: flex; flex-direction: column; gap: 4px; padding: 13px 14px; cursor: pointer;
+  transition: transform .12s ease, filter .12s ease; min-height: 104px;
+}
+.hl-card:hover, .hl-card:focus-visible { filter: brightness(1.12); transform: translateY(-1px); }
+.hl-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.hl-big { font-size: 24px; font-weight: 800; line-height: 1.15; }
+.hl-big small { font-size: 12px; font-weight: 600; color: var(--label-3); }
+.hl-card-sub { font-size: 12px; color: var(--label-3); }
+.hl-card-sub.violet { color: #a78bfa; }
+.hl-bars { display: flex; align-items: flex-end; gap: 5px; height: 38px; margin-top: auto; padding-top: 8px; }
+.hl-bars i { flex: 1; min-height: 4px; border-radius: 3px 3px 2px 2px; background: var(--surface-3); }
+.hl-bars i.on { background: #35c26e; }
+.hl-stressbar {
+  position: relative; height: 7px; border-radius: 999px; margin-top: auto;
+  background: linear-gradient(90deg, #38bdf8, #34d399 45%, #facc15 72%, #f87171);
+}
+.hl-stressmark {
+  position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%;
+  background: #fff; border: 2px solid rgba(0,0,0,.35); transform: translate(-50%, -50%);
+}
+.hl-quick {
+  appearance: none; font: inherit; color: var(--label-1); cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 13px 16px; text-align: left; transition: filter .12s ease;
+}
+.hl-quick:hover, .hl-quick:focus-visible { filter: brightness(1.12); }
+.hl-quick-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hl-quick-main b { font-size: 14px; }
+.hl-quick-main small { color: var(--label-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
