@@ -219,9 +219,11 @@ describe('Health Hub renders without the error boundary', () => {
       const weightCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Gewicht & Waage'))
       expect(weightCard).toBeTruthy()
       expect(weightCard.textContent).toContain('116,2')
-      const pair = host.querySelector('.hh-dashpair')
-      expect(pair?.textContent).toContain('Krankentagebuch')
-      expect(pair?.textContent).toContain('Gewicht & Waage')
+      // Full-width stacked cards on phones: no pair wrapper, chronicle actions and
+      // the weight week strip are present in their own cards.
+      expect(host.querySelector('.hh-dashpair')).toBeNull()
+      expect(host.querySelector('.hh-weekcheck')).toBeTruthy()
+      expect(host.textContent).toContain('+ Symptom')
       act(() => weightCard.querySelector('.hh-dash-main').click())
       await act(async () => {})
       expect(host.querySelector('.hh-health-head')).toBeNull()

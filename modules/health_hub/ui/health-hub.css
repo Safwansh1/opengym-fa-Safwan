@@ -1267,20 +1267,26 @@
 .hh-dash-icon svg { width: 30px; height: 30px; display: block; }
 .hh-dash-bars.placeholder .hh-dash-barcol i { background: rgba(255,255,255,.16); }
 .hh-dash-bars.wide .hh-dash-barcol i { max-width: none; width: 100%; }
-.hh-dashpair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
-@media (max-width: 767px) {
-  .hh-dashpair .hh-chronic-actions { flex-direction: column; flex-wrap: nowrap; }
-  .hh-dashpair .hh-chronic-act { text-align: center; }
+.hh-chronic-top { display: flex; align-items: center; gap: 10px; }
+.hh-chronic-top .hh-dash-main { flex: 1; min-width: 0; }
+.hh-chronic-add {
+  appearance: none; font: inherit; cursor: pointer; flex: none;
+  background: #a3e635; color: #0b1204; border: 0; font-weight: 800;
+  font-size: var(--fs-caption, .78rem); border-radius: 999px; padding: 7px 13px; white-space: nowrap;
 }
-@media (min-width: 768px) {
-  .hh-dashpair { display: contents; }
-  .hh-dash-weight { order: 8; }
+.hh-chronic-add:hover, .hh-chronic-add:focus-visible { filter: brightness(1.08); }
+.hh-weekcheck { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 2px; }
+.hh-wday {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 7px 2px 6px; border-radius: 12px; min-width: 0;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); color: var(--label-3);
 }
-.hh-phase-overview { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-.hh-phase-row { display: flex; align-items: center; gap: 9px; font-size: var(--fs-subhead, .85rem); }
-.hh-phase-row span { flex: 1; display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
-.hh-phase-row i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.hh-phase-row b { font-variant-numeric: tabular-nums; }
-.hh-phase-row small { color: var(--label-3); font-variant-numeric: tabular-nums; }
-.hh-sleepfallback { display: flex; gap: 3px; height: 44px; align-items: stretch; padding: 6px 2px; }
-.hh-sleepfallback span { display: block; border-radius: 5px; min-width: 8px; }
+.hh-wday small { font-size: .62rem; font-weight: 650; }
+.hh-wday b { font-size: var(--fs-subhead, .82rem); font-variant-numeric: tabular-nums; }
+.hh-wday i { width: 6px; height: 6px; border-radius: 50%; background: #0b1204; display: block; }
+.hh-wday.on {
+  background: linear-gradient(135deg, #2dd4bf, #a3e635); color: #0b1204;
+  border-color: transparent; font-weight: 800;
+}
+.hh-wday.on small { color: rgba(11,18,4,.7); }
+.hh-wday.today { outline: 1.5px solid rgba(163,230,53,.75); outline-offset: -1.5px; }

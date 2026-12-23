@@ -234,7 +234,12 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
   const bpBars = bpBarsRaw.length ? bpBarsRaw
     : dailyPoints(daily, 'bp_sys', 'woche', effDay).slice(-5)
   const bpMax = Math.max(1, ...bpBars.map(p => p.value || 0))
-  const weightBars = daily.filter(r => num(r.weight_kg) != null).slice(-7)
+  const weekStart = addDaysIso(effDay, -((new Date(effDay + 'T12:00:00').getDay() + 6) % 7))
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const day = addDaysIso(weekStart, i)
+    return { day, wd: WD_SHORT[i], num: Number(day.slice(8)) }
+  })
+  const weighedDays = new Set(daily.filter(r => num(r.weight_kg) != null).map(r => r.day))
   const chronicText = chronic
     ? [chronic.kind || (chronic.symptoms || [])[0] || '', chronic.meds || chronic.notes || ''].filter(Boolean).join(' · ')
     : 'Keine Einträge'
@@ -294,20 +299,20 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
 
     <WaterGlass ml={waterMl} goalMl={waterGoalMl} onAdd={onAddWater} onRemove={onRemoveWater} onOpenDetail={onOpenWaterDetail} />
 
-    <div className="hh-dashpair">
     <section className="hh-dashcard hh-chronic-card">
-      <button type="button" className="hh-dash-main" onClick={onOpenChronicle} aria-label="Krankentagebuch Details">
-        <span className="hh-dash-head">
-          <span className="hh-dash-icon" style={{ filter: 'drop-shadow(0 0 10px rgba(45,212,191,.8))' }} aria-hidden="true"><ClipboardIcon /></span>
-          <span className="hh-dash-titles">
-            <b>Krankentagebuch</b>
-            <span className="hh-dash-value small">Chronik</span>
-            <small className="hh-dash-sub">{chronicText}</small>
+      <div className="hh-chronic-top">
+        <button type="button" className="hh-dash-main" onClick={onOpenChronicle} aria-label="Krankentagebuch Details">
+          <span className="hh-dash-head">
+            <span className="hh-dash-icon" style={{ filter: 'drop-shadow(0 0 10px rgba(45,212,191,.8))' }} aria-hidden="true"><ClipboardIcon /></span>
+            <span className="hh-dash-titles">
+              <b>Krankentagebuch / Chronik</b>
+              <small className="hh-dash-sub">{chronicText}</small>
+            </span>
           </span>
-        </span>
-      </button>
+        </button>
+        <button type="button" className="hh-chronic-add" onClick={onOpenChronicle}>+ Symptom</button>
+      </div>
       <div className="hh-chronic-actions">
-        <button type="button" className="hh-chronic-act" onClick={onOpenChronicle}>+ Symptom</button>
         <button type="button" className="hh-chronic-act" onClick={onOpenChronicle}>Verlauf</button>
         <button type="button" className="hh-chronic-act" onClick={onOpenChronicle}>Berichte</button>
       </div>
@@ -316,19 +321,17 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
       sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
       onClick={() => onOpenMetric('weight')}>
-      <span className={'hh-dash-bars wide' + (weightBars.length ? '' : ' placeholder')} aria-hidden="true">
-        {(weightBars.length ? weightBars.map(r => {
-          const wMax = Math.max(...weightBars.map(x => num(x.weight_kg) || 0))
-          const wMin = Math.min(...weightBars.map(x => num(x.weight_kg) || 0))
-          const h = wMax > wMin ? 18 + (num(r.weight_kg) - wMin) / (wMax - wMin) * 72 : 55
-          return { key: r.day, h, label: WD_SHORT[(new Date(r.day + 'T12:00:00').getDay() + 6) % 7] }
-        }) : [32, 44, 38, 52, 46].map((h, i) => ({ key: `p${i}`, h, label: WD_SHORT[(new Date(addDaysIso(effDay, -(4 - i)) + 'T12:00:00').getDay() + 6) % 7] }))).map(b => <span key={b.key} className="hh-dash-barcol">
-          <i style={{ height: `${Math.round(b.h)}%` }} />
-          <small>{b.label}</small>
-        </span>)}
+      <span className="hh-weekcheck" aria-label="Wiegungen der Woche">
+        {weekDays.map(d => {
+          const weighed = weighedDays.has(d.day)
+          return <span key={d.day} className={'hh-wday' + (weighed ? ' on' : '') + (d.day === effDay ? ' today' : '')}>
+            <small>{d.wd}</small>
+            <b>{d.num}</b>
+            {weighed && <i aria-hidden="true" />}
+          </span>
+        })}
       </span>
     </ChartCard>
-    </div>
 
     <ChartCard icon="🩸" glow="rgba(248,113,133,.8)" title="SpO₂ & Vital"
       value={num(row.spo2_avg) == null ? '-' : fmt(row.spo2_avg)} unit="%"
