@@ -109,6 +109,28 @@ describe('glass theme styles', () => {
     expect(hubCss).toContain(':root[data-glass^="light-"] .hh-statuspill')
   })
 
+  it('contrast audit round 2: glass text tokens, konto scope, seg tail, widget previews', () => {
+    const loopCss = readFileSync(fileURLToPath(new URL('../components/HealthLoop.css', import.meta.url)), 'utf8')
+    expect(indexCss).toContain('--glass-text:#1f1b16')
+    expect(indexCss).toContain('--glass-text:#0f172a')
+    expect(indexCss).toContain('--glass-text:#f5f8fa')
+    // The konto cards re-tint their labels from the glass text tokens, so every
+    // konto subpage (Profil, KI, Einkaufsliste, Tagesablauf, Widgets) follows.
+    expect(hubCss).toContain('--label: var(--glass-text, #f2f5fa)')
+    expect(hubCss).not.toContain('.hh-konto .hh-card-title h2 { color: #fff; }')
+    // Segmented controls restated after the dark rules: white glass thumb.
+    expect(indexCss).toContain(':root[data-glass^="light-"] .seg-sel {\n  background: rgba(255,255,255,.88);')
+    // Plan indoor rows wrap the times onto their own line.
+    expect(indexCss).toContain('.plan-indoor-row { flex-wrap: wrap; align-items: flex-start; }')
+    // Phone widget previews and breathing rhythms use theme ink, not fixed pale.
+    expect(hubCss).toContain('background: var(--glass-card, #101216)')
+    expect(hubCss).toContain('background: var(--glass-field, #171a20)')
+    expect(hubCss).toContain('color: var(--label-2); border-radius: 999px; padding: 3px 9px;')
+    // The Aktiv badge sits in-flow above the theme name, never over it.
+    expect(hubCss).toContain('align-self: flex-start; order: -1; margin-bottom: 4px;')
+    expect(loopCss).toContain('.hl-day.today .hl-daynum { color: var(--acc-ink);')
+  })
+
   it('touch feedback: the tap glow animation exists and is wired to presses', () => {
     expect(indexCss).toContain('@keyframes theme-tap-glow')
     expect(indexCss).toContain('animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1)')

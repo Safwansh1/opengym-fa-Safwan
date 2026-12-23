@@ -178,7 +178,8 @@
    labels switch to dark ink (the lime/green accents darken to their -ink shades). */
 :root[data-glass] .sf-card { -webkit-backdrop-filter: blur(14px) saturate(1.35); backdrop-filter: blur(14px) saturate(1.35); }
 :root[data-glass^="light-"] .sf-card {
-  --sf-label: #182235; --sf-label-2: rgba(24,34,53,.78); --sf-label-3: rgba(24,34,53,.66);
+  color: var(--glass-text, #182235);
+  --sf-label: var(--glass-text, #182235); --sf-label-2: rgba(24,34,53,.78); --sf-label-3: rgba(24,34,53,.66);
   --sf-surface: rgba(255,255,255,.45); --sf-sep: rgba(24,34,53,.16);
   border-color: rgba(24,34,53,.18);
 }
@@ -193,3 +194,5 @@
 :root[data-glass^="light-"] .sf-ampel.under { color: #92400e; }
 :root[data-glass^="light-"] .sf-ampel.optimal { color: #065f46; }
 :root[data-glass^="light-"] .sf-hintpill { color: #92400e; background: rgba(245,158,11,.22); }
+:root[data-glass^="light-"] .sf-title { color: var(--glass-text, #182235); }
+:root[data-glass^="light-"] .sf-gauge-center strong { color: var(--glass-text, #182235); }
