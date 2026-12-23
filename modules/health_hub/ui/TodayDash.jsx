@@ -170,8 +170,8 @@ export function ScaleIcon() {
   </svg>
 }
 
-function ChartCard({ icon, iconStyle, iconClassName, glow, title, value, unit, sub, subTone, onClick, children, pills }) {
-  return <section className="hh-dashcard">
+function ChartCard({ icon, iconStyle, iconClassName, className = '', glow, title, value, unit, sub, subTone, onClick, children, pills }) {
+  return <section className={'hh-dashcard' + (className ? ' ' + className : '')}>
     <button type="button" className="hh-dash-main" onClick={onClick} aria-label={`${title} Details`}>
       <span className="hh-dash-head">
         <span className={'hh-dash-icon' + (iconClassName ? ' ' + iconClassName : '')} style={{ filter: `drop-shadow(0 0 10px ${glow})`, ...iconStyle }} aria-hidden="true">{icon}</span>
@@ -294,6 +294,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
 
     <WaterGlass ml={waterMl} goalMl={waterGoalMl} onAdd={onAddWater} />
 
+    <div className="hh-dashpair">
     <section className="hh-dashcard hh-chronic-card">
       <button type="button" className="hh-dash-main" onClick={onOpenChronicle} aria-label="Krankentagebuch Details">
         <span className="hh-dash-head">
@@ -311,6 +312,23 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
         <button type="button" className="hh-chronic-act" onClick={onOpenChronicle}>Berichte</button>
       </div>
     </section>
+    <ChartCard className="hh-dash-weight" icon={<ScaleIcon />} glow="rgba(163,230,53,.8)" title="Gewicht & Waage"
+      value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
+      sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
+      onClick={() => onOpenMetric('weight')}>
+      <span className={'hh-dash-bars wide' + (weightBars.length ? '' : ' placeholder')} aria-hidden="true">
+        {(weightBars.length ? weightBars.map(r => {
+          const wMax = Math.max(...weightBars.map(x => num(x.weight_kg) || 0))
+          const wMin = Math.min(...weightBars.map(x => num(x.weight_kg) || 0))
+          const h = wMax > wMin ? 18 + (num(r.weight_kg) - wMin) / (wMax - wMin) * 72 : 55
+          return { key: r.day, h, label: WD_SHORT[(new Date(r.day + 'T12:00:00').getDay() + 6) % 7] }
+        }) : [32, 44, 38, 52, 46].map((h, i) => ({ key: `p${i}`, h, label: WD_SHORT[(new Date(addDaysIso(effDay, -(4 - i)) + 'T12:00:00').getDay() + 6) % 7] }))).map(b => <span key={b.key} className="hh-dash-barcol">
+          <i style={{ height: `${Math.round(b.h)}%` }} />
+          <small>{b.label}</small>
+        </span>)}
+      </span>
+    </ChartCard>
+    </div>
 
     <ChartCard icon="🩸" glow="rgba(248,113,133,.8)" title="SpO₂ & Vital"
       value={num(row.spo2_avg) == null ? '-' : fmt(row.spo2_avg)} unit="%"
@@ -342,21 +360,6 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       <DashLine points={skinPoints} from="#38bdf8" to="#2dd4bf" gid="skin" />
     </ChartCard>
 
-    <ChartCard icon={<ScaleIcon />} glow="rgba(163,230,53,.8)" title="Gewicht & Waage"
-      value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
-      sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
-      onClick={() => onOpenMetric('weight')}>
-      <span className={'hh-dash-bars wide' + (weightBars.length ? '' : ' placeholder')} aria-hidden="true">
-        {(weightBars.length ? weightBars.map(r => {
-          const wMax = Math.max(...weightBars.map(x => num(x.weight_kg) || 0))
-          const wMin = Math.min(...weightBars.map(x => num(x.weight_kg) || 0))
-          const h = wMax > wMin ? 18 + (num(r.weight_kg) - wMin) / (wMax - wMin) * 72 : 55
-          return { key: r.day, h, label: WD_SHORT[(new Date(r.day + 'T12:00:00').getDay() + 6) % 7] }
-        }) : [32, 44, 38, 52, 46].map((h, i) => ({ key: `p${i}`, h, label: WD_SHORT[(new Date(addDaysIso(effDay, -(4 - i)) + 'T12:00:00').getDay() + 6) % 7] }))).map(b => <span key={b.key} className="hh-dash-barcol">
-          <i style={{ height: `${Math.round(b.h)}%` }} />
-          <small>{b.label}</small>
-        </span>)}
-      </span>
-    </ChartCard>
+
   </div>
 }

@@ -4553,7 +4553,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
 
   // A detail page is a full page of its own: the hub header, tabs and status
   // line step aside completely while one is open.
-  const detailOpen = tageszieleOpen || !!vitalView || !!selMetric
+  const detailOpen = tageszieleOpen || !!vitalView || !!selMetric || !!selActivity || !!entryTab || !!manualMetric
   return <div className="health-hub">
     {tab === 'account' ? <KontoCenter overview={overview} status={status} error={error} refreshKey={breathKey} coreUser={coreUser} coreLang={coreLang} coreUnit={coreUnit}
       goalForm={goalForm} setGoalForm={setGoalForm} onSaveGoals={saveGoals} busy={busy} onSync={syncNow}

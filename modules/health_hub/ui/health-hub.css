@@ -1267,3 +1267,12 @@
 .hh-dash-icon svg { width: 30px; height: 30px; display: block; }
 .hh-dash-bars.placeholder .hh-dash-barcol i { background: rgba(255,255,255,.16); }
 .hh-dash-bars.wide .hh-dash-barcol i { max-width: none; width: 100%; }
+.hh-dashpair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
+@media (max-width: 767px) {
+  .hh-dashpair .hh-chronic-actions { flex-direction: column; flex-wrap: nowrap; }
+  .hh-dashpair .hh-chronic-act { text-align: center; }
+}
+@media (min-width: 768px) {
+  .hh-dashpair { display: contents; }
+  .hh-dash-weight { order: 8; }
+}

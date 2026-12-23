@@ -210,8 +210,13 @@ describe('Health Hub renders without the error boundary', () => {
       const weightCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Gewicht & Waage'))
       expect(weightCard).toBeTruthy()
       expect(weightCard.textContent).toContain('116,2')
+      const pair = host.querySelector('.hh-dashpair')
+      expect(pair?.textContent).toContain('Krankentagebuch')
+      expect(pair?.textContent).toContain('Gewicht & Waage')
       act(() => weightCard.querySelector('.hh-dash-main').click())
       await act(async () => {})
+      expect(host.querySelector('.hh-health-head')).toBeNull()
+      expect(host.querySelector('.hh-tabs')).toBeNull()
       expect(host.querySelector('.hh-detail')).toBeTruthy()
       expect(host.textContent).toContain('WHO BMI-Rechner')
     } finally { OVERVIEW.daily = prevDaily; OVERVIEW.weight = prevWeight }
