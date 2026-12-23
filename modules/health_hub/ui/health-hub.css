@@ -1377,3 +1377,142 @@
 .hh-sleep-tile em { font-style: normal; color: #a3e635; font-size: var(--fs-caption, .72rem); font-weight: 700; }
 .hh-sleep-advice-title { margin: 16px 0 8px; font-size: .95rem; }
 .hh-sleep-advice { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--label-2); font-size: var(--fs-subhead, .85rem); line-height: 1.5; }
+
+/* Glass themes (lib/glass-theme.js): the Health Hub container drops its fixed
+   dark ground so the app gradient shows through, cards take the theme's glass
+   fill, and light glass restates its text colours dark on milk glass. */
+:root[data-glass] .health-hub {
+  background: transparent;
+  --surface: var(--glass-card);
+  --hh-hover-glow: var(--glass-hover, rgba(163,230,53,.45));
+}
+:root[data-glass] .hh-dashcard,
+:root[data-glass] .hh-kpi,
+:root[data-glass] .hh-hero,
+:root[data-glass] .hh-tile,
+:root[data-glass] .hh-quick,
+:root[data-glass] .hh-chronic-stat,
+:root[data-glass] .hh-chronic-entry,
+:root[data-glass] .hh-tzcard2,
+:root[data-glass] .hh-sleep-tile,
+:root[data-glass] .hh-year-hlcard,
+:root[data-glass] .hh-yearcell {
+  background-color: var(--glass-card);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35); backdrop-filter: blur(14px) saturate(1.35);
+}
+/* The breathing cards carry their dark fill as an inline style; the glass fill
+   has to win over it in both families. */
+:root[data-glass] .hh-bcard { background-color: var(--glass-card) !important; }
+:root[data-glass^="light-"] .health-hub {
+  --label: #182235; --label-2: rgba(24,34,53,.78); --label-3: rgba(24,34,53,.58);
+  --sep: rgba(24,34,53,.16); --surface-2: rgba(255,255,255,.38); --acc-ink: #3f6212;
+}
+:root[data-glass^="light-"] .hh-dashcard,
+:root[data-glass^="light-"] .hh-kpi,
+:root[data-glass^="light-"] .hh-hero,
+:root[data-glass^="light-"] .hh-tile,
+:root[data-glass^="light-"] .hh-bcard,
+:root[data-glass^="light-"] .hh-quick,
+:root[data-glass^="light-"] .hh-chronic-stat,
+:root[data-glass^="light-"] .hh-chronic-entry,
+:root[data-glass^="light-"] .hh-tzcard2,
+:root[data-glass^="light-"] .hh-sleep-tile,
+:root[data-glass^="light-"] .hh-year-hlcard,
+:root[data-glass^="light-"] .hh-yearcell,
+:root[data-glass^="light-"] .hh-subtile {
+  color: var(--label); border-color: rgba(255,255,255,.7);
+}
+:root[data-glass^="light-"] .hh-tzpill {
+  background-color: rgba(255,255,255,.5); color: var(--label);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35); backdrop-filter: blur(14px) saturate(1.35);
+}
+:root[data-glass^="light-"] .hh-dash-main,
+:root[data-glass^="light-"] .hh-tzringpct,
+:root[data-glass^="light-"] .hh-tz-title,
+:root[data-glass^="light-"] .hh-bdetail .hh-bhero,
+:root[data-glass^="light-"] .hh-painrow { color: var(--label); }
+:root[data-glass^="light-"] .hh-bdetail .hh-bhero { background-color: rgba(255,255,255,.55) !important; }
+:root[data-glass^="light-"] .hh-dash-pill {
+  color: var(--label-2); background-color: rgba(255,255,255,.42); border-color: rgba(24,34,53,.16);
+}
+:root[data-glass^="light-"] .hh-tab.on { background: rgba(255,255,255,.8); }
+:root[data-glass^="light-"] .hh-pill { background-color: rgba(255,255,255,.42); color: var(--label-2); border-color: rgba(24,34,53,.16); }
+:root[data-glass^="light-"] .hh-tzday { background-color: rgba(255,255,255,.42); color: var(--label-2); border-color: rgba(24,34,53,.14); }
+:root[data-glass^="light-"] .hh-tzday.on { color: var(--label); background-color: rgba(163,230,53,.24); }
+:root[data-glass^="light-"] .hh-backpill {
+  background: rgba(255,255,255,.62); color: #182235; border-color: rgba(24,34,53,.2);
+}
+:root[data-glass^="light-"] .hh-scrubchart text { fill: var(--label-3); }
+:root[data-glass^="light-"] .hh-konto {
+  --label: #182235; --label-2: rgba(24,34,53,.78); --label-3: rgba(24,34,53,.58);
+}
+:root[data-glass^="light-"] .hh-konto .hh-sub,
+:root[data-glass^="light-"] .hh-konto .hh-note { color: var(--label-2); }
+:root[data-glass^="light-"] .hh-konto .hh-btn.secondary {
+  background-color: rgba(255,255,255,.5); color: var(--label); border-color: rgba(24,34,53,.18);
+}
+
+/* Theme picker (Konto → App-Einstellungen → Design): each card carries its own
+   theme gradient inline, so its text colour follows the card's family — dark
+   ink on the light previews, white on the dark ones, never white on milk. */
+.hh-glassthemes { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.hh-glasstheme-card {
+  position: relative; appearance: none; font: inherit; cursor: pointer; text-align: left;
+  min-height: 78px; padding: 12px 13px; border-radius: 18px; color: #fff;
+  border: 1px solid rgba(255,255,255,.35);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 10px 24px -14px rgba(0,0,0,.55);
+  display: flex; flex-direction: column; gap: 3px; justify-content: flex-end;
+}
+.hh-glasstheme-card[data-base="light"] { color: #14202e; border-color: rgba(20,32,46,.18); }
+.hh-glasstheme-card b { font-size: var(--fs-subhead, .92rem); line-height: 1.2; }
+.hh-glasstheme-card small { font-size: var(--fs-caption, .72rem); opacity: .78; }
+.hh-glasstheme-card.on { border-color: var(--acc, #a3e635); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 0 0 2px var(--acc, #a3e635), 0 10px 24px -14px rgba(0,0,0,.55); }
+.hh-glasstheme-check {
+  position: absolute; top: 8px; right: 8px; font-size: var(--fs-caption2, .68rem); font-weight: 800;
+  padding: 2px 8px; border-radius: 999px; background: var(--acc, #a3e635); color: var(--on-acc, #0c0e12);
+}
+
+/* iOS-style hover/touch polish: one springy ease everywhere, a gentle lift and
+   themed glow on hover/focus, a short scale(.96) press on touch. Transforms
+   only — nothing moves in layout. */
+.hh-dashcard,.hh-tile,.hh-bcard,.hh-quick,.hh-tzpill,.hh-tzcard2,.hh-tzringbtn,.hh-tab,
+.hh-pill,.hh-dash-pill,.hh-tzday,.hh-btn,.hh-glasstheme-card,.hh-subtile {
+  position: relative;
+  transition: transform .2s cubic-bezier(0.22,1,0.36,1), box-shadow .2s cubic-bezier(0.22,1,0.36,1),
+    border-color .2s cubic-bezier(0.22,1,0.36,1), filter .2s cubic-bezier(0.22,1,0.36,1),
+    background-color .2s cubic-bezier(0.22,1,0.36,1);
+}
+@media (hover:hover) {
+  .hh-dashcard:hover,.hh-tile:hover,.hh-bcard:hover,.hh-quick:hover {
+    transform: scale(1.03) translateY(-2px); z-index: 20;
+    border-color: var(--hh-hover-glow, rgba(163,230,53,.45));
+    box-shadow: 0 16px 36px -16px rgba(0,0,0,.5), 0 0 0 1px var(--hh-hover-glow, rgba(163,230,53,.45));
+  }
+  .hh-tzpill:hover,.hh-tzcard2:hover,.hh-subtile:hover {
+    transform: scale(1.06) translateY(-2px); z-index: 20;
+    border-color: var(--hh-hover-glow, rgba(163,230,53,.45));
+    box-shadow: 0 12px 28px -14px rgba(0,0,0,.5), 0 0 0 1px var(--hh-hover-glow, rgba(163,230,53,.45));
+  }
+  .hh-tzringbtn:hover { transform: scale(1.08) translateY(-2px); z-index: 20; }
+  .hh-tab:hover,.hh-pill:hover,.hh-dash-pill:hover,.hh-tzday:hover,.hh-btn:hover,.hh-glasstheme-card:hover {
+    transform: scale(1.07) translateY(-2px); z-index: 20;
+    border-color: var(--hh-hover-glow, rgba(163,230,53,.45));
+    box-shadow: 0 10px 24px -12px rgba(0,0,0,.45), 0 0 0 1px var(--hh-hover-glow, rgba(163,230,53,.45));
+  }
+}
+.hh-dashcard:focus-visible,.hh-tile:focus-visible,.hh-bcard:focus-visible,.hh-quick:focus-visible,
+.hh-tzpill:focus-visible,.hh-tzcard2:focus-visible,.hh-subtile:focus-visible {
+  transform: scale(1.03) translateY(-2px); z-index: 20;
+  border-color: var(--hh-hover-glow, rgba(163,230,53,.45));
+}
+.hh-tzringbtn:focus-visible { transform: scale(1.08) translateY(-2px); z-index: 20; }
+.hh-tab:focus-visible,.hh-pill:focus-visible,.hh-dash-pill:focus-visible,.hh-tzday:focus-visible,
+.hh-btn:focus-visible,.hh-glasstheme-card:focus-visible {
+  transform: scale(1.07) translateY(-2px); z-index: 20;
+  border-color: var(--hh-hover-glow, rgba(163,230,53,.45));
+}
+.hh-dashcard:active,.hh-tile:active,.hh-bcard:active,.hh-quick:active,.hh-tzpill:active,
+.hh-tzcard2:active,.hh-tzringbtn:active,.hh-tab:active,.hh-pill:active,.hh-dash-pill:active,
+.hh-tzday:active,.hh-btn:active,.hh-glasstheme-card:active,.hh-subtile:active {
+  transform: scale(.96); z-index: 20;
+}

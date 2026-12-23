@@ -134,6 +134,39 @@ describe('Health Hub renders without the error boundary', () => {
       expect(host.textContent).toContain(tab)
     }
   })
+  it('the glass theme picker applies live to the page root and persists', async () => {
+    localStorage.clear()
+    try {
+      const host = await render(<HealthHub initialTab="account" />)
+      const sub = [...host.querySelectorAll('button')].find(b => b.textContent === 'App-Einstellungen')
+      expect(sub).toBeTruthy()
+      act(() => sub.click())
+      await act(async () => {})
+      for (const label of ['Standard', 'Champagner Gold', 'Eisblau Glas', 'Salbei Mint', 'Neon Dark', 'Midnight Ozean', 'Obsidian Gold']) {
+        expect(host.textContent).toContain(label)
+      }
+      const card = host.querySelector('[data-theme-id="dark-obsidian"]')
+      expect(card).toBeTruthy()
+      act(() => card.click())
+      await act(async () => {})
+      expect(localStorage.getItem('opengym-glass-theme')).toBe('dark-obsidian')
+      expect(document.documentElement.dataset.glass).toBe('dark-obsidian')
+      expect(document.documentElement.dataset.theme).toBe('dark-obsidian')
+      expect(card.className).toContain('on')
+      const back = host.querySelector('[data-theme-id="standard"]')
+      act(() => back.click())
+      await act(async () => {})
+      expect(localStorage.getItem('opengym-glass-theme')).toBeNull()
+      expect(document.documentElement.dataset.glass).toBeUndefined()
+      expect(document.documentElement.dataset.theme).not.toBe('dark-obsidian')
+    } finally {
+      localStorage.removeItem('opengym-glass-theme')
+      delete document.documentElement.dataset.glass
+      delete document.documentElement.dataset.glassBase
+      document.documentElement.dataset.theme = 'dark'
+    }
+  })
+
   it('Konto → Übungen & Atem-Studio renders', async () => {
     const host = await render(<HealthHub initialTab="account" />)
     const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'Übungen & Atem-Studio')

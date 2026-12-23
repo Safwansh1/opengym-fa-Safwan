@@ -31,6 +31,8 @@ import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../..
 import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
 import { registerOverlayBack } from '../../../frontend/src/lib/back.js'
+import { GLASS_THEMES, glassThemeById, persistGlassTheme, storedGlassTheme } from '../../../frontend/src/lib/glass-theme.js'
+import { setSystemBarsLight } from '../../../frontend/src/lib/system-bars.js'
 import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
 import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries, onHealthChange } from '../../../frontend/src/lib/health-sync.js'
@@ -4056,6 +4058,15 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
   })
   const [showGuide, setShowGuide] = useState(false)
   const [calMsg, setCalMsg] = useState('')
+  const [glassTheme, setGlassTheme] = useState(() => storedGlassTheme() || 'standard')
+  const pickGlassTheme = id => {
+    setGlassTheme(id)
+    const applied = persistGlassTheme(id)
+    const t = glassThemeById(id)
+    setSystemBarsLight(t ? t.base === 'light' : document.documentElement.dataset.theme === 'light')
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.content = applied ? applied.meta : (document.documentElement.dataset.theme === 'light' ? '#f2f2f7' : '#000000')
+  }
   const coreS = useStore(s => s.S)
   const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste'], ['tagesablauf', '⏰ Tagesablauf & Kalender'], ['daten', 'Health & Kalender'], ['widgets', '📱 Handy-Widgets'], ['studio', 'Übungen & Atem-Studio']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
@@ -4145,7 +4156,21 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
         </Card>
       </>}
 
-      {sub === 'app' && <Card title="App-Einstellungen" sub="Alles aus ⚙️ Einstellungen. Der Pfeil oben rechts führt zurück zu Konto.">
+      {sub === 'app' && <>
+        <Card title="Design" sub="Glas-Themes für die ganze App. Standard behält dein aktuelles Design.">
+          <div className="hh-glassthemes" role="group" aria-label="Design-Theme wählen">
+            {GLASS_THEMES.map(t => <button key={t.id} type="button"
+              className={'hh-glasstheme-card' + (glassTheme === t.id ? ' on' : '')}
+              data-base={t.base} data-theme-id={t.id} style={{ background: t.gradient }}
+              aria-pressed={glassTheme === t.id} onClick={() => pickGlassTheme(t.id)}>
+              <b>{t.label}</b>
+              <small>{t.hint}</small>
+              {glassTheme === t.id && <span className="hh-glasstheme-check">Aktiv</span>}
+            </button>)}
+          </div>
+          <p className="hh-note">Das Theme gilt sofort für die ganze App und wird auf diesem Gerät gespeichert.</p>
+        </Card>
+        <Card title="App-Einstellungen" sub="Alles aus ⚙️ Einstellungen. Der Pfeil oben rechts führt zurück zu Konto.">
         {[
           ['workout', 'Training', 'dumbbell'],
           ['units', 'Einheiten & Sprache', 'ruler'],
@@ -4162,7 +4187,8 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
           <a className="hh-link" href="#/settings">Alle</a></div>
         <div className="hh-actions"><a className="hh-btn secondary hh-linkbtn" href="#/settings">Alle Einstellungen öffnen</a></div>
         <p className="hh-note">Die Einstellungen gelten für die ganze App. Mit dem Zurück-Pfeil oben landest du wieder hier.</p>
-      </Card>}
+        </Card>
+      </>}
 
       {sub === 'ki' && <AiSettingsPanel />}
 

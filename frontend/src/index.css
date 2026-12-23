@@ -183,6 +183,113 @@
 :root[data-theme="light"][data-accent="violet"],
 :root[data-theme="light"][data-accent="pink"],
 :root[data-theme="light"][data-accent="red"]   { --on-acc:#fff }
+/* Glass themes (lib/glass-theme.js): six switchable frosted-glass looks on top
+   of the base light/dark design. data-theme carries the glass id, so every
+   surface below restates the core tokens for its family; the --glass-* vars
+   feed the gradient page ground, the card fill and the hover glow. Light glass
+   keeps dark, readable text throughout (never white on milk glass). */
+:root[data-glass="light-champagne"]{
+  --bg:#e9e2d2; --bg-el:rgba(250,247,238,.85); --surface:rgba(255,252,244,.62); --surface-2:rgba(255,255,255,.4); --surface-3:rgba(122,100,58,.18);
+  --surface-raised:rgba(255,253,246,.92); --raised-line:rgba(255,255,255,.7);
+  --label:#33270f; --label-2:rgba(51,39,15,.76); --label-3:rgba(51,39,15,.54); --label-4:rgba(51,39,15,.34); --label-dim:var(--label-2);
+  --sep:rgba(122,98,52,.3); --sep-op:rgba(255,255,255,.55);
+  --glass-card:rgba(255,252,244,.62); --glass-edge:rgba(255,255,255,.75); --glass-hover:rgba(251,191,36,.6);
+  --glass-bg-image:
+    radial-gradient(60% 34% at 8% -4%,rgba(251,191,36,.38),transparent 70%),
+    radial-gradient(55% 30% at 92% 2%,rgba(163,230,53,.3),transparent 70%),
+    radial-gradient(70% 36% at 50% 108%,rgba(56,189,248,.26),transparent 72%),
+    linear-gradient(180deg,#f3efe6,#e4dfd3 55%,#d4d3cf);
+}
+:root[data-glass="light-ice"]{
+  --bg:#dbe7f2; --bg-el:rgba(240,247,253,.86); --surface:rgba(255,255,255,.56); --surface-2:rgba(255,255,255,.38); --surface-3:rgba(30,64,120,.16);
+  --surface-raised:rgba(255,255,255,.92); --raised-line:rgba(255,255,255,.75);
+  --label:#0f172a; --label-2:rgba(15,23,42,.74); --label-3:rgba(15,23,42,.52); --label-4:rgba(15,23,42,.32); --label-dim:var(--label-2);
+  --sep:rgba(30,64,120,.24); --sep-op:rgba(255,255,255,.55);
+  --glass-card:rgba(255,255,255,.56); --glass-edge:rgba(255,255,255,.8); --glass-hover:rgba(56,189,248,.55);
+  --glass-bg-image:
+    radial-gradient(60% 34% at 8% -4%,rgba(56,189,248,.34),transparent 70%),
+    radial-gradient(55% 30% at 92% 2%,rgba(129,140,248,.32),transparent 70%),
+    radial-gradient(70% 36% at 50% 108%,rgba(56,189,248,.2),transparent 72%),
+    linear-gradient(180deg,#edf5fc,#dce9f5 55%,#cfdbe8);
+}
+:root[data-glass="light-sage"]{
+  --bg:#d9e9dd; --bg-el:rgba(243,250,245,.86); --surface:rgba(255,255,255,.56); --surface-2:rgba(255,255,255,.38); --surface-3:rgba(20,70,45,.16);
+  --surface-raised:rgba(255,255,255,.92); --raised-line:rgba(255,255,255,.75);
+  --label:#122e1e; --label-2:rgba(18,46,30,.75); --label-3:rgba(18,46,30,.53); --label-4:rgba(18,46,30,.33); --label-dim:var(--label-2);
+  --sep:rgba(20,80,50,.24); --sep-op:rgba(255,255,255,.55);
+  --glass-card:rgba(255,255,255,.56); --glass-edge:rgba(255,255,255,.8); --glass-hover:rgba(52,211,153,.55);
+  --glass-bg-image:
+    radial-gradient(60% 34% at 8% -4%,rgba(52,211,153,.34),transparent 70%),
+    radial-gradient(55% 30% at 92% 2%,rgba(163,230,53,.3),transparent 70%),
+    radial-gradient(70% 36% at 50% 108%,rgba(52,211,153,.2),transparent 72%),
+    linear-gradient(180deg,#eef6f1,#dbeae0 55%,#cbdbd0);
+}
+:root[data-glass="dark-neon"]{
+  --bg:#070b0e; --bg-el:rgba(10,16,22,.9); --surface:rgba(12,18,28,.62); --surface-2:rgba(255,255,255,.08); --surface-3:rgba(255,255,255,.15);
+  --surface-raised:rgba(18,26,38,.94); --raised-line:rgba(255,255,255,.14);
+  --label:#f5f8fa; --label-2:rgba(235,245,250,.68); --label-3:rgba(235,245,250,.44); --label-4:rgba(235,245,250,.22); --label-dim:rgba(235,245,250,.6);
+  --sep:rgba(255,255,255,.16); --sep-op:rgba(255,255,255,.1);
+  --glass-card:rgba(12,18,28,.62); --glass-edge:rgba(255,255,255,.22); --glass-hover:rgba(163,230,53,.55);
+  --glass-bg-image:
+    radial-gradient(60% 34% at 8% -4%,rgba(163,230,53,.2),transparent 70%),
+    radial-gradient(55% 30% at 92% 2%,rgba(56,189,248,.22),transparent 70%),
+    radial-gradient(70% 36% at 50% 108%,rgba(56,189,248,.12),transparent 72%),
+    linear-gradient(180deg,#0a1116,#070b0e 60%,#05080a);
+}
+:root[data-glass="dark-midnight"]{
+  --bg:#0b1120; --bg-el:rgba(11,17,32,.9); --surface:rgba(13,20,38,.62); --surface-2:rgba(255,255,255,.08); --surface-3:rgba(255,255,255,.15);
+  --surface-raised:rgba(19,28,48,.94); --raised-line:rgba(255,255,255,.14);
+  --label:#eef3fb; --label-2:rgba(230,238,250,.68); --label-3:rgba(230,238,250,.44); --label-4:rgba(230,238,250,.22); --label-dim:rgba(230,238,250,.6);
+  --sep:rgba(255,255,255,.16); --sep-op:rgba(255,255,255,.1);
+  --glass-card:rgba(13,20,38,.62); --glass-edge:rgba(255,255,255,.2); --glass-hover:rgba(56,189,248,.55);
+  --glass-bg-image:
+    radial-gradient(60% 34% at 8% -4%,rgba(56,189,248,.24),transparent 70%),
+    radial-gradient(55% 30% at 92% 2%,rgba(168,85,247,.22),transparent 70%),
+    radial-gradient(70% 36% at 50% 108%,rgba(129,140,248,.16),transparent 72%),
+    linear-gradient(180deg,#101a30,#0b1120 55%,#090e1a);
+}
+:root[data-glass="dark-obsidian"]{
+  --bg:#141110; --bg-el:rgba(22,19,17,.92); --surface:rgba(24,20,18,.66); --surface-2:rgba(255,255,255,.08); --surface-3:rgba(255,255,255,.15);
+  --surface-raised:rgba(32,27,24,.94); --raised-line:rgba(255,255,255,.14);
+  --label:#faf5ec; --label-2:rgba(250,245,236,.7); --label-3:rgba(250,245,236,.45); --label-4:rgba(250,245,236,.23); --label-dim:rgba(250,245,236,.62);
+  --sep:rgba(255,255,255,.16); --sep-op:rgba(255,255,255,.1);
+  --glass-card:rgba(24,20,18,.66); --glass-edge:rgba(255,255,255,.2); --glass-hover:rgba(251,191,36,.55);
+  --glass-bg-image:
+    radial-gradient(60% 34% at 8% -4%,rgba(251,191,36,.2),transparent 70%),
+    radial-gradient(55% 30% at 92% 2%,rgba(244,63,94,.18),transparent 70%),
+    radial-gradient(70% 36% at 50% 108%,rgba(251,191,36,.12),transparent 72%),
+    linear-gradient(180deg,#1d1917,#161311 55%,#0c0a09);
+}
+:root[data-glass^="light-"]{color-scheme:light}
+:root[data-glass^="dark-"]{color-scheme:dark}
+:root[data-glass] body{background-image:var(--glass-bg-image);background-attachment:fixed}
+:root[data-glass] .card{box-shadow:inset 0 1px 0 var(--glass-edge)}
+:root[data-glass] .card,:root[data-glass] .tile{-webkit-backdrop-filter:blur(12px) saturate(1.35);backdrop-filter:blur(12px) saturate(1.35)}
+/* Light glass restates the light theme's status inks and preset accent inks,
+   which the [data-theme="light"] rules above no longer match once data-theme
+   carries the glass id. */
+:root[data-glass^="light-"]{
+  --streak-ink:#e06a00; --win-ink:#1a7f37; --frost:#0a7fc4; --frost-soft:rgba(10,127,196,.12);
+  --flame-soft:rgba(255,149,0,.12); --flame-glow:rgba(224,106,0,.22);
+  --gold-ink:#8f5e00; --green-ink:#1a7f37; --orange-ink:#a85200;
+  --red-ink:#d70015; --teal-ink:#0e7490; --blue-ink:#0058c4;
+}
+:root[data-glass^="light-"][data-accent="brand"]{--acc-ink:#4a7a0e;--green-ink:#4a7a0e;--win-ink:#4a7a0e}
+:root[data-glass^="light-"][data-accent="lime"]{--acc-ink:#1a7f37}
+:root[data-glass^="light-"][data-accent="sky"]{--acc-ink:#0062cc}
+:root[data-glass^="light-"][data-accent="orange"]{--acc-ink:#a85200}
+:root[data-glass^="light-"][data-accent="violet"]{--acc-ink:#8944ab}
+:root[data-glass^="light-"][data-accent="pink"]{--acc-ink:#d70036}
+:root[data-glass^="light-"][data-accent="red"]{--acc-ink:#d70015}
+:root[data-glass^="light-"][data-accent="teal"]{--acc-ink:#0071a4}
+:root[data-glass^="light-"][data-accent="gold"]{--acc-ink:#8f5e00}
+/* The dark-only component tweaks keyed on :not([data-theme="light"]) must not
+   paint onto light glass now that data-theme is the glass id. */
+:root[data-glass^="light-"] .seg{background:rgba(60,60,67,.12)}
+:root[data-glass^="light-"] .seg-sel{background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.14),0 1px 1px rgba(0,0,0,.08)}
+:root[data-glass^="light-"] .seg.seg-scroll>button.on{background:#fff}
+:root[data-glass^="light-"] .gym-map .leaflet-tile-pane{filter:none}
+:root[data-glass^="light-"] #tabbar{background:rgba(255,255,255,.74)}
 /* Selected text and the text caret wear the accent too (#980), in both themes. The highlight is the
    38 % accent line, so the text on it stays the text colour and reads in light and dark alike;
    old Safari without color-mix() gets --acc-line's own stand-in (the @supports block below). The
@@ -696,9 +803,9 @@ h4.sec{
 :root[data-theme="light"] #tabbar{background:rgba(249,249,251,.94)}
 /* 11px: the minimum text size Apple's HIG gives for iOS (11 pt) */
 #tabbar button{
-  flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+  flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;
   color:var(--label-2);font-size:var(--fs-caption2);font-weight:500;letter-spacing:.005em;padding-top:3px;
-  transition:color var(--fast);
+  transition:color var(--fast),transform .2s cubic-bezier(0.22,1,0.36,1);
 }
 /* The inactive tint is semi-transparent, so wherever two strokes cross inside an
    icon (the calendar's hangers over its frame, the divider's caps on its sides)
@@ -708,6 +815,14 @@ h4.sec{
 #tabbar button .icn{font-size:1.5625rem;--icon-stroke:1.65;color:var(--label)}
 #tabbar button.on{color:var(--acc-ink)}
 #tabbar button.on .icn{--icon-stroke:2;color:inherit;opacity:1}
+/* Bottom-nav touch polish: a gentle lift on hover/focus, a short scale back on
+   press (the Start disc keeps its own press below). */
+@media (hover:hover){
+  #tabbar button:not(.start):hover{transform:scale(1.06) translateY(-2px);z-index:20}
+  #tabbar button.start:hover .cir{transform:scale(1.07) translateY(-2px)}
+}
+#tabbar button:not(.start):focus-visible{transform:scale(1.06) translateY(-2px);z-index:20}
+#tabbar button:not(.start):active{transform:scale(.96)}
 /* A connection problem while the banner is switched off (Settings → Show connection status):
    a dot on the Home tab and on the Settings gear. */
 #tabbar .tab-ic{position:relative;display:inline-flex}
@@ -723,7 +838,8 @@ h4.sec{
   box-shadow:0 6px 18px -4px var(--acc);box-shadow:0 6px 18px -4px color-mix(in srgb,var(--acc) 55%,transparent);
   transition:transform var(--fast) var(--ease);
 }
-#tabbar button.start:active .cir{transform:scale(.93)}
+#tabbar button.start:active .cir{transform:scale(.96)}
+#tabbar button.start .cir{transition:transform .2s cubic-bezier(0.22,1,0.36,1),box-shadow .2s cubic-bezier(0.22,1,0.36,1)}
 #tabbar button.start .cir .icn{font-size:1.625rem;--icon-stroke:2;color:inherit;opacity:1}
 #tabbar button.start span{color:var(--acc-ink);font-weight:600}
 #tabbar button.start .tab-time{font-variant-numeric:tabular-nums}
@@ -758,7 +874,7 @@ h4.sec{
    is missing; a browser that has it keeps the bars see-through even with Reduce Transparency on.
    Same opaque fills, on every translucent surface. */
 @media (prefers-reduced-transparency: reduce){
-  #tabbar,#timer,#toast,.conn-bar,.whdr.stick,.stats-index,.tr-bulk,.gl-sticky{-webkit-backdrop-filter:none;backdrop-filter:none}
+  #tabbar,#timer,#toast,.conn-bar,.whdr.stick,.stats-index,.tr-bulk,.gl-sticky,:root[data-glass] .card,:root[data-glass] .tile{-webkit-backdrop-filter:none;backdrop-filter:none}
   .pp-pill{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.78)}
   .tr-bulk{background:var(--bg-el)}
   #tabbar{background:var(--bg-el)}

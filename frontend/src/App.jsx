@@ -10,6 +10,7 @@ import { useUI } from './store/useUI.js'
 import { bindUI } from './components/ui.jsx'
 import { setWeightDecimals } from './lib/format.js'
 import { accentValue, applyAccent } from './lib/accent.js'
+import { applyGlassTheme, storedGlassTheme } from './lib/glass-theme.js'
 import { seasonAccent } from './lib/seasonal.js'
 import { setLang, useLang, baseLang, t } from './lib/i18n.js'
 import { effectiveLang } from './lib/default-lang.js'
@@ -145,11 +146,16 @@ const resolveTheme = theme => theme === 'light' || theme === 'dark'
 
 function applyPrefs(theme, accent) {
   const de = document.documentElement
-  de.dataset.theme = resolveTheme(theme)
-  applyAccent(de, accent, de.dataset.theme)
+  const base = resolveTheme(theme)
+  de.dataset.theme = base
+  // Accent inks are computed against the base light/dark theme first; a stored
+  // glass theme (Health Hub → Konto → Design) then takes data-theme over with
+  // its own surfaces, keeping the base for the way back (lib/glass-theme.js).
+  applyAccent(de, accent, base)
+  const glass = applyGlassTheme(de, storedGlassTheme())
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.content = de.dataset.theme === 'light' ? '#f2f2f7' : '#000000'
-  if (MOBILE) { setSystemBarsLight(de.dataset.theme === 'light'); setSystemAccent(accent) }
+  if (meta) meta.content = glass ? glass.meta : (base === 'light' ? '#f2f2f7' : '#000000')
+  if (MOBILE) { setSystemBarsLight(glass ? glass.base === 'light' : base === 'light'); setSystemAccent(accent) }
 }
 
 function Shell() {
