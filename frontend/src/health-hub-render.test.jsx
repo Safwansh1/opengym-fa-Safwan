@@ -250,8 +250,13 @@ describe('Health Hub renders without the error boundary', () => {
       expect(host.textContent).not.toContain('4-Blatt-Kleeblatt')
       expect(host.textContent).toContain('Gesundes Leben · Tagesziele')
       expect(host.textContent).toContain('Monatsverlauf ›')
-      for (const label of ['Schlaf', 'Achtsamkeit', 'Wasser', 'StayFit']) {
-        expect(host.textContent).toContain(label)
+      // Four pills, icon + exactly one percent each, no text labels inside them.
+      const pills = [...host.querySelectorAll('.hh-tzpill')]
+      expect(pills).toHaveLength(4)
+      for (const pill of pills) {
+        expect(pill.textContent.match(/%/g)).toHaveLength(1)
+        expect(pill.textContent).not.toContain('Schlaf')
+        expect(pill.textContent).not.toContain('StayFit')
       }
       expect(host.textContent).toContain('Tippe auf Mitte für Monats-Übersicht')
       expect(host.querySelector('.hh-hero-subtiles')).toBeNull()

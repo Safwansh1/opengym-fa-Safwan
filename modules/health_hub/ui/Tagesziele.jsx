@@ -32,16 +32,14 @@ const GOALS = [
   { key: 'food', icon: '🍴', label: 'StayFit', color: '#facc15' }
 ]
 
-function GoalPill({ goal, pct, value, onClick }) {
+function GoalPill({ goal, pct, onClick }) {
   return <button type="button" className="hh-tzpill" style={{ '--tz': goal.color }} onClick={onClick}
-    aria-label={`${goal.label}: ${value}`}>
+    aria-label={`${goal.label}: ${pct}%`}>
     <span className="hh-tzpill-icon" aria-hidden="true">{goal.icon}</span>
     <span className="hh-tzpill-main">
-      <b>{goal.label}</b>
-      <small>{value}</small>
+      <span className="hh-tzpill-pct">{pct}%</span>
       <span className="hh-tzpillbar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
     </span>
-    <span className="hh-tzpill-pct">{pct}%</span>
   </button>
 }
 
@@ -50,7 +48,7 @@ export function TageszieleCard({ row, achtsamMin = 0, waterGoal = 2000, kcalTarg
   const pct = avgPct(p)
   const C = 2 * Math.PI * 52
   const byKey = Object.fromEntries(GOALS.map(g => [g.key, g]))
-  const pill = (key, value) => byKey[key] && <GoalPill goal={byKey[key]} pct={p[key]} value={value} onClick={() => onOpenGoal?.(key)} />
+  const pill = key => byKey[key] && <GoalPill goal={byKey[key]} pct={p[key]} onClick={() => onOpenGoal?.(key)} />
   return <div className="hh-tzcard">
     {showHeader && <div className="hh-tzhead">
       <span className="hh-tz-title">Gesundes Leben · Tagesziele</span>
@@ -58,8 +56,8 @@ export function TageszieleCard({ row, achtsamMin = 0, waterGoal = 2000, kcalTarg
     </div>}
     <div className="hh-tzgrid">
       <div className="hh-tzpills">
-        {pill('sleep', `${pctOf(num(row?.sleep_min), SLEEP_GOAL_MIN)}%`)}
-        {pill('mindful', `${pctOf(num(achtsamMin), MINDFUL_GOAL_MIN)}%`)}
+        {pill('sleep')}
+        {pill('mindful')}
       </div>
       <button type="button" className="hh-tzringbtn" onClick={onOpenRing} aria-label="Monatsverlauf öffnen">
         <svg viewBox="0 0 120 120" className="hh-tzring" aria-hidden="true">
@@ -71,8 +69,8 @@ export function TageszieleCard({ row, achtsamMin = 0, waterGoal = 2000, kcalTarg
         <span className="hh-tzringlab">Tagesziele</span>
       </button>
       <div className="hh-tzpills">
-        {pill('water', `${pctOf(num(row?.water_ml), waterGoal)}%`)}
-        {pill('food', `${pctOf(num(row?.intakeKcal ?? row?.kcal_in), kcalTarget)}%`)}
+        {pill('water')}
+        {pill('food')}
       </div>
     </div>
     {showHint && <p className="hh-tzhint">Tippe auf Mitte für Monats-Übersicht (4-Ziele-Kalender)</p>}

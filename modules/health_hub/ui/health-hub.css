@@ -1083,31 +1083,29 @@
 }
 .hh-tzpill:hover, .hh-tzpill:focus-visible { filter: brightness(1.2); transform: translateY(-1px); }
 .hh-tzpill-icon {
-  flex: none; width: 26px; height: 26px; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+  flex: none; width: 30px; height: 30px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 14px;
   background: color-mix(in srgb, var(--tz) 28%, transparent);
   border: 1.5px solid color-mix(in srgb, var(--tz) 65%, transparent);
 }
-.hh-tzpill-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.hh-tzpill-main b { font-size: var(--fs-subhead, .85rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hh-tzpill-main small { color: var(--label-3); font-size: var(--fs-caption, .7rem); }
-.hh-tzpill-pct { flex: none; font-weight: 800; font-size: 11px; line-height: 1.1; color: var(--tz); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
-.hh-tzpillbar { display: block; height: 5px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
+.hh-tzpill-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+.hh-tzpill-pct { font-weight: 800; font-size: 17px; line-height: 1.1; color: var(--tz); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.hh-tzpillbar { display: block; width: 100%; height: 7px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
 .hh-tzpillbar i { display: block; height: 100%; border-radius: 999px; background: var(--tz); transition: width .3s ease; }
 .hh-tzringbtn {
   appearance: none; font: inherit; background: none; border: 0; cursor: pointer; position: relative;
-  width: 104px; height: 104px; flex: none; padding: 0; border-radius: 50%;
+  width: 84px; height: 84px; flex: none; padding: 0; border-radius: 50%;
   transition: transform .15s ease, filter .15s ease;
 }
 .hh-tzringbtn:hover, .hh-tzringbtn:focus-visible { transform: scale(1.04); filter: brightness(1.12); }
 .hh-tzring { width: 100%; height: 100%; display: block; }
-.hh-tzringpct { position: absolute; left: 0; right: 0; top: 37px; text-align: center; font-size: 1.3rem; font-weight: 800; color: #f2f5fa; font-variant-numeric: tabular-nums; }
-.hh-tzringlab { position: absolute; left: 0; right: 0; top: 63px; text-align: center; font-size: .6rem; font-weight: 700; letter-spacing: .06em; color: #a3e635; }
+.hh-tzringpct { position: absolute; left: 0; right: 0; top: 29px; text-align: center; font-size: 1.15rem; font-weight: 800; color: #f2f5fa; font-variant-numeric: tabular-nums; }
+.hh-tzringlab { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font-size: .55rem; font-weight: 700; letter-spacing: .06em; color: #a3e635; }
 .hh-tzhint { text-align: center; color: var(--label-3); font-size: var(--fs-caption, .75rem); margin: 10px 0 0; }
 @media (max-width: 420px) {
-  .hh-tzringbtn { width: 92px; height: 92px; }
-  .hh-tzringpct { top: 33px; font-size: 1.12rem; }
-  .hh-tzringlab { top: 56px; }
+  .hh-tzringbtn { width: 76px; height: 76px; }
+  .hh-tzringpct { top: 26px; font-size: 1.05rem; }
+  .hh-tzringlab { top: 47px; }
   .hh-tzgrid { gap: 7px; }
 }
 .hh-tzdetail-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
