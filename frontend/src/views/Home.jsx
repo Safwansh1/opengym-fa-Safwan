@@ -5,7 +5,7 @@ import { useStore } from '../store/useStore.js'
 import { effectiveRoutines, effectiveRoutineIds, nextTrainingDay, lastBW, setsDoneActive } from '../lib/history.js'
 import { streakInfo } from '../lib/streak.js'
 import { StreakFlame, StreakMeta, StreakParty } from '../components/Streak.jsx'
-import { StreakRuleWelcome } from '../components/StreakRule.jsx'
+import HomeRoutine from '../components/HomeRoutine.jsx'
 import { fmtNum, fmtDate, todayISO, isoOf, weekStartOf, weekDayOffset, DAYS, DAYN } from '../lib/format.js'
 import { t, tn, dateLocale } from '../lib/i18n.js'
 import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet } from '../sheets.jsx'
@@ -159,7 +159,10 @@ export default function Home() {
       <SeasonDeco spot="header-bats" />
       <div><h1>{user ? t('Hi {0}', user.name) : 'openGym'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-        {on('health') && <button type="button" className="ai-pill" onClick={() => aiProgramSheet()}>✨ Mit KI Programm erstellen</button>}
+        {on('health') && <button type="button" className="ai-pill ai-pill-compact" onClick={() => aiProgramSheet()} aria-label="Mit KI Programm erstellen">
+          <Icon name="sparkles" size={18} />
+          <span className="ai-pill-lines"><b>KI</b><small>Coach</small></span>
+        </button>}
         <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
       </div>
     </div>
@@ -168,7 +171,7 @@ export default function Home() {
     {/* The Vital centre (Health Loop): today's rings and day cards from this phone's
         Health Connect samples over the last server cache, above the plan. The full
         Stay Fit studio stays right below it on Start, as before. */}
-    {on('health') && healthHubAvailable({ mobile: MOBILE, user, syncServer, hasCache: hasHealthCache() }) && <HealthLoop S={S} onOpenMetric={m => nav(m === 'training' ? '/health-hub/stats' : `/health-hub/metric/${m}`)} />}
+    {on('health') && healthHubAvailable({ mobile: MOBILE, user, syncServer, hasCache: hasHealthCache() }) && <HealthLoop S={S} onOpenMetric={m => nav(m === 'training' ? '/health-hub/stats' : m === 'stayfit' ? '/health-hub/stayfit' : `/health-hub/metric/${m}`)} />}
 
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
@@ -176,10 +179,7 @@ export default function Home() {
       {/* A coach week runs by order, not by weekday, so its progress row stands in for the
           seven dots (components/QueueRow.jsx). The today row below stays as it is: the queue's
           next session reaches it through effectiveRoutineIds like any planned routine. */}
-      {rotating ? (queue ? <QueueRow S={S} today={todayISO()} onStart={onQueueStart} managed={managedQueue} /> : <div className="empty">
-        {t('No rotation yet. Add routines to it in Plan.')}
-        <div style={{ marginTop: 10 }}><Button size="sm" variant="tinted" onClick={() => nav('/plan')}>{t('Set up in Plan')}</Button></div>
-      </div>) : <>
+      {rotating ? (queue ? <QueueRow S={S} today={todayISO()} onStart={onQueueStart} managed={managedQueue} /> : null) : <>
         <div className="row between" style={{ marginBottom: 8 }}>
           <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 'var(--fs-subhead)' }} onClick={() => setWeekOffset(w => w - 1)} aria-label={t('Previous week')}><Icon name="chevronLeft" /></button>
           <div className="small muted" style={{ fontWeight: 500 }}>{wkLabel}</div>
@@ -255,6 +255,9 @@ export default function Home() {
           </div>}
       </div>}
       {/* openNutrition's fasting window (lib/sister-nutrition.js), when this device is linked. */}
+      {/* The routine due right now (morning, then evening once that is ticked off);
+          renders nothing when no routine tasks are due. */}
+      {on('health') && <HomeRoutine />}
       <FastingLine />
       {/* The row above starts today's plan in one tap, and so does the Start button in the tab
           bar — which is the whole problem when you want something else. Both jump straight into
@@ -304,10 +307,6 @@ export default function Home() {
         <div style={{ height: 8 }} /><Button onClick={() => nav('/plan')}>{t('Build my own plan')}</Button>
       </div>
     )}
-
-    {/* A new profile picks how forgiving its streak is, once, right under the plan it starts with
-        (components/StreakRule.jsx). */}
-    {on('motivation') && S.streakRuleAsk === true && !S.streakRule && <StreakRuleWelcome />}
 
     {on('body') && S.showWeightCard !== false && <div className="card">
       {/* one trailing action, Log; the goal lives with the goal line and the weigh-ins below (P2) */}

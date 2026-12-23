@@ -82,7 +82,9 @@ export function ChallengesCard({ S, now = new Date() }) {
   }, [key, month?.stored, freshKey, sandbox])
 
   if (!month) return null
-  const folded = S.challengesFold === true
+  // Folded by default on Home (one line with the mini bars); the toggle expands it
+  // and that choice is remembered in S.challengesFold.
+  const folded = S.challengesFold !== false
   const done = progress.filter(p => p.done).length
   const gold = progress.length > 0 && done === progress.length
   const prevMonth = storedMonth(S, shiftMonth(key, -1))

@@ -1,0 +1,22 @@
+/* The morning/evening routine block on Start (components/HomeRoutine.jsx). */
+
+.hl-routine { padding: 13px 15px; margin-bottom: 14px; }
+.hl-routine-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.hl-routine-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 750; font-size: .95rem; }
+.hl-routine-head small { color: var(--label-3); font-size: var(--fs-caption, .75rem); }
+.hl-routine-row {
+  appearance: none; font: inherit; color: var(--label-1); cursor: pointer; width: 100%;
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  padding: 8px 6px; border-radius: 12px; background: none; border: 0;
+}
+.hl-routine-row:hover, .hl-routine-row:focus-visible { background: rgba(255,255,255,.05); }
+.hl-routine-check {
+  flex: none; width: 24px; height: 24px; border-radius: 50%;
+  border: 1.5px solid rgba(255,255,255,.35); color: #0b1204;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800;
+}
+.hl-routine-row.on .hl-routine-check { background: #a3e635; border-color: #a3e635; }
+.hl-routine-name { flex: 1; min-width: 0; }
+.hl-routine-row.on .hl-routine-name { color: var(--label-3); text-decoration: line-through; }
+.hl-routine-time { color: var(--label-3); font-size: var(--fs-caption, .75rem); font-variant-numeric: tabular-nums; }

@@ -30,7 +30,7 @@ beforeEach(() => {
   globalThis.matchMedia = () => ({ matches, addEventListener () {}, removeEventListener () {} })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   const s = clone(DEF)
-  Object.assign(s, { unit: 'kg', workouts: [wo(2), wo(4)], routines: [], week: {}, dayPlan: {} })
+  Object.assign(s, { unit: 'kg', workouts: [wo(2), wo(4)], routines: [], week: {}, dayPlan: {}, challengesFold: false })
   useStore.setState({ S: s, user: null, tourSandbox: false })
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); delete globalThis.matchMedia })
@@ -80,8 +80,15 @@ describe('Home card', () => {
     expect(el.textContent).toContain('Gold month. Take a bow.')
   })
 
-  it('folds to a line, and the × hides it until next month', () => {
+  it('starts folded to a line, expands on toggle, and the × hides it until next month', () => {
+    setS({ challengesFold: undefined })
     const el = render()
+    // Folded by default: mini bars only, no rows.
+    expect(el.querySelector('.ch-list')).toBeNull()
+    expect(el.querySelectorAll('.ch-mini span')).toHaveLength(3)
+    act(() => el.querySelector('.card-head-toggle').click())
+    expect(S().challengesFold).toBe(false)
+    expect(el.querySelector('.ch-list')).toBeTruthy()
     act(() => el.querySelector('.card-head-toggle').click())
     expect(S().challengesFold).toBe(true)
     expect(el.querySelector('.ch-list')).toBeNull()

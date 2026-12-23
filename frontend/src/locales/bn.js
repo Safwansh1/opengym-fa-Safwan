@@ -6022,4 +6022,9 @@ export default {
   "hours": "hours",
   "Skin temp.": "Skin temp.",
   "today": "today",
+  "Breakfast": "Breakfast",
+  "Lunch": "Lunch",
+  "Dinner": "Dinner",
+  "Snack": "Snack",
+  "Nutrition & open meals": "Nutrition & open meals",
 }

@@ -35,7 +35,7 @@ const samples = {
   w1: { metric: 'weight', start_at: at(7), end_at: at(7), value: 116.2, unit: 'kg', value_kind: 'delta', idempotency_key: 'w1', source: 'health_connect' }
 }
 const cachedOverview = {
-  goals: { stepsDaily: 10000, trainingMinutes: 60, standingHours: 12, targetWeightKg: 114 },
+  goals: { stepsDaily: 10000, trainingMinutes: 60, targetWeightKg: 114 },
   daily: [{ day: TODAY, active_kcal: 738, resting_hr: 72, stress_avg: 44, spo2_avg: 98, skin_temp_c: 31.1, bp_sys: 128, bp_dia: 78 }],
   recovery: [{ day: TODAY, sleepScore: 61 }]
 }
@@ -69,9 +69,9 @@ describe('healthLoopModel', () => {
     expect(m.trainMin).toBe(73)
     expect(m.weekTrain).toHaveLength(7)
     expect(m.activeKcal).toBe(738)
-    // Standing counts the hours with steps or pulse (8,9,13,18,19), goal 12x.
-    expect(m.standCount).toBe(5)
-    expect(m.standGoal).toBe(12)
+    // Standing counts only hours with real steps (9 and 18 here), goal 10x.
+    expect(m.standCount).toBe(2)
+    expect(m.standGoal).toBe(10)
     // Movement: 100 steps ≈ 1 min; the steps goal sets the movement goal.
     expect(m.moveMin).toBe(110)
     expect(m.moveGoalMin).toBe(100)
@@ -122,7 +122,10 @@ describe('HealthLoop on Start', () => {
     expect(host.querySelector('[data-icon="footsteps"]')).toBeTruthy()
     expect(host.textContent).toContain('73 min')
     expect(host.textContent).toContain('110 min')
-    expect(host.textContent).toContain('5×')
+    expect(host.textContent).toContain('2 / 10')
+    // The week strip carries today and the nutrition mini card is present.
+    expect(host.querySelectorAll('.hl-day')).toHaveLength(7)
+    expect(host.textContent).toContain('Nutrition & open meals')
     expect(host.textContent).toContain('Heart rate & stress')
     expect(host.textContent).toContain('Stress 44')
     expect(host.textContent).toContain('Sleep & recovery')

@@ -5963,4 +5963,9 @@ export default {
   "hours": "Std.",
   "Skin temp.": "Hauttemp.",
   "today": "heute",
+  "Breakfast": "Frühstück",
+  "Lunch": "Mittagessen",
+  "Dinner": "Abendessen",
+  "Snack": "Snack",
+  "Nutrition & open meals": "Ernährung & offene Mahlzeiten",
 }

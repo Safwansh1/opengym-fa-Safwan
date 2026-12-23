@@ -75,6 +75,10 @@
   white-space: nowrap; box-shadow: 0 4px 14px -6px color-mix(in srgb, var(--acc) 70%, transparent);
 }
 .ai-pill:active { transform: scale(var(--press-scale, .97)); }
+.ai-pill-compact { padding: 5px 12px 5px 9px; gap: 7px; }
+.ai-pill-lines { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; }
+.ai-pill-lines b { font-size: .82rem; }
+.ai-pill-lines small { font-size: .58rem; font-weight: 650; letter-spacing: .04em; opacity: .8; }
 
 .aip-addrows { display: flex; flex-direction: column; gap: 6px; }
 .aip-addrow { display: flex; gap: 6px; }

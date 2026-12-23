@@ -16,6 +16,8 @@ import { durationMinOf } from '../lib/workout-date.js'
 import { effectiveRoutines } from '../lib/history.js'
 import { fmtNum, fmtDur, isoOf } from '../lib/format.js'
 import { t, dateLocale } from '../lib/i18n.js'
+import { readJsonFile } from '../lib/mobile.js'
+import { STAYFIT_LOCAL_FILE, cleanStayFitLocal, mealsForDay, mealTotalsForDay } from '../lib/stayfit-local.js'
 
 const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
 const addDaysIso = (day, n) => {
@@ -60,14 +62,13 @@ export function healthLoopModel({ samples = {}, cachedOverview = null, workouts 
     const day = addDaysIso(today, -i)
     weekTrain.push(workouts.filter(w => w.d === day).reduce((s, w) => s + durationMinOf(w), 0))
   }
-  // Standing up: how often the person got up and moved today — the distinct hours
-  // carrying step intervals or heart-rate samples (Huawei's stand count, goal 12x),
-  // not the wake-up time from sleep.
+  // Standing up, Huawei-style: the hours in which real movement (steps) happened —
+  // pulse samples alone (sitting, sleeping) never count. Goal 10x by default.
   const standCount = new Set(Object.values(samples || {})
-    .filter(s => s?.metric === 'heart_rate' || s?.metric === 'steps')
+    .filter(s => s?.metric === 'steps')
     .map(s => Date.parse(s.start_at || ''))
     .filter(t => Number.isFinite(t) && isoOf(new Date(t)) === today)
-    .map(t => new Date(t).getHours())).size || null
+    .map(t => new Date(t).getHours())).size
 
   const localStress = Object.values(samples || {})
     .filter(s => s?.metric === 'stress' && isoOf(new Date(Date.parse(s.start_at || ''))) === today)
@@ -84,7 +85,7 @@ export function healthLoopModel({ samples = {}, cachedOverview = null, workouts 
   const trainGoal = plan?.isTrainingDay
     ? (plan.plannedMin > 0 ? plan.plannedMin : usualTrainGoal)
     : Math.max(10, Math.round(usualTrainGoal / 3))
-  const standGoal = num(goals.standingHours) || 12
+  const standGoal = num(goals.standingHours) || 10
   const stepsNow = num(row.steps) || 0
   const activeKcal = num(row.active_kcal)
   // Movement minutes: 100 steps ≈ 1 minute of everyday movement; active kilocalories
@@ -122,6 +123,23 @@ export function healthLoopModel({ samples = {}, cachedOverview = null, workouts 
   }
 }
 
+/** The last 7 days ending on `today`, each with its loop completion: full when every
+ * ring reached its goal, partial once the average reaches a third, open otherwise. */
+export function loopWeekStatus({ samples = {}, cachedOverview = null, workouts = [], bodyweight = [], today }) {
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = addDaysIso(today, -(6 - i))
+    const m = healthLoopModel({ samples, cachedOverview, workouts, bodyweight, today: day })
+    const pcts = [
+      m.stepsGoal ? (m.steps || 0) / m.stepsGoal : 0,
+      m.trainGoal ? m.trainMin / m.trainGoal : 0,
+      m.moveGoalMin ? m.moveMin / m.moveGoalMin : 0,
+      m.standGoal ? (m.standCount || 0) / m.standGoal : 0
+    ].map(v => Math.max(0, Math.min(1, v || 0)))
+    const avg = pcts.reduce((a, b) => a + b, 0) / 4
+    return { day, avg, status: pcts.every(p => p >= 1) ? 'full' : avg >= 0.35 ? 'partial' : 'open' }
+  })
+}
+
 function LoopRings({ model }) {
   const rings = [
     { key: 'steps', color: '#35c26e', pct: model.stepsGoal ? (model.steps || 0) / model.stepsGoal : 0 },
@@ -148,6 +166,8 @@ function LoopRings({ model }) {
 export default function HealthLoop({ S, onOpenMetric }) {
   const nav = useNavigate()
   const [samples, setSamples] = useState(null)
+  const [meals, setMeals] = useState([])
+  const [selDay, setSelDay] = useState(() => isoOf(new Date()))
   useEffect(() => {
     let alive = true
     const load = () => loadHealth()
@@ -157,21 +177,50 @@ export default function HealthLoop({ S, onOpenMetric }) {
     const off = onHealthChange(f => { if (alive) setSamples(f?.localSamples || {}) })
     return () => { alive = false; off() }
   }, [])
+  useEffect(() => {
+    let alive = true
+    readJsonFile(STAYFIT_LOCAL_FILE)
+      .then(f => { if (alive) setMeals(mealsForDay(cleanStayFitLocal(f), selDay)) })
+      .catch(() => { if (alive) setMeals([]) })
+    return () => { alive = false }
+  }, [selDay])
 
   const todayStr = isoOf(new Date())
-  const model = useMemo(() => (samples == null ? null : healthLoopModel({
+  const cachedOverview = useMemo(() => readHealthCache()?.overview || null, [samples])
+  const todayModel = useMemo(() => (samples == null ? null : healthLoopModel({
     samples,
-    cachedOverview: readHealthCache()?.overview || null,
+    cachedOverview,
     workouts: S?.workouts || [],
     bodyweight: S?.bodyweight || [],
     today: todayStr,
     plan: trainPlanForDay(S, todayStr)
-  })), [samples, S, todayStr])
+  })), [samples, cachedOverview, S, todayStr])
+  const model = useMemo(() => (samples == null || selDay === todayStr ? todayModel : healthLoopModel({
+    samples,
+    cachedOverview,
+    workouts: S?.workouts || [],
+    bodyweight: S?.bodyweight || [],
+    today: selDay,
+    plan: trainPlanForDay(S, selDay)
+  })), [samples, cachedOverview, S, selDay, todayStr, todayModel])
+  const weekStrip = useMemo(() => (samples == null ? [] : loopWeekStatus({
+    samples, cachedOverview, workouts: S?.workouts || [], bodyweight: S?.bodyweight || [], today: todayStr
+  })), [samples, cachedOverview, S, todayStr])
 
-  if (!model?.hasData) return null
+  if (!todayModel?.hasData || !model) return null
   const open = metric => (onOpenMetric ? onOpenMetric(metric) : nav(`/health-hub/metric/${metric}`))
   const openStats = () => (onOpenMetric ? onOpenMetric('training') : nav('/health-hub/stats'))
-  const dateLabel = new Date(todayStr + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  const dateLabel = new Date(selDay + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  const mealSlots = [
+    { id: 'breakfast', label: t('Breakfast'), icon: '🌅' },
+    { id: 'lunch', label: t('Lunch'), icon: '☀️' },
+    { id: 'dinner', label: t('Dinner'), icon: '🌙' },
+    { id: 'snack', label: t('Snack'), icon: '🍎' }
+  ]
+  const intakeKcal = meals.length
+    ? meals.reduce((a, m) => a + (Number(m.kcal) || 0), 0)
+    : num(model.row.kcal_in ?? model.row.intakeKcal)
+  const intakeTarget = num(cachedOverview?.target?.kcal ?? cachedOverview?.nutritionTargetKcal)
   const weekMax = Math.max(1, ...model.weekTrain)
   const weightDiff = model.weightKg != null && model.weightGoal != null ? Math.round((model.weightKg - model.weightGoal) * 10) / 10 : null
   const sleepWord = model.sleepScore == null ? null
@@ -180,7 +229,7 @@ export default function HealthLoop({ S, onOpenMetric }) {
     { key: 'steps', icon: 'footsteps', color: '#35c26e', label: t('Steps'), value: model.steps == null ? '-' : fmtNum(model.steps), onClick: () => open('steps') },
     { key: 'train', icon: 'dumbbell', color: '#f59e0b', label: t('Training'), value: fmtMin(model.trainMin), onClick: openStats },
     { key: 'move', icon: 'flame', color: '#22b8cf', label: t('Move'), value: `${fmtNum(Math.round(model.moveMin))} ${t('min')}`, onClick: () => open('steps') },
-    { key: 'stand', icon: 'person', color: '#a78bfa', label: t('Standing'), value: model.standCount == null ? '-' : `${fmtNum(model.standCount)}×`, onClick: () => open('heart_rate') }
+    { key: 'stand', icon: 'person', color: '#a78bfa', label: t('Standing'), value: model.standCount == null ? '-' : `${fmtNum(model.standCount)} / ${fmtNum(model.standGoal)}`, onClick: () => open('heart_rate') }
   ]
   return <section className="hl" aria-label={t('Vital centre / Health Loop')}>
     <div className="card hl-main">
@@ -189,7 +238,27 @@ export default function HealthLoop({ S, onOpenMetric }) {
           <h2>{t('Vital centre / Health Loop')}</h2>
           <div className="hl-date">{dateLabel}</div>
         </div>
-        <span className="hl-badge">{t('Today')}</span>
+        <span className="hl-badge">{selDay === todayStr ? t('Today') : new Date(selDay + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'short' })}</span>
+      </div>
+      <div className="hl-weekstrip" role="group" aria-label={t('Week')}>
+        {weekStrip.map(d => {
+          const color = d.status === 'full' ? '#35c26e' : d.status === 'partial' ? '#f59e0b' : 'rgba(255,255,255,.3)'
+          const C = 2 * Math.PI * 9
+          return <button key={d.day} type="button"
+            className={'hl-day' + (d.day === selDay ? ' on' : '') + (d.day === todayStr ? ' today' : '')}
+            aria-pressed={d.day === selDay}
+            aria-label={new Date(d.day + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}
+            onClick={() => setSelDay(d.day)}>
+            <span className="hl-daywd">{new Date(d.day + 'T12:00:00').toLocaleDateString(dateLocale(), { weekday: 'short' })}</span>
+            <svg className="hl-dayring" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="3" />
+              <circle cx="12" cy="12" r="9" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round"
+                strokeDasharray={`${C * Math.max(0, Math.min(1, d.avg))} ${C}`} transform="rotate(-90 12 12)" />
+              <circle cx="12" cy="12" r="3.2" fill={d.status === 'full' ? '#35c26e' : d.status === 'partial' ? '#f59e0b' : 'rgba(255,255,255,.25)'} />
+            </svg>
+            <span className="hl-daynum">{Number(d.day.slice(8))}</span>
+          </button>
+        })}
       </div>
       <div className="hl-ringwrap"><LoopRings model={model} /></div>
       <div className="hl-boxes">
@@ -242,6 +311,19 @@ export default function HealthLoop({ S, onOpenMetric }) {
         </small>
       </span>
       <Icon name="chevronRight" className="chev" />
+    </button>
+
+    <button type="button" className="card hl-nutrition"
+      onClick={() => (onOpenMetric ? onOpenMetric('stayfit') : nav('/health-hub/stayfit'))}>
+      <span className="hl-nutrition-head">
+        <b>🥗 {t('Nutrition & open meals')}</b>
+        <span className="hl-nutrition-kcal">
+          {intakeKcal == null ? '-' : `${fmtNum(Math.round(intakeKcal))}${intakeTarget != null ? ` / ${fmtNum(Math.round(intakeTarget))}` : ''} kcal`}
+        </span>
+      </span>
+      <span className="hl-mealchips">
+        {mealSlots.map(s => <span key={s.id} className={'hl-mealchip' + (meals.some(m => m.slot === s.id) ? ' on' : '')}>{s.icon} {s.label}</span>)}
+      </span>
     </button>
   </section>
 }
