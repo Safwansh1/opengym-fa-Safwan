@@ -1635,3 +1635,10 @@
     animation: theme-hover-pulse 1.8s ease-in-out infinite;
   }
 }
+
+/* Konto → Profil & Körperdaten: the two cards stack on the phone and sit side
+   by side from tablet width (avatar card stays full width above). */
+.hh-konto-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; align-items: start; }
+@media (min-width: 768px) {
+  .hh-konto-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+}

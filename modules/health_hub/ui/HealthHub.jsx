@@ -4051,10 +4051,12 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
 
 function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onOpenEntry, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today }) {
   // A link from Settings can name the section: #/health-hub/account?sub=ki
+  // (the four main tabs below; the old nine ids keep working as aliases).
   const [sub, setSub] = useState(() => {
     const m = /[?&]sub=([a-z]+)/.exec(typeof location !== 'undefined' ? location.hash : '')
     const id = m ? m[1] : ''
-    return ['profil', 'app', 'ki', 'ernaehrung', 'einkauf', 'tagesablauf', 'daten', 'widgets', 'studio'].includes(id) ? id : 'profil'
+    const legacy = { ki: 'app', widgets: 'app', ernaehrung: 'health', einkauf: 'health', daten: 'health', studio: 'health', tagesablauf: 'aktivitaeten' }
+    return ['profil', 'app', 'health', 'aktivitaeten'].includes(id) ? id : legacy[id] || 'profil'
   })
   const [showGuide, setShowGuide] = useState(false)
   const [calMsg, setCalMsg] = useState('')
@@ -4068,7 +4070,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
     if (meta) meta.content = applied ? applied.meta : (document.documentElement.dataset.theme === 'light' ? '#f2f2f7' : '#000000')
   }
   const coreS = useStore(s => s.S)
-  const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['ki', 'KI-Einstellungen'], ['ernaehrung', 'Ernährungseinstellung'], ['einkauf', 'Einkaufsliste'], ['tagesablauf', '⏰ Tagesablauf & Kalender'], ['daten', 'Health & Kalender'], ['widgets', '📱 Handy-Widgets'], ['studio', 'Übungen & Atem-Studio']]
+  const subtabs = [['profil', 'Profil & Körperdaten'], ['app', 'App-Einstellungen'], ['health', '🥗 Health-Einstellungen'], ['aktivitaeten', '🏃 Aktivitäten-Einstellungen']]
   const langLabel = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' }[coreLang] || coreLang || '-'
   const target = overview?.target
   return <div className="hh-konto">
@@ -4079,7 +4081,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
       </div>
     </div>
 
-    {/* The one way between the six Konto sections. It scrolls sideways on a phone: every tab
+    {/* The one way between the four Konto sections. It scrolls sideways on a phone: every tab
         stays reachable, nothing is hidden behind the first two. */}
     <div className="hh-tabs hh-konto-tabs" role="tablist" aria-label="Konto & Einstellungen">
       {subtabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={sub === id}
@@ -4087,9 +4089,10 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
     </div>
 
     {error && <div className="hh-error" role="alert">{error}</div>}
-    {sub === 'widgets' ? <PhoneWidgetsPanel /> : !overview || !goalForm ? <div className="hh-loading">Laden…</div> : <>
+    {!overview || !goalForm ? <div className="hh-loading">Laden…</div> : <>
       {sub === 'profil' && <>
         <AvatarSection name={coreUser?.name || goalForm.displayName || null} signedIn={!!coreUser} />
+        <div className="hh-konto-grid">
         <Card title="Profil" sub="Dein openGym-Konto und dein Health-Profil">
           <div className="hh-row"><span>Name (openGym)</span><span>{coreUser?.name || '-'}</span></div>
           {coreUser?.email && <div className="hh-row"><span>E-Mail</span><span>{coreUser.email}</span></div>}
@@ -4154,6 +4157,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
             <button type="button" className="hh-btn secondary" onClick={() => onOpenManual('weight')}>+ Wert eintragen</button>
           </div>
         </Card>
+        </div>
       </>}
 
       {sub === 'app' && <>
@@ -4188,17 +4192,12 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
         <div className="hh-actions"><a className="hh-btn secondary hh-linkbtn" href="#/settings">Alle Einstellungen öffnen</a></div>
         <p className="hh-note">Die Einstellungen gelten für die ganze App. Mit dem Zurück-Pfeil oben landest du wieder hier.</p>
         </Card>
+        <AiSettingsPanel />
       </>}
 
-      {sub === 'ki' && <AiSettingsPanel />}
-
-      {sub === 'ernaehrung' && <NutritionSettingsPanel day={today} />}
-
-      {sub === 'einkauf' && <ShoppingList day={today} />}
-
-      {sub === 'tagesablauf' && <DayflowPanel today={today} />}
-
-      {sub === 'daten' && <>
+      {sub === 'health' && <>
+        <NutritionSettingsPanel day={today} />
+        <ShoppingList day={today} />
       <Card title="Kalender" sub="Dein Trainingsplan als .ics – für Apple Kalender, Outlook oder Google.">
         <div className="hh-row"><span>Trainingsfenster</span><span>{windowLabel(planWindow(coreS)) || '-'}</span></div>
         <div className="hh-actions">
@@ -4248,13 +4247,13 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
       <Card title="Krankentagebuch & Arztberichte" sub="Chronik deiner Krankentage und Arztbesuche">
         <IllnessLists refreshKey={refreshKey || 0} onAdd={onOpenEntry} />
       </Card>
-      </>}
-
-      {sub === 'studio' && <>
         <AtemStudio design={breathDesign} onDesign={onBreathDesign} />
         <BreathingExerciseManager today={today} onOpenBreathing={onOpenBreathing} />
       </>}
+
+      {sub === 'aktivitaeten' && <DayflowPanel today={today} />}
     </>}
+    {sub === 'app' && <PhoneWidgetsPanel />}
   </div>
 }
 

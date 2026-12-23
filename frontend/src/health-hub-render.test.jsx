@@ -128,11 +128,34 @@ describe('Health Hub renders without the error boundary', () => {
     await act(async () => tab.click())
     expect(host.textContent).toContain('Gesamtverbrauch')
   })
-  it('the Konto tab and its sections', async () => {
+  it('the Konto tab and its four main sections', async () => {
     const host = await render(<HealthHub initialTab="account" />)
-    for (const tab of ['Profil & Körperdaten', 'App-Einstellungen', 'KI-Einstellungen', 'Ernährungseinstellung', 'Einkaufsliste', 'Health & Kalender', 'Übungen & Atem-Studio']) {
-      expect(host.textContent).toContain(tab)
+    const tabs = [...host.querySelectorAll('[role="tab"]')].map(b => b.textContent)
+    expect(tabs).toEqual(['Profil & Körperdaten', 'App-Einstellungen', '🥗 Health-Einstellungen', '🏃 Aktivitäten-Einstellungen'])
+    // Profil tab: avatar on top, Profil + Körperdaten cards in the 2-col grid.
+    expect(host.querySelector('.hh-konto-grid')).toBeTruthy()
+    expect(host.textContent).toContain('Körperdaten & Ziele')
+    const clickTab = async label => {
+      const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes(label))
+      expect(tab, label).toBeTruthy()
+      act(() => tab.click())
+      await act(async () => {})
     }
+    // App tab carries the KI settings and the Handy-Widgets panel unchanged.
+    await clickTab('App-Einstellungen')
+    expect(host.textContent).toContain('KI-Einstellungen')
+    expect(host.textContent).toContain('Persönlicher API-Schlüssel')
+    expect(host.textContent).toContain('Server-URL')
+    // Health tab: Ernährung, Einkaufsliste, Kalender/Sync and the Atem-Studio.
+    await clickTab('Health-Einstellungen')
+    expect(host.textContent).toContain('Ernährungseinstellung')
+    expect(host.textContent).toContain('Einkaufsliste')
+    expect(host.textContent).toContain('Kalenderdatei (.ics) exportieren')
+    expect(host.textContent).toContain('Atem-Studio')
+    // Aktivitäten tab: the complete Tagesablauf & Kalender panel.
+    await clickTab('Aktivitäten-Einstellungen')
+    expect(host.textContent).toContain('Beruf & Arbeitszeiten')
+    expect(host.textContent).toContain('Schritte & Alltagsimpulse')
   })
   it('the glass theme picker applies live to the page root and persists', async () => {
     localStorage.clear()
@@ -167,9 +190,9 @@ describe('Health Hub renders without the error boundary', () => {
     }
   })
 
-  it('Konto → Übungen & Atem-Studio renders', async () => {
+  it('Konto → Health-Einstellungen (Atem-Studio) renders', async () => {
     const host = await render(<HealthHub initialTab="account" />)
-    const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent === 'Übungen & Atem-Studio')
+    const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes('Health-Einstellungen'))
     expect(tab).toBeTruthy()
     await act(async () => tab.click())
     await act(async () => {})
