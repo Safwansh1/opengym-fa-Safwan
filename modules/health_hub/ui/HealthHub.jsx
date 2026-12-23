@@ -39,7 +39,7 @@ import WaterGlass from './WaterGlass.jsx'
 import MedicationsSection from './Medications.jsx'
 import TodayDash from './TodayDash.jsx'
 import { TageszieleCard, TageszieleDetail } from './Tagesziele.jsx'
-import { HeartEkgDetail, VitalDetail, WaterDetail } from './VitalDetail.jsx'
+import { HeartEkgDetail, VitalDetail, WaterDetail, MeasureDaysPicker, requiredMeasureDays, saveMeasureDaysLocal } from './VitalDetail.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
 
@@ -1198,7 +1198,7 @@ function ChronicleView({ onBack, onOpenEntry, refreshKey }) {
   </div>
 }
 
-function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onManual, onOpenEntry, onStartPreset, onReload, healthGoals, heightCm }) {
+function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onManual, onOpenEntry, onStartPreset, onReload, healthGoals, heightCm, onSaveMeasureDays }) {
   const [mode, setMode] = useState('tag')
   const [offset, setOffset] = useState(0)
   const [sub, setSub] = useState('hr')
@@ -1887,6 +1887,19 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
         <div><span>Hinweis</span><b>{dev == null ? '-' : Math.abs(dev) > 0.5 ? 'Deutlich über/unter der Basislinie – Erholung, Schlaf oder beginnender Infekt können das erklären.' : 'Im üblichen Bereich.'}</b></div>
       </div>
     })()}
+
+    {metricKey === 'weight' && <>
+      <MeasureDaysPicker title="Wieg-Tage" value={requiredMeasureDays('weight', healthGoals?.weightDays)}
+        onSave={days => onSaveMeasureDays?.('weightDays', days)} />
+      <div className="hh-card hh-verlauf-card">
+        <h3>Verlauf / Einträge</h3>
+        {daily.filter(r => r.day >= period.from && r.day <= period.to && num(r.weight_kg) != null).slice().reverse().map(r => <div key={r.day} className="hh-verlauf-row">
+          <span className="hh-verlauf-label">{new Date(r.day + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+          <b>{fmt(r.weight_kg, 1)} kg</b>
+        </div>)}
+        {!daily.some(r => r.day >= period.from && r.day <= period.to && num(r.weight_kg) != null) && <p className="hh-note">Noch keine Wiegungen in diesem Zeitraum.</p>}
+      </div>
+    </>}
 
     {metricKey === 'steps' && <p className="hh-note">
       {healthGoals?.stepsMonthly ? `Monatsziel: ${fmt(healthGoals.stepsMonthly)} ÷ 30 = ${fmt(Math.round(healthGoals.stepsMonthly / 30))} Schritte/Tag` : `Tagesziel: ${fmt(healthGoals?.stepsDaily || STEPS_GOAL)} Schritte`}
@@ -4408,6 +4421,12 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     setBusy('')
   }
 
+  const saveMeasureDays = (keyName, days) => {
+    saveMeasureDaysLocal(keyName === 'bpDays' ? 'bp' : 'weight', days)
+    sendJson('health-goals', 'PUT', { [keyName]: days })
+      .then(d => setHealthGoals(d.goals))
+      .catch(() => {})
+  }
   const saveGoals = async () => {
     setBusy('goals'); setError('')
     try {
@@ -4610,7 +4629,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
 
     {overview && tab === 'today' && (vitalView === 'heart' ? <HeartEkgDetail effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
       : vitalView === 'water' ? <WaterDetail effDay={effDay} today={today} daily={overview.daily || []} waterGoal={num(healthGoals?.waterMl) || 2000} onClose={() => setVitalView(null)} />
-      : vitalView ? <VitalDetail metricKey={vitalView} effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
+      : vitalView ? <VitalDetail metricKey={vitalView} effDay={effDay} today={today} daily={overview.daily || []} healthGoals={healthGoals} onSaveMeasureDays={saveMeasureDays} onSavedData={() => load()} onClose={() => setVitalView(null)} />
       : tageszieleOpen ? <TageszieleDetail
         today={today} initialDay={effDay} daily={overview.daily || []}
         waterGoal={num(healthGoals?.waterMl) || 2000}
@@ -4656,13 +4675,14 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       {savedMsg && <div className="hh-callout" role="status">{savedMsg}</div>}
       {selMetric
         ? <MetricDetailPro metricKey={selMetric} overview={overview} today={effDay} refreshKey={breathKey}
-            onBack={() => setSelMetric(null)} onManual={openManual} onOpenEntry={openEntry}
+            onBack={() => setSelMetric(null)} onSaveMeasureDays={saveMeasureDays} onManual={openManual} onOpenEntry={openEntry}
             onStartPreset={startPreset} onReload={load} healthGoals={healthGoals} heightCm={goalForm?.heightCm} />
         : <>
           <TodayDash row={todayRow} daily={overview.daily || []} effDay={effDay} today={today}
             weightNow={todayRow.weight_kg ?? overview.weight?.kg} weightGoal={goalForm?.targetWeightKg}
             onOpenMetric={m => setSelMetric(m)} onOpenHeart={() => setVitalView('heart')} onOpenVital={k => setVitalView(k)} onOpenChronicle={() => setSelMetric('illness')}
             waterMl={waterMlShown} waterGoalMl={waterGoalMl} onAddWater={addWater} onRemoveWater={removeWater}
+            bpRequiredDays={requiredMeasureDays('bp', healthGoals?.bpDays)} weightRequiredDays={requiredMeasureDays('weight', healthGoals?.weightDays)}
             onOpenWaterDetail={() => setVitalView('water')} />
           {!todayRow.day && <div className="hh-note">Noch keine Health-Daten für den {dayLabel(effDay)}. Wähle oben ein anderes Datum oder synchronisiere deine Daten.</div>}
         </>}

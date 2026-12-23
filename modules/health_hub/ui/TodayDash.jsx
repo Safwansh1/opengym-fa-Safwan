@@ -10,6 +10,7 @@ import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import { HEALTH_FILE } from '../../../frontend/src/lib/health-sync.js'
 import { STAYFIT_LOCAL_FILE, cleanStayFitLocal, illnessInRange } from '../../../frontend/src/lib/stayfit-local.js'
 import { localDaySamples, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
+import { WeekCheckStrip } from './VitalDetail.jsx'
 import { isoOf } from '../../../frontend/src/lib/format.js'
 import WaterGlass from './WaterGlass.jsx'
 
@@ -187,7 +188,7 @@ function ChartCard({ icon, iconStyle, iconClassName, className = '', glow, title
   </section>
 }
 
-export default function TodayDash({ row, daily = [], effDay, today, weightNow, weightGoal, onOpenMetric, onOpenHeart, onOpenVital, onOpenChronicle, waterMl, waterGoalMl, onAddWater, onRemoveWater, onOpenWaterDetail }) {
+export default function TodayDash({ row, daily = [], effDay, today, weightNow, weightGoal, onOpenMetric, onOpenHeart, onOpenVital, onOpenChronicle, waterMl, waterGoalMl, onAddWater, onRemoveWater, onOpenWaterDetail, bpRequiredDays = null, weightRequiredDays = null }) {
   const [hrMode, setHrMode] = useState('tag')
   const [spo2Mode, setSpo2Mode] = useState('tag')
   const [skinMode, setSkinMode] = useState('tag')
@@ -321,16 +322,9 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       value={num(weightNow) == null ? '-' : fmt(weightNow, 1)} unit="kg"
       sub={num(weightGoal) == null ? '-' : `Ziel: ${fmt(weightGoal, 1)} kg`}
       onClick={() => onOpenMetric('weight')}>
-      <span className="hh-weekcheck" aria-label="Wiegungen der Woche">
-        {weekDays.map(d => {
-          const weighed = weighedDays.has(d.day)
-          return <span key={d.day} className={'hh-wday' + (weighed ? ' on' : '') + (d.day === effDay ? ' today' : '')}>
-            <small>{d.wd}</small>
-            <b>{d.num}</b>
-            {weighed && <i aria-hidden="true" />}
-          </span>
-        })}
-      </span>
+      <WeekCheckStrip effDay={effDay} today={today}
+        requiredDays={weightRequiredDays || new Set([0, 1, 2, 3, 4, 5, 6])}
+        doneDays={weighedDays} />
     </ChartCard>
 
     <ChartCard icon="🩸" glow="rgba(248,113,133,.8)" title="SpO₂ & Vital"
@@ -347,12 +341,9 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       sub={num(row.bp_sys) == null ? 'Heute nicht gemessen' : `Normal · HRV ${num(row.hrv_avg) == null ? '-' : `${fmt(row.hrv_avg)} ms`}`}
       onClick={() => (onOpenVital ? onOpenVital('bp') : onOpenMetric('bp'))}
       pills={<PeriodPills mode={bpMode} setMode={setBpMode} />}>
-      <span className={'hh-dash-bars' + (bpBars.length ? '' : ' placeholder')} aria-hidden="true">
-        {(bpBars.length ? bpBars : [{ label: 'Mo', value: 35 }, { label: 'Di', value: 50 }, { label: 'Mi', value: 42 }, { label: 'Do', value: 58 }, { label: 'Fr', value: 48 }]).map((p, i) => <span key={i} className="hh-dash-barcol">
-          <i style={{ height: `${Math.max(12, Math.round(p.value / bpMax * 100))}%` }} />
-          <small>{p.label}</small>
-        </span>)}
-      </span>
+      <WeekCheckStrip effDay={effDay} today={today}
+        requiredDays={bpRequiredDays || new Set([0, 1, 2, 3, 4, 5, 6])}
+        doneDays={new Set([...daily.filter(r => num(r.bp_sys) != null).map(r => r.day), ...(bpDay.length ? [effDay] : [])])} />
     </ChartCard>
 
     <ChartCard icon="🌡️" glow="rgba(56,189,248,.8)" title="Hauttemperatur"

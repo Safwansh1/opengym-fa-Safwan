@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { healthHubGet } from '../../../frontend/src/lib/healthhub-api.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
-import { HEALTH_FILE } from '../../../frontend/src/lib/health-sync.js'
+import { HEALTH_FILE, saveManualEntry, pushManualEntries } from '../../../frontend/src/lib/health-sync.js'
 import { localDaySamples, localMetricPoints, mergeMetricPoints } from '../../../frontend/src/lib/health-local.js'
 import { isoOf } from '../../../frontend/src/lib/format.js'
 import { runDeviceHealthAi } from '../../../frontend/src/lib/health-ai-device.js'
@@ -21,6 +21,72 @@ const addDaysIso = (day, n) => {
 }
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez']
+/* Configurable required measure days (Mon=0 .. Sun=6): from the server goals
+ * when set, else this phone's local choice, else every day. */
+export function parseMeasureDays(v) {
+  const clean = arr => new Set(arr.filter(x => Number.isInteger(x) && x >= 0 && x <= 6))
+  if (Array.isArray(v)) return clean(v)
+  if (typeof v === 'string' && v.trim()) {
+    try { const a = JSON.parse(v); if (Array.isArray(a)) return clean(a) } catch { /* fall through */ }
+  }
+  return null
+}
+export function requiredMeasureDays(kind, goalsVal) {
+  const fromGoals = parseMeasureDays(goalsVal)
+  if (fromGoals) return fromGoals
+  try {
+    const loc = parseMeasureDays(JSON.parse(localStorage.getItem(`hh_measure_days_${kind}`) || 'null'))
+    if (loc) return loc
+  } catch { /* storage unavailable: all days */ }
+  return new Set([0, 1, 2, 3, 4, 5, 6])
+}
+export function saveMeasureDaysLocal(kind, days) {
+  try { localStorage.setItem(`hh_measure_days_${kind}`, JSON.stringify([...days].sort())) } catch { /* in-memory only */ }
+}
+
+/* One week (Mon-So of effDay) as traffic-light cells: done (measured), due
+ * (today is a required day, still open), missed (past required day without a
+ * reading) or plain (not a required day). */
+export function weekCheckStates({ effDay, today, requiredDays, doneDays }) {
+  const from = addDaysIso(effDay, -((new Date(effDay + 'T12:00:00').getDay() + 6) % 7))
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = addDaysIso(from, i)
+    const done = doneDays.has(day)
+    const required = requiredDays.has(i)
+    const state = done ? 'done' : !required ? 'plain' : day < today ? 'missed' : day === today ? 'due' : 'plain'
+    return { day, wd: WD[i], num: Number(day.slice(8)), state }
+  })
+}
+
+export function WeekCheckStrip({ effDay, today, requiredDays, doneDays }) {
+  const states = weekCheckStates({ effDay, today, requiredDays, doneDays })
+  return <span className="hh-weekcheck" aria-label="Wochencheck">
+    {states.map(s => <span key={s.day} className={'hh-wday ' + s.state + (s.day === today ? ' today' : '')}>
+      <small>{s.wd}</small>
+      <b>{s.num}</b>
+      {s.state === 'done' && <i aria-hidden="true" />}
+    </span>)}
+  </span>
+}
+
+export function MeasureDaysPicker({ title, value, onSave }) {
+  const [draft, setDraft] = useState(() => new Set(value))
+  useEffect(() => { setDraft(new Set(value)) }, [value])
+  const toggle = i => setDraft(prev => {
+    const next = new Set(prev)
+    if (next.has(i)) next.delete(i); else next.add(i)
+    return next
+  })
+  return <div className="hh-card hh-measuredays">
+    <h3>{title}</h3>
+    <div className="hh-measuredaychips" role="group" aria-label={title}>
+      {WD.map((label, i) => <button key={label} type="button" className={'hh-measureday' + (draft.has(i) ? ' on' : '')}
+        aria-pressed={draft.has(i)} onClick={() => toggle(i)}>{label}</button>)}
+    </div>
+    <button type="button" className="hh-btn secondary" onClick={() => onSave?.([...draft].sort((a, b) => a - b))}>Messtage speichern</button>
+  </div>
+}
+
 function apiBase() {
   const p = (typeof location !== 'undefined' ? location.pathname : '/').replace(/[\\/]+/g, '/')
   return (p.slice(0, p.lastIndexOf('/') + 1) || '/').replace(/\/$/, '')
@@ -653,12 +719,111 @@ function SleepStackedBars({ days, active }) {
   </svg>
 }
 
-export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
+
+/* Blood-pressure entry: systole/diastole/pulse with date+time (prefilled now)
+ * and optional arm/note, saved local-first like the other manual entries. The
+ * Verlauf list shows the period's measurements right below the form. */
+function BpEntrySection({ onSaved, verlauf, requiredDays, onSaveMeasureDays }) {
+  const [showForm, setShowForm] = useState(false)
+  const [sys, setSys] = useState('')
+  const [dia, setDia] = useState('')
+  const [puls, setPuls] = useState('')
+  const [when, setWhen] = useState(() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  })
+  const [arm, setArm] = useState('')
+  const [note, setNote] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = async () => {
+    const s = num(sys), di = num(dia), pu = puls === '' ? null : num(puls)
+    if (s == null || di == null || !(s >= 40 && s <= 300) || !(di >= 20 && di <= 200) || s <= di) {
+      setErr('Bitte Systole und Diastole plausibel eingeben (Systole über Diastole).')
+      return
+    }
+    if (pu != null && !(pu >= 30 && pu <= 220)) { setErr('Puls bitte zwischen 30 und 220 bpm eingeben.'); return }
+    const at = new Date(when).toISOString()
+    setBusy(true); setErr('')
+    try {
+      await saveManualEntry({ metric: 'bp', value: s, value2: di, at })
+      if (pu != null) await saveManualEntry({ metric: 'heart_rate', value: pu, at })
+      const noteText = [arm, note.trim()].filter(Boolean).join(' · ')
+      if (noteText) {
+        try {
+          const all = JSON.parse(localStorage.getItem('hh_bp_notes') || '{}')
+          all[at] = noteText
+          localStorage.setItem('hh_bp_notes', JSON.stringify(all))
+        } catch { /* the note stays on this device only */ }
+      }
+      await pushManualEntries().catch(() => {})
+      setShowForm(false)
+      onSaved?.()
+    } catch (e) {
+      setErr(e.message || 'Speichern nicht möglich.')
+    } finally { setBusy(false) }
+  }
+
+  return <>
+    <MeasureDaysPicker title="Messtage (Blutdruck)" value={requiredDays} onSave={days => onSaveMeasureDays?.('bpDays', days)} />
+    <div className="hh-card hh-bpentry">
+      <div className="hh-card-head">
+        <div className="hh-card-title"><h2>Messungen</h2></div>
+        {!showForm && <div className="hh-card-right">
+          <button type="button" className="hh-btn primary hh-entry-btn" onClick={() => setShowForm(true)}>+ Messung eintragen</button>
+        </div>}
+      </div>
+      {showForm && <div className="hh-bpform">
+        {err && <div className="hh-error small" role="alert">{err}</div>}
+        <label className="hh-field"><span>Systole (mmHg)</span>
+          <input type="number" inputMode="numeric" value={sys} onChange={e => setSys(e.target.value)} placeholder="z. B. 120" aria-label="Systole" />
+        </label>
+        <label className="hh-field"><span>Diastole (mmHg)</span>
+          <input type="number" inputMode="numeric" value={dia} onChange={e => setDia(e.target.value)} placeholder="z. B. 80" aria-label="Diastole" />
+        </label>
+        <label className="hh-field"><span>Puls (bpm, optional)</span>
+          <input type="number" inputMode="numeric" value={puls} onChange={e => setPuls(e.target.value)} placeholder="z. B. 72" aria-label="Puls" />
+        </label>
+        <label className="hh-field"><span>Datum &amp; Uhrzeit</span>
+          <input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} aria-label="Datum und Uhrzeit" />
+        </label>
+        <label className="hh-field"><span>Messarm / Notiz (optional)</span>
+          <select value={arm} onChange={e => setArm(e.target.value)} aria-label="Messarm">
+            <option value="">–</option>
+            <option value="Linker Arm">Linker Arm</option>
+            <option value="Rechter Arm">Rechter Arm</option>
+            <option value="Nach Ruhe">Nach Ruhe</option>
+          </select>
+        </label>
+        <label className="hh-field"><span>Notiz (optional)</span>
+          <input value={note} onChange={e => setNote(e.target.value)} placeholder="z. B. nach dem Aufstehen" aria-label="Notiz" />
+        </label>
+        <button type="button" className="hh-btn primary hh-entry-btn hh-med-save" disabled={busy} onClick={save}>
+          {busy ? 'Wird gespeichert…' : 'Messung speichern'}
+        </button>
+        <button type="button" className="hh-btn secondary" disabled={busy} onClick={() => setShowForm(false)}>Abbrechen</button>
+      </div>}
+      <div className="hh-verlauf">
+        <h3>Verlauf / Einträge</h3>
+        {verlauf.length ? verlauf.map((v, i) => <div key={i} className="hh-verlauf-row">
+          <span className="hh-verlauf-label">{v.label}</span>
+          <b>{v.text}</b>
+          {v.note && <small>{v.note}</small>}
+        </div>) : <p className="hh-note">Noch keine Messungen in diesem Zeitraum.</p>}
+      </div>
+    </div>
+  </>
+}
+
+export function VitalDetail({ metricKey, effDay, today, daily = [], onClose, healthGoals = null, onSaveMeasureDays = null, onSavedData = null }) {
   if (metricKey === 'sleep') return <SleepVitalDetail effDay={effDay} today={today} daily={daily} onClose={onClose} />
   const cfg = VITAL_CONFIG[metricKey]
   const [mode, setMode] = useState('tag')
   const [intraday, setIntraday] = useState([])
   const [sleepSegs, setSleepSegs] = useState([])
+  const [reloadKey, setReloadKey] = useState(0)
+  const [bpEntries, setBpEntries] = useState([])
 
   useEffect(() => {
     let alive = true
@@ -695,8 +860,25 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
             : { label: `${pad(h)}:00`, value: null }
         }).filter(p => p.value != null))
       }).catch(() => { if (alive) setIntraday([]) })
+    if (metricKey === 'bp') {
+      ;(async () => {
+        try {
+          const [sysD, diaD, hrD] = await Promise.all([
+            getJson(`day-samples?day=${effDay}&metric=bp_sys`).catch(() => ({ samples: [] })),
+            getJson(`day-samples?day=${effDay}&metric=bp_dia`).catch(() => ({ samples: [] })),
+            getJson(`day-samples?day=${effDay}&metric=heart_rate`).catch(() => ({ samples: [] }))
+          ])
+          if (!alive) return
+          const diaByAt = new Map((diaD.samples || []).map(s => [s.at, num(s.value)]))
+          const hrByAt = new Map((hrD.samples || []).map(s => [s.at, num(s.value)]))
+          setBpEntries((sysD.samples || []).filter(s => num(s.value) != null).map(s => ({
+            at: s.at, sys: num(s.value), dia: diaByAt.get(s.at) ?? null, hr: hrByAt.get(s.at) ?? null
+          })))
+        } catch { if (alive) setBpEntries([]) }
+      })()
+    }
     return () => { alive = false }
-  }, [cfg.chart, cfg.metric, effDay])
+  }, [cfg.chart, cfg.metric, effDay, reloadKey])
 
   const points = useMemo(() => {
     if (mode === 'tag') {
@@ -751,6 +933,32 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
     }
   }
 
+  const bpVerlauf = useMemo(() => {
+    if (metricKey !== 'bp') return []
+    let notes = {}
+    try { notes = JSON.parse(localStorage.getItem('hh_bp_notes') || '{}') } catch { notes = {} }
+    if (mode === 'tag') {
+      return bpEntries.slice().reverse().map(e => ({
+        label: `${pad(new Date(e.at).getHours())}:${pad(new Date(e.at).getMinutes())} Uhr`,
+        text: `${fmt(e.sys)}/${e.dia == null ? '-' : fmt(e.dia)} mmHg${e.hr != null ? ` · ${fmt(e.hr)} bpm` : ''}`,
+        note: notes[e.at] || ''
+      }))
+    }
+    const monday = addDaysIso(effDay, -((new Date(effDay + 'T12:00:00').getDay() + 6) % 7))
+    const range = mode === 'tag' ? { from: effDay, to: effDay }
+      : mode === 'woche' ? { from: monday, to: addDaysIso(monday, 6) }
+      : mode === 'monat' ? { from: `${effDay.slice(0, 7)}-01`, to: effDay }
+      : { from: `${effDay.slice(0, 4)}-01-01`, to: effDay }
+    return daily
+      .filter(r => r.day >= range.from && r.day <= range.to && num(r.bp_sys) != null)
+      .slice().reverse()
+      .map(r => ({
+        label: new Date(r.day + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+        text: `${fmt(r.bp_sys)}/${fmt(r.bp_dia)} mmHg${num(r.hr_avg) != null ? ` · Ø ${fmt(r.hr_avg)} bpm` : ''}`,
+        note: ''
+      }))
+  }, [metricKey, mode, bpEntries, daily, effDay])
+
   const chartTitle = mode === 'tag' ? (cfg.chart === 'sleep' ? 'Schlafphasen der Nacht' : '24 Stunden im Verlauf')
     : mode === 'woche' ? 'Diese Woche'
     : mode === 'monat' ? `${new Date(effDay.slice(0, 7) + '-01T12:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' })}`
@@ -772,6 +980,11 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
         formatValue={v => fmtVal(v)} liveInfo={liveInfo} />
     </div>
     <p className="hh-note">Ziehe über den Chart, um Uhrzeit/Tag, Wert sowie Min/Max-Bereich zu prüfen.</p>
+    {metricKey === 'bp' && <BpEntrySection
+      verlauf={bpVerlauf}
+      requiredDays={requiredMeasureDays('bp', healthGoals?.bpDays)}
+      onSaveMeasureDays={onSaveMeasureDays}
+      onSaved={() => { setReloadKey(k => k + 1); onSavedData?.() }} />}
     <div className="hh-infobox">
       <h3>Infos zu: {cfg.fullTitle}</h3>
       <p>{cfg.info}</p>

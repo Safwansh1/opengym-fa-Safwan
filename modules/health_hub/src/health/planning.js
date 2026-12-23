@@ -134,11 +134,21 @@ function ensureProfileRow(uid) {
   }
 }
 
+const parseMeasureDays = raw => {
+  if (!raw) return null
+  try {
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr.filter(v => Number.isInteger(v) && v >= 0 && v <= 6) : null
+  } catch { return null }
+}
+
 export function getHealthGoals(uid) {
   ensureProfileRow(uid)
   const row = get('SELECT * FROM profiles WHERE uid = ?', uid)
   const out = {}
   for (const [key, col] of GOAL_COLUMNS) out[key] = row[col] ?? null
+  out.bpDays = parseMeasureDays(row.bp_days)
+  out.weightDays = parseMeasureDays(row.weight_days)
   return out
 }
 
@@ -146,6 +156,15 @@ export function saveHealthGoals(uid, body = {}) {
   ensureProfileRow(uid)
   const sets = []
   const values = []
+  for (const [key, col] of [['bpDays', 'bp_days'], ['weightDays', 'weight_days']]) {
+    if (!Object.prototype.hasOwnProperty.call(body, key)) continue
+    const raw = body[key]
+    const days = raw == null || raw === '' ? null
+      : (Array.isArray(raw) ? raw.filter(v => Number.isInteger(v) && v >= 0 && v <= 6) : null)
+    if (raw != null && raw !== '' && !Array.isArray(raw)) throw bad(`${key} must be a day list`)
+    sets.push(`${col} = ?`)
+    values.push(days && days.length ? JSON.stringify([...new Set(days)].sort()) : null)
+  }
   for (const [key, col, min, max] of GOAL_COLUMNS) {
     if (!Object.prototype.hasOwnProperty.call(body, key)) continue
     const raw = body[key]

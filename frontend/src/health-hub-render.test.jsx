@@ -257,6 +257,54 @@ describe('Health Hub renders without the error boundary', () => {
     } finally { OVERVIEW.daily = prevDaily }
   })
 
+  it('blood pressure strip follows the required measure days and the entry form saves', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    const prevGoals = OVERVIEW.goals
+    const now = new Date()
+    const p2 = n => String(n).padStart(2, '0')
+    const isoOfDay = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+    const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7))
+    const mondayIso = isoOfDay(monday)
+    const tuesdayIso = isoOfDay(new Date(monday.getTime() + 86400000))
+    OVERVIEW.goals = { ...prevGoals, bpDays: [0, 1, 2, 3] }
+    OVERVIEW.daily = [
+      { day: mondayIso, bp_sys: 120, bp_dia: 80 },
+      { day: TODAY, steps: 100 }
+    ]
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      const bpCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Blutdruck'))
+      const cells = [...bpCard.querySelectorAll('.hh-wday')]
+      expect(cells).toHaveLength(7)
+      expect(cells[0].className).toContain('done')
+      expect(cells[1].className).toContain('missed')
+      expect(cells[2].className).toContain('due')
+      expect(cells[3].className).not.toContain('done')
+      act(() => bpCard.querySelector('.hh-dash-main').click())
+      await act(async () => {})
+      expect(host.textContent).toContain('Blutdruck')
+      expect(host.textContent).toContain('Messtage (Blutdruck)')
+      const addBtn = [...host.querySelectorAll('button')].find(b => b.textContent.includes('Messung eintragen'))
+      act(() => addBtn.click())
+      await act(async () => {})
+      const setVal = (sel, v) => {
+        const el = host.querySelector(sel)
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+        setter.call(el, v)
+        el.dispatchEvent(new window.Event('input', { bubbles: true }))
+      }
+      setVal('input[aria-label="Systole"]', '128')
+      setVal('input[aria-label="Diastole"]', '82')
+      setVal('input[aria-label="Puls"]', '72')
+      await act(async () => {})
+      const save = [...host.querySelectorAll('button')].find(b => b.textContent === 'Messung speichern')
+      await act(async () => { save.click() })
+      await act(async () => {})
+      expect(host.textContent).toContain('Verlauf / Einträge')
+    } finally { OVERVIEW.daily = prevDaily; OVERVIEW.goals = prevGoals }
+  })
+
   it('the chronicle shows month/year/pain stats, the entry form and entry cards', async () => {
     localStorage.clear()
     const host = await render(<HealthHub initialTab="today" />)

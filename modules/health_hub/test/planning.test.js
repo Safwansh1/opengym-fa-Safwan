@@ -65,6 +65,13 @@ test('health goals store daily and monthly steps splits', () => {
   assert.equal(cleared.stepsMonthly, null)
   assert.equal(cleared.stepsDaily, 12000)
   assert.throws(() => saveHealthGoals('u1', { stepsDaily: 999999 }), /out of range/)
+  const withDays = saveHealthGoals('u1', { bpDays: [0, 2, 4], weightDays: [1, 3] })
+  assert.deepEqual(withDays.bpDays, [0, 2, 4])
+  assert.deepEqual(withDays.weightDays, [1, 3])
+  assert.deepEqual(getHealthGoals('u1').bpDays, [0, 2, 4])
+  const clearedDays = saveHealthGoals('u1', { bpDays: null })
+  assert.equal(clearedDays.bpDays, null)
+  assert.throws(() => saveHealthGoals('u1', { bpDays: 'mo' }), /day list/)
 })
 
 test('illness days upsert by day and doctor reports round-trip', () => {
