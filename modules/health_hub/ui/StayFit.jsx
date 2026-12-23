@@ -13,6 +13,7 @@ import { useStore } from '../../../frontend/src/store/useStore.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
+import { registerOverlayBack } from '../../../frontend/src/lib/back.js'
 import { readJsonFile, writeJsonFile } from '../../../frontend/src/lib/mobile.js'
 import {
   STAYFIT_LOCAL_FILE, emptyStayFitLocal, cleanStayFitLocal, pruneStayFitLocal,
@@ -166,6 +167,7 @@ function HuaweiWeekCharts({ series, targetKcal }) {
 /* ------------------------------------------------------------ meal entries */
 
 function MealEntry({ day, slot = 'snack', defaultKcal = 0, onClose, onSaved }) {
+  useEffect(() => registerOverlayBack(() => { onClose?.(); return true }, 20), [onClose])
   const [mode, setMode] = useState(defaultKcal > 0 ? 'quick' : 'search')
   const [query, setQuery] = useState('')
   const [foods, setFoods] = useState([])
@@ -593,6 +595,10 @@ function RecipeBrowser({ day, settings, onLogged }) {
   const [msg, setMsg] = useState('')
   const goals = settings?.options?.recipeGoals || []
 
+  useEffect(() => {
+    if (open == null) return undefined
+    return registerOverlayBack(() => { setOpen(null); return true }, 10)
+  }, [open])
   useEffect(() => {
     let alive = true
     getJson(`nutrition/recipes?q=${encodeURIComponent(q)}&goal=${encodeURIComponent(goal)}`)

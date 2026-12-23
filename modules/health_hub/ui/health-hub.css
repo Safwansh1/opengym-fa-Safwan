@@ -279,8 +279,8 @@
   background: var(--surface); border-radius: 20px 20px 0 0;
   padding: 18px 16px calc(16px + var(--sab, 0px));
 }
-.hh-sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.hh-sheet-head h2 { font-size: 1.05rem; font-weight: 700; }
+.hh-sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
+.hh-sheet-head h2 { flex: 1; min-width: 0; font-size: 1.05rem; font-weight: 700; }
 .hh-sheet-save { width: 100%; padding: 12px; margin-top: 4px; }
 .hh-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hh-field select {
@@ -641,6 +641,18 @@
 .hh-detail-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
 .hh-detail-head h2 { flex: 1; min-width: 120px; font-size: 1.05rem; font-weight: 700; }
 .hh-backbtn { flex: none; border-radius: 999px; font-weight: 650; }
+/* The one back button on every Health subpage: top-left, dark glass pill. */
+.hh-backpill {
+  appearance: none; font: inherit; cursor: pointer; flex: none;
+  display: inline-flex; align-items: center; gap: 2px;
+  min-height: 36px; padding: 7px 14px; border-radius: 999px;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16);
+  color: #e8eef7; font-size: var(--fs-subhead, .88rem); font-weight: 700; line-height: 1;
+  box-shadow: 0 4px 14px -6px rgba(0,0,0,.5);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.hh-backpill:hover, .hh-backpill:focus-visible { background: rgba(255,255,255,.13); border-color: rgba(255,255,255,.28); }
+.hh-backpill:active { filter: brightness(1.15); }
 .hh-pickedsub { color: var(--acc-ink); font-weight: 650; font-size: var(--fs-footnote, .82rem); margin-top: 2px; }
 .hh-sleepmetrics { margin-top: 10px; }
 .hh-pulsewrap { position: relative; }
@@ -1327,3 +1339,41 @@
   background: #fff; border: 2px solid rgba(0,0,0,.4); transform: translate(-50%, -50%);
   box-shadow: 0 0 8px rgba(255,255,255,.65);
 }
+
+/* Sleep detail: phase overview rows and the Huawei-style night report. */
+.hh-phase-overview { display: flex; flex-direction: column; margin-top: 10px; }
+.hh-phase-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 2px; border-bottom: 1px solid rgba(255,255,255,.07);
+  font-variant-numeric: tabular-nums;
+}
+.hh-phase-row:last-child { border-bottom: 0; }
+.hh-phase-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-subhead, .88rem); }
+.hh-phase-name i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.hh-phase-row b { margin-left: auto; font-size: var(--fs-subhead, .88rem); white-space: nowrap; }
+.hh-phase-row small { color: var(--label-3); font-size: var(--fs-caption, .75rem); min-width: 34px; text-align: end; }
+.hh-phase-row.compact { padding: 5px 0; }
+.hh-sleep-report { padding: 15px 16px; margin-top: 12px; }
+.hh-sleep-report-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.hh-sleep-report-head h3 { margin: 0; font-size: .98rem; }
+.hh-sleep-report-top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.hh-sleepdonut { position: relative; width: 140px; height: 140px; flex: none; margin: 0 auto; }
+.hh-sleepdonut-svg { width: 140px; height: 140px; display: block; }
+.hh-sleepdonut-center {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; pointer-events: none; text-align: center;
+}
+.hh-sleepdonut-center strong { font-size: 1.7rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.hh-sleepdonut-center span { color: var(--label-3); font-size: var(--fs-caption, .7rem); margin-top: 3px; }
+.hh-sleepdonut-legend { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+.hh-sleep-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.hh-sleep-tile {
+  display: flex; flex-direction: column; gap: 3px; padding: 12px 13px; border-radius: 16px;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); min-width: 0;
+}
+.hh-sleep-tile span { color: var(--label-3); font-size: var(--fs-caption, .7rem); font-weight: 700; letter-spacing: .02em; }
+.hh-sleep-tile b { font-size: 1.08rem; font-variant-numeric: tabular-nums; }
+.hh-sleep-tile small { color: var(--label-2); font-size: var(--fs-caption, .72rem); }
+.hh-sleep-tile em { font-style: normal; color: #a3e635; font-size: var(--fs-caption, .72rem); font-weight: 700; }
+.hh-sleep-advice-title { margin: 16px 0 8px; font-size: .95rem; }
+.hh-sleep-advice { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--label-2); font-size: var(--fs-subhead, .85rem); line-height: 1.5; }

@@ -125,7 +125,7 @@ export function buildLocalOverview(store, { from, to } = {}) {
   const byDay = new Map()
   const bucket = day => {
     if (!byDay.has(day)) {
-      byDay.set(day, { day, stepsByOrigin: new Map(), sleep: 0, wakeEnd: 0, deep: 0, light: 0, rem: 0, awake: 0, water: 0, hr: [], spo2: [], skin: [], weights: [] })
+      byDay.set(day, { day, stepsByOrigin: new Map(), sleep: 0, wakeEnd: 0, deep: 0, light: 0, rem: 0, awake: 0, water: 0, hr: [], spo2: [], skin: [], stress: [], weights: [] })
     }
     return byDay.get(day)
   }
@@ -175,6 +175,7 @@ export function buildLocalOverview(store, { from, to } = {}) {
     } else if (s.metric === 'water') b.water += v
     else if (s.metric === 'heart_rate') b.hr.push(v)
     else if (s.metric === 'spo2') b.spo2.push(v)
+    else if (s.metric === 'stress') b.stress.push(v)
     else if (s.metric === 'weight') b.weights.push([startMs(s), v])
   }
   const daily = [...byDay.values()]
@@ -209,6 +210,7 @@ export function buildLocalOverview(store, { from, to } = {}) {
         hr_avg: avg1(b.hr),
         spo2_avg: avg1(b.spo2),
         skin_temp_c: avg1(b.skin),
+        stress_avg: avg1(b.stress),
         weight_kg: latestWeight
       }
     })
@@ -298,6 +300,12 @@ export function localDaySamples(store, day, metric) {
         value: 1, value2: Math.round(num(s.value) || 0), value3: null, unit: 'stage'
       }))
   }
+  if (metric === 'skin_temp') {
+    return samples
+      .filter(s => s.metric === metric && isoOf(new Date(Date.parse(s.end_at || '') || startMs(s))) === day)
+      .sort((a, b) => startMs(a) - startMs(b))
+      .map(s => ({ at: s.start_at, endAt: s.end_at || s.start_at, value: num(s.value), value2: null, value3: null, unit: s.unit || null }))
+  }
   return samples
     .filter(s => s.metric === metric && isoOf(new Date(startMs(s))) === day)
     .sort((a, b) => startMs(a) - startMs(b))
@@ -309,7 +317,7 @@ export function localMetricPoints(store, metric, { from, to } = {}) {
   return Object.values(store || {})
     .filter(s => s && s.metric === metric && Number.isFinite(startMs(s)))
     .map(s => ({
-      day: metric === 'sleep' ? isoOf(new Date(Date.parse(s.end_at || ''))) : isoOf(new Date(startMs(s))),
+      day: (metric === 'sleep' || metric === 'skin_temp') ? isoOf(new Date(Date.parse(s.end_at || '') || startMs(s))) : isoOf(new Date(startMs(s))),
       at: s.start_at, value: num(s.value)
     }))
     .filter(p => (!from || p.day >= from) && (!to || p.day <= to) && p.value != null)

@@ -204,6 +204,9 @@ describe('Health Hub renders without the error boundary', () => {
       await act(async () => {})
       expect(host.textContent).toContain('SpO₂ & Vital')
       expect(host.textContent).toContain('DURCHSCHNITT')
+      expect(host.textContent).not.toContain('Keine Daten in diesem Zeitraum')
+      expect(host.textContent).toContain('99%')
+      expect(host.querySelector('.hh-backpill')?.textContent).toContain('Zurück')
       expect(host.textContent).toContain('Infos zu: SpO₂ & Vital')
     } finally { OVERVIEW.daily = prevDaily }
   })
@@ -248,12 +251,89 @@ describe('Health Hub renders without the error boundary', () => {
       expect(host.textContent).toContain('Tiefschlaf')
       expect(host.textContent).toContain('1h 00m')
       expect(host.querySelector('path[stroke="url(#hh-sleepgrad)"]')).toBeTruthy()
+      const phaseRow = host.querySelector('.hh-phase-row')
+      expect(phaseRow.textContent).toContain('Tiefschlaf')
+      expect(phaseRow.textContent).toContain('1h 00m')
+      expect(host.textContent).toContain('Schlafbericht')
+      expect(host.querySelector('.hh-sleepdonut-center')?.textContent).toContain('Punkte')
+      expect(host.querySelector('.hh-sleepdonut-center strong')?.textContent).toBe('73')
+      for (const label of ['Aufwachhäufigkeit', 'Leichter Schlaf', 'Tiefschlafkontinuität', 'Schlafdauer', 'Analyse und Empfehlungen']) {
+        expect(host.textContent).toContain(label)
+      }
+      // Scrubbing maps the finger position (viewBox 0-320) onto the segments:
+      // the middle picks the long light segment, the left edge the deep one.
+      const wrap = host.querySelector('.hh-scrubwrap')
+      wrap.getBoundingClientRect = () => ({ left: 0, width: 320, top: 0, bottom: 130, height: 130, right: 320, x: 0, y: 0, toJSON: () => ({}) })
+      act(() => { wrap.dispatchEvent(new window.PointerEvent('pointerdown', { clientX: 160, bubbles: true })) })
+      await act(async () => {})
+      expect(host.querySelector('.hh-livebar')?.textContent).toContain('Leichtschlaf')
+      act(() => { wrap.dispatchEvent(new window.PointerEvent('pointermove', { clientX: 30, pointerType: 'touch', bubbles: true })) })
+      await act(async () => {})
+      expect(host.querySelector('.hh-livebar')?.textContent).toContain('Tiefschlaf')
       expect(host.textContent).toContain('Infos zu: Schlaf')
       const week = [...host.querySelectorAll('button')].find(b => b.textContent === 'Woche')
       act(() => week.click())
       await act(async () => {})
       expect(host.querySelectorAll('.hh-scrubchart rect').length).toBeGreaterThan(0)
       expect(host.querySelector('.hh-livebar')).toBeTruthy()
+    } finally { OVERVIEW.daily = prevDaily }
+  })
+
+  it('system back closes the open detail page one layer at a time (overlay + popstate)', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    OVERVIEW.daily = [{ day: TODAY, spo2_avg: 98 }]
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      const openSpo2 = async () => {
+        const card = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('SpO₂ & Vital'))
+        act(() => card.querySelector('.hh-dash-main').click())
+        await act(async () => {})
+      }
+      await openSpo2()
+      expect(host.querySelector('.hh-health-head')).toBeNull()
+      expect(host.querySelector('.hh-backpill')?.textContent).toBe('‹ Zurück')
+      // Android hardware/gesture back goes through the overlay stack.
+      const { overlayTakesBack } = await import('./lib/back.js')
+      act(() => { expect(overlayTakesBack()).toBe(true) })
+      await act(async () => {})
+      expect(host.querySelector('.hh-health-head')).toBeTruthy()
+      // Web fallback: browser back (popstate) closes the detail the same way.
+      await openSpo2()
+      expect(host.querySelector('.hh-health-head')).toBeNull()
+      act(() => { window.dispatchEvent(new window.PopStateEvent('popstate')) })
+      await act(async () => {})
+      expect(host.querySelector('.hh-health-head')).toBeTruthy()
+    } finally { OVERVIEW.daily = prevDaily }
+  })
+
+  it('skin temperature and stress details always draw a curve (Tag/Woche/Monat/Jahr)', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    OVERVIEW.daily = [{ day: TODAY, skin_temp_c: 33.8, stress_avg: 44, hrv_avg: 42, resting_hr: 58 }]
+    const clickPeriod = async (host, label) => {
+      const btn = [...host.querySelectorAll('button')].find(b => b.textContent === label)
+      expect(btn, label).toBeTruthy()
+      act(() => btn.click())
+      await act(async () => {})
+      expect(host.textContent).not.toContain('Keine Daten in diesem Zeitraum')
+    }
+    try {
+      const host = await render(<HealthHub initialTab="today" />)
+      const skinCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Hauttemperatur'))
+      act(() => skinCard.querySelector('.hh-dash-main').click())
+      await act(async () => {})
+      expect(host.textContent).toContain('Hauttemperatur')
+      expect(host.textContent).toContain('°C')
+      for (const label of ['Woche', 'Monat', 'Jahr', 'Tag']) await clickPeriod(host, label)
+      act(() => { host.querySelector('.hh-backpill').click() })
+      await act(async () => {})
+      const stressCard = [...host.querySelectorAll('.hh-dashcard')].find(c => c.textContent.includes('Stress & Emotion'))
+      expect(stressCard).toBeTruthy()
+      act(() => stressCard.querySelector('.hh-dash-main').click())
+      await act(async () => {})
+      expect(host.textContent).toContain('Stress & Emotion')
+      for (const label of ['Woche', 'Monat', 'Jahr', 'Tag']) await clickPeriod(host, label)
     } finally { OVERVIEW.daily = prevDaily }
   })
 

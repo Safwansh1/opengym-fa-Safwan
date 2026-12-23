@@ -92,6 +92,25 @@ describe('buildLocalOverview', () => {
     expect(localMetricPoints(samples, 'spo2', { from: '2026-12-21', to: '2026-12-21' })).toEqual([])
   })
 
+  it('skin temperature samples belong to their wake day in day samples and metric points', () => {
+    const store = {
+      sk: s('skin_temp', at('2026-12-19', 22), 33.2, 'sk', { unit: 'C', end_at: at('2026-12-20', 5) })
+    }
+    expect(localDaySamples(store, '2026-12-20', 'skin_temp').map(p => p.value)).toEqual([33.2])
+    expect(localDaySamples(store, '2026-12-19', 'skin_temp')).toEqual([])
+    expect(localMetricPoints(store, 'skin_temp', { from: '2026-12-19', to: '2026-12-19' })).toEqual([])
+    expect(localMetricPoints(store, 'skin_temp', { from: '2026-12-20', to: '2026-12-20' }).map(p => p.day)).toEqual(['2026-12-20'])
+  })
+
+  it('stress samples average into the day row (stress_avg)', () => {
+    const store = {
+      s1: s('stress', at('2026-12-20', 9), 40, 's1'),
+      s2: s('stress', at('2026-12-20', 15), 50, 's2')
+    }
+    const ov = buildLocalOverview(store, { from: '2026-12-20', to: '2026-12-20' })
+    expect(ov.daily[0].stress_avg).toBe(45)
+  })
+
   it('sleep stages total on the wake day and come back as hypnogram segments (22.12. night)', () => {
     const seg = (h1, m1, h2, m2, code, mins, key) => ({
       ...s('sleep_segment', at('2026-12-22', h1, m1), code, key, { unit: 'stage', end_at: at('2026-12-22', h2, m2) }),

@@ -51,8 +51,29 @@ export function makeBackHandler({ getSheets, getLocation = () => ({}), closeShee
 // back press while it is up and no sheet sits on it: `fn` closes it and answers true.
 let overlayBack = null
 export function setOverlayBack(fn) { overlayBack = typeof fn === 'function' ? fn : null }
+
+// Stacked overlays for nested layers (a form inside a Health detail page): higher
+// priority entries are asked first, entries answering false fall through to the
+// entry below, and unregistering removes exactly that entry. The legacy single
+// slot above keeps working for callers that set and clear it directly.
+const overlayStack = []
+let overlaySeq = 0
+export function registerOverlayBack(fn, priority = 0) {
+  if (typeof fn !== 'function') return () => {}
+  const entry = { fn, priority, seq: overlaySeq++ }
+  overlayStack.push(entry)
+  return () => {
+    const i = overlayStack.indexOf(entry)
+    if (i >= 0) overlayStack.splice(i, 1)
+  }
+}
 export function overlayTakesBack() {
-  if (!overlayBack || useUI.getState().sheets.length) return false
+  if (useUI.getState().sheets.length) return false
+  const ordered = [...overlayStack].sort((a, b) => b.priority - a.priority || b.seq - a.seq)
+  for (const entry of ordered) {
+    try { if (entry.fn() === true) return true } catch { /* a broken layer must not eat back */ }
+  }
+  if (!overlayBack) return false
   try { return overlayBack() === true } catch { return false }
 }
 

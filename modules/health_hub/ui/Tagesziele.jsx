@@ -169,7 +169,7 @@ export function TageszieleDetail({ today, initialDay, daily = [], waterGoal = 20
 
   return <section className="hh-tzdetail" aria-label="Healthy Living Monatsverlauf">
     <div className="hh-tzdetail-head">
-      <button type="button" className="hh-btn secondary hh-backbtn" onClick={onClose} aria-label="Zurück">‹</button>
+      <button type="button" className="hh-backpill" onClick={onClose}>‹ Zurück</button>
       <div className="hh-tzdetail-title">
         <h2>Healthy Living</h2>
         <small>{dayLabelLong}</small>

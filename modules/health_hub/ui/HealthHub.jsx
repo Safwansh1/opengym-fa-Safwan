@@ -30,6 +30,7 @@ import { printDoctorSummary } from '../../../frontend/src/lib/doctor-print.js'
 import { readHealthCache, writeHealthCache, cacheMatchesAccount } from '../../../frontend/src/lib/health-cache.js'
 import { fmtAgo, isoOf } from '../../../frontend/src/lib/format.js'
 import { healthHubGet, healthHubSend } from '../../../frontend/src/lib/healthhub-api.js'
+import { registerOverlayBack } from '../../../frontend/src/lib/back.js'
 import { buildLocalOverview, localDaySamples, localMetricPoints, mergeDailyRows, mergeMetricPoints, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
 import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 import { HEALTH_FILE, refreshLocalSamples, healthStatus, saveManualEntry, pushManualEntries, onHealthChange } from '../../../frontend/src/lib/health-sync.js'
@@ -347,6 +348,7 @@ function ManualForm({ initialMetric = 'weight', defaultDay, onSaved }) {
 }
 
 function ManualEntry({ initialMetric = 'weight', defaultDay, onClose, onSaved }) {
+  useEffect(() => registerOverlayBack(() => { onClose?.(); return true }, 20), [onClose])
   return <div className="hh-sheet-back" onClick={onClose}>
     <div className="hh-sheet" role="dialog" aria-modal="true" aria-label="+ Wert eintragen" onClick={e => e.stopPropagation()}>
       <div className="hh-sheet-head">
@@ -452,6 +454,7 @@ function DoctorForm({ defaultDay, onSaved }) {
 
 /* The "+ Eintragen" modal: vital sign, sick day, doctor report in one sheet. */
 function EintragenModal({ initialTab = 'vital', defaultDay, onClose, onSaved }) {
+  useEffect(() => registerOverlayBack(() => { onClose?.(); return true }, 20), [onClose])
   const [tab, setTab] = useState(initialTab)
   const done = () => onSaved(tab)
   return <div className="hh-sheet-back" onClick={onClose}>
@@ -1070,6 +1073,12 @@ function ChronicleView({ onBack, onOpenEntry, refreshKey }) {
     }
   }, [loadLocal])
   useEffect(() => { load() }, [load, refreshKey])
+  // Hardware back closes the open form first, then the chronicle page itself
+  // (the page-level layer is registered by HealthHub at lower priority).
+  useEffect(() => {
+    if (!showForm) return undefined
+    return registerOverlayBack(() => { setShowForm(false); return true }, 20)
+  }, [showForm])
 
   const del = async (path, id) => {
     try { await sendJson(path + '/' + id, 'DELETE', {}); await load() }
@@ -1120,7 +1129,7 @@ function ChronicleView({ onBack, onOpenEntry, refreshKey }) {
 
   return <div className="hh-detail hh-chronic">
     <div className="hh-chronic-head">
-      <button type="button" className="hh-btn secondary hh-backbtn" onClick={onBack}>← Übersicht</button>
+      <button type="button" className="hh-backpill" onClick={onBack}>‹ Zurück</button>
       <h2>📋 Krankentagebuch / Chronik</h2>
       <button type="button" className="hh-btn primary hh-entry-btn" onClick={() => setShowForm(v => !v)}>+ Hinzufügen</button>
     </div>
@@ -1476,6 +1485,11 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     return () => { alive = false }
   }, [tendenz, today])
 
+  useEffect(() => {
+    if (metricKey !== 'sleep' || !sleepPlaying) return undefined
+    return registerOverlayBack(() => { setSleepPlaying(null); return true }, 20)
+  }, [metricKey, sleepPlaying])
+
   if (metricKey === 'illness') {
     return <>
       <ChronicleView onBack={onBack} onOpenEntry={onOpenEntry} refreshKey={refreshKey || 0} />
@@ -1597,7 +1611,7 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
 
   return <div className="hh-detail">
     <div className="hh-detail-head">
-      <button type="button" className="hh-btn secondary hh-backbtn" onClick={onBack}>← Zurück zur Übersicht</button>
+      <button type="button" className="hh-backpill" onClick={onBack}>‹ Zurück</button>
       <h2>{meta.label}</h2>
     </div>
 
@@ -2527,6 +2541,11 @@ function BreathingPlayer({ exercise, minutes, initialDesign, onDesignChange, onC
     }
   }
   const endNow = () => { if (stage === 'countdown') onClose(); else save(false) }
+  useEffect(() => registerOverlayBack(() => {
+    if (stage === 'done') { onClose(); return true }
+    if (!confirmEnd) { setConfirmEnd(true); return true }
+    endNow(); return true
+  }, 30), [stage, confirmEnd])
 
   return <div className="hh-player" data-phase={phase?.key || ''} role="dialog" aria-modal="true" aria-label={`${exercise.name} läuft`}
     style={{ backgroundImage: `radial-gradient(circle at 50% 42%, ${exercise.glow || '#8ab6ff'}55, transparent 62%), linear-gradient(160deg, ${exercise.deep || '#1d3a5f'} 0%, #0b0e14 78%)` }}>
@@ -2617,6 +2636,7 @@ function ExerciseCard({ ex, onOpen }) {
 }
 
 function BreathingForm({ initial, onClose, onSaved }) {
+  useEffect(() => registerOverlayBack(() => { onClose?.(); return true }, 20), [onClose])
   const editing = !!(initial && initial.dbId)
   const [name, setName] = useState(initial?.name || '')
   const [description, setDescription] = useState(initial?.description || '')
@@ -2884,6 +2904,11 @@ function BreathingHome({ refreshKey, breathDesign, onBreathDesign, onStart, onMa
     }
   }, [])
   useEffect(() => { load() }, [load, refreshKey])
+  useEffect(() => {
+    if (formFor) return registerOverlayBack(() => { setFormFor(null); return true }, 20)
+    if (selId != null) return registerOverlayBack(() => { setSelId(null); return true }, 10)
+    return undefined
+  }, [formFor, selId])
 
   const all = [...BREATHING_PRESETS, ...customs]
   const sel = all.find(x => x.id === selId) || null
@@ -2902,8 +2927,8 @@ function BreathingHome({ refreshKey, breathDesign, onBreathDesign, onStart, onMa
   if (sel) return <Card title="Atemübungen" sub={sel.name}>
     <div className="hh-bdetail">
       <div className="hh-sheet-head">
+        <button type="button" className="hh-backpill" onClick={() => setSelId(null)}>‹ Zurück</button>
         <h2>{sel.name}</h2>
-        <button type="button" className="hh-btn secondary hh-backbtn" onClick={() => setSelId(null)}>← Zurück zur Übersicht</button>
       </div>
       <div className="hh-bhero" style={{ background: 'rgba(22, 27, 34, 0.88)', boxShadow: `inset 0 0 0 1px rgba(255,255,255,.06), 0 12px 34px -16px ${sel.glow || '#9d8fff'}80` }}>
         <span className="hh-badge big" style={{ background: 'rgba(255,255,255,.08)', color: sel.glow || '#9d8fff' }} aria-hidden="true"><BreathingIcon name={sel.icon} /></span>
@@ -2985,7 +3010,9 @@ function ActivityDetail({ id, onClose }) {
     return pts.map(p => `${((p.lon - minLon) / dLon) * 100},${((maxLat - p.lat) / dLat) * 60}`).join(' ')
   }, [data])
   const a = data?.activity
-  return <Card title={`Aktivität ${id}`} right={<button type="button" className="hh-btn secondary hh-backbtn" onClick={onClose}>← Zurück zur Übersicht</button>}>
+  return <>
+    <div className="hh-detail-head"><button type="button" className="hh-backpill" onClick={onClose}>‹ Zurück</button></div>
+    <Card title={`Aktivität ${id}`}>
     {error && <Empty>{error}</Empty>}
     {!data && !error && <Empty>Lädt…</Empty>}
     {a && <>
@@ -3004,7 +3031,8 @@ function ActivityDetail({ id, onClose }) {
       </svg>}
       <div className="hh-note">{a.activity} · {a.file_format || a.source}</div>
     </>}
-  </Card>
+    </Card>
+  </>
 }
 
 function ConnectionsPage({ status, busy, onSync }) {
@@ -3142,6 +3170,7 @@ const TASK_KIND_LABELS = {
 }
 
 function TaskForm({ initial, onClose, onSaved }) {
+  useEffect(() => registerOverlayBack(() => { onClose?.(); return true }, 20), [onClose])
   const editing = !!(initial && initial.id)
   const [kind, setKind] = useState(initial?.kind || 'medication')
   const [title, setTitle] = useState(initial?.title || '')
@@ -4584,6 +4613,65 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   // A detail page is a full page of its own: the hub header, tabs and status
   // line step aside completely while one is open.
   const detailOpen = tageszieleOpen || !!vitalView || !!selMetric || !!selActivity || !!entryTab || !!manualMetric
+  // Android/web back closes exactly one open layer at a time (topmost first):
+  // entry forms, the breathing player, vital/Tagesziele details, metric pages,
+  // then the activity detail. With nothing open the platform default applies
+  // (press-again-to-exit on Android, history walk on web). Nested inners (a
+  // form inside a detail page) register with higher priority in the overlay
+  // stack (lib/back.js) and are asked first on the native back button.
+  const backOpen = detailOpen || !!player
+  const detailCloseRef = useRef(null)
+  useEffect(() => {
+    detailCloseRef.current = () => {
+      // [open?, closer] topmost first; remaining counts layers still open after
+      // this close so the web-history entry can be re-pushed for the next back.
+      const layers = [
+        [!!manualMetric, () => setManualMetric(null)],
+        [!!entryTab, () => setEntryTab(null)],
+        [!!player, () => setPlayer(null)],
+        [!!vitalView, () => setVitalView(null)],
+        [!!tageszieleOpen, () => setTageszieleOpen(false)],
+        [!!selMetric, () => setSelMetric(null)],
+        [selActivity != null, () => setSelActivity(null)]
+      ]
+      const hit = layers.find(([open]) => open)
+      if (!hit) return { closed: false, remaining: 0 }
+      hit[1]()
+      return { closed: true, remaining: layers.filter(([open]) => open).length - 1 }
+    }
+  })
+  useEffect(() => {
+    if (!backOpen) return undefined
+    return registerOverlayBack(() => detailCloseRef.current?.().closed === true, 0)
+  }, [backOpen])
+  const detailPushedRef = useRef(false)
+  const suppressPopRef = useRef(false)
+  useEffect(() => {
+    if (!backOpen) return undefined
+    suppressPopRef.current = false
+    window.history.pushState({ hhDetail: true }, '')
+    detailPushedRef.current = true
+    const onPop = () => {
+      if (suppressPopRef.current) { suppressPopRef.current = false; return }
+      detailPushedRef.current = false
+      const res = detailCloseRef.current?.() || { closed: false, remaining: 0 }
+      // A layer below is still open (e.g. manual entry over a detail page):
+      // re-arms one history entry so the next back closes that layer too.
+      if (res.closed && res.remaining > 0) {
+        window.history.pushState({ hhDetail: true }, '')
+        detailPushedRef.current = true
+      }
+    }
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      if (detailPushedRef.current) {
+        detailPushedRef.current = false
+        suppressPopRef.current = true
+        window.history.back()
+      }
+    }
+  }, [backOpen])
   return <div className="health-hub">
     {tab === 'account' ? <KontoCenter overview={overview} status={status} error={error} refreshKey={breathKey} coreUser={coreUser} coreLang={coreLang} coreUnit={coreUnit}
       goalForm={goalForm} setGoalForm={setGoalForm} onSaveGoals={saveGoals} busy={busy} onSync={syncNow}

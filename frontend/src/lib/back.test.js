@@ -162,4 +162,19 @@ describe('a full-screen layer takes back first', () => {
     expect(overlayTakesBack()).toBe(false)
     expect(closed).toBe(1)
   })
+
+  it('stacked overlays ask higher priority first, fall through on false, and unregister cleanly', async () => {
+    const { registerOverlayBack, overlayTakesBack } = await import('./back.js')
+    const { useUI } = await import('../store/useUI.js')
+    useUI.setState({ sheets: [] })
+    const calls = []
+    const offLow = registerOverlayBack(() => { calls.push('low'); return true }, 0)
+    const offHigh = registerOverlayBack(() => { calls.push('high'); return false }, 20)
+    expect(overlayTakesBack()).toBe(true)
+    expect(calls).toEqual(['high', 'low'])
+    offHigh()
+    offLow()
+    expect(overlayTakesBack()).toBe(false)
+    expect(calls).toEqual(['high', 'low'], 'unregistered entries are never asked again')
+  })
 })

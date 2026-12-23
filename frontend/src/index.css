@@ -357,25 +357,23 @@ body.no-tabbar.resting #app{padding-bottom:calc(96px + var(--sab))}
 }
 
 /* Connection indicator (components/SyncBanner.jsx): pinned under the status bar for as long as
-   the app is not connected to a server. It carries the page's own ground and blur, like the
-   pinned workout header, so rows scrolling under it read as under it; --conn is the height of
-   its row, which #app and the pinned headers leave free. Above those headers (20, 40), below the
-   tab bar (50), the timer and every sheet. The sentence is never cut: its last words are the ones
-   that say the changes are kept, so a narrow phone gets a third line rather than an ellipsis. */
+   the app is not connected to a server. One slim pill line (max. height 34px): the full sentence
+   stays in the DOM for screen readers, the visible text ellipsizes on narrow phones. --conn is
+   the height of its row, which #app and the pinned headers leave free. Above those headers
+   (20, 40), below the tab bar (50), the timer and every sheet. */
 .conn-bar{
   position:fixed;inset-inline-start:0;inset-inline-end:0;top:0;z-index:45;
-  padding:var(--sat) var(--pad) 0;
-  background:var(--bg);background:color-mix(in srgb,var(--bg) 94%,transparent);
-  -webkit-backdrop-filter:saturate(180%) blur(10px);backdrop-filter:saturate(180%) blur(10px);
+  padding:calc(var(--sat) + 4px) var(--pad) 2px;
+  background:transparent;pointer-events:none;
 }
-.conn-row{max-width:560px;margin:0 auto;padding:6px 0}
+.conn-row{max-width:560px;margin:0 auto;padding:0;pointer-events:auto}
 .conn{
-  display:flex;align-items:center;gap:9px;width:100%;text-align:start;min-height:34px;
-  padding-block:6px;padding-inline:12px 8px;border-radius:var(--r);
+  display:flex;align-items:center;gap:7px;width:100%;text-align:start;min-height:34px;
+  padding-block:4px;padding-inline:11px 7px;border-radius:999px;box-shadow:0 4px 16px -6px rgba(0,0,0,.5);
   background:linear-gradient(rgba(255,214,10,0.16),rgba(255,214,10,0.16)),var(--surface);background:color-mix(in srgb,var(--yellow) 16%,var(--surface));color:var(--label);font-size:var(--fs-footnote);line-height:1.3;
 }
 .conn .icn{flex:none;font-size:var(--fs-callout);color:var(--label-2)}
-.conn-t{flex:1;min-width:0;overflow-wrap:break-word}
+.conn-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conn-a{flex:none;padding:4px 10px;border-radius:99px;background:var(--surface-3);font-weight:600;white-space:nowrap}
 button.conn:active{filter:brightness(1.12)}
 .conn-bar.off .conn{background:var(--surface);background:color-mix(in srgb,var(--label-3) 18%,var(--surface))}

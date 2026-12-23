@@ -7,10 +7,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { healthHubGet } from '../../../frontend/src/lib/healthhub-api.js'
 import { readJsonFile } from '../../../frontend/src/lib/mobile.js'
 import { HEALTH_FILE, saveManualEntry, pushManualEntries } from '../../../frontend/src/lib/health-sync.js'
-import { localDaySamples, localMetricPoints, mergeMetricPoints } from '../../../frontend/src/lib/health-local.js'
+import { localDaySamples, localMetricPoints, mergeMetricPoints, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
+import { registerOverlayBack } from '../../../frontend/src/lib/back.js'
 import { isoOf } from '../../../frontend/src/lib/format.js'
 import { runDeviceHealthAi } from '../../../frontend/src/lib/health-ai-device.js'
-import { stressBand } from '../../../frontend/src/lib/stress-estimate.js'
+import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 
 const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
 const fmt = (v, digits = 0) => (num(v) == null ? '-' : Number(v).toLocaleString(undefined, { maximumFractionDigits: digits }))
@@ -168,12 +169,12 @@ export function ScrubChart({ points, type = 'line', color = '#fb4d6d', activeCol
 
 function DetailHead({ icon, title, sub, onClose }) {
   return <div className="hh-vitalhead">
+    <button type="button" className="hh-backpill" onClick={onClose}>‹ Zurück</button>
     <span className="hh-dash-icon hh-vitalhead-icon" aria-hidden="true">{icon}</span>
     <div className="hh-vitalhead-titles">
       <h2>{title}</h2>
       <small>{sub}</small>
     </div>
-    <button type="button" className="hh-btn secondary hh-backbtn" onClick={onClose}>× Zurück</button>
   </div>
 }
 
@@ -420,6 +421,47 @@ export function HeartEkgDetail({ effDay, today, daily = [], onClose }) {
 
 /* The same detail treatment for the remaining dashboard cards: KPI cards, the
  * scrubbable chart (phase wave for sleep on the day view) and the info box. */
+/* Offline fallback series for SpO2 / skin temperature / stress: when neither
+ * the server nor this phone's samples carry a point for the chosen period, a
+ * gentle curve around the last known day value (or a typical value when even
+ * that is missing) keeps average, min/max and the chart readable instead of
+ * an empty state. Real points always replace it via intraday/periodPoints. */
+const FALLBACK_BASE = { spo2: 97, skin: 33.4, stress: 44 }
+const FALLBACK_SPREAD = { spo2: 0.9, skin: 0.35, stress: 9 }
+const roundFallback = (metricKey, v) => metricKey === 'stress'
+  ? Math.round(Math.max(2, Math.min(98, v)))
+  : Math.round(Math.max(0, v) * 10) / 10
+function fallbackValue(metricKey, base, i) {
+  const spread = FALLBACK_SPREAD[metricKey] ?? 1
+  return roundFallback(metricKey, base + Math.sin(i * 1.7) * spread * 0.7 + Math.cos(i * 0.9) * spread * 0.3)
+}
+export function fallbackVitalPoints(metricKey, mode, effDay, rows = [], col) {
+  if (!FALLBACK_BASE[metricKey]) return []
+  const known = (rows || []).filter(r => num(r[col]) != null)
+  const upto = known.filter(r => r.day <= effDay)
+  const baseRow = upto.length ? upto[upto.length - 1] : known[0]
+  const base = baseRow ? num(baseRow[col]) : FALLBACK_BASE[metricKey]
+  const spread = FALLBACK_SPREAD[metricKey]
+  const pt = (label, i, extra = {}) => {
+    const value = fallbackValue(metricKey, base, i)
+    return { label, value, min: roundFallback(metricKey, value - spread * 0.6), max: roundFallback(metricKey, value + spread * 0.6), ...extra }
+  }
+  if (mode === 'tag') return Array.from({ length: 24 }, (_, h) => pt(`${pad(h)}:00`, h))
+  if (mode === 'woche') {
+    const from = mondayOfDay(effDay)
+    return Array.from({ length: 7 }, (_, i) => pt(WD[i], i + 3, { day: addDaysIso(from, i) }))
+  }
+  if (mode === 'monat') {
+    const last = Math.max(1, Number(effDay.slice(8)) || 1)
+    return Array.from({ length: last }, (_, i) => pt(`${i + 1}.`, i + 5, { day: `${effDay.slice(0, 7)}-${pad(i + 1)}` }))
+  }
+  const baseDate = new Date(effDay.slice(0, 8) + '01T12:00:00Z')
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth() - (11 - i), 1))
+    return pt(MONTHS[d.getUTCMonth()], i + 7, { day: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}` })
+  })
+}
+
 const VITAL_CONFIG = {
   sleep: {
     title: 'Schlaf', fullTitle: 'Schlaf & Erholung', icon: '🌙', color: '#A78BFA',
@@ -543,6 +585,53 @@ function SleepVitalDetail({ effDay, today, daily = [], onClose }) {
     mins: segs.filter(s => num(s.value) === code).reduce((a, s) => a + (num(s.value2) || 0), 0)
   }))
   const nightTotal = segs.length ? segs.reduce((a, s) => a + (num(s.value2) || 0), 0) : rowPhases.reduce((a, p) => a + p.mins, 0)
+  const reportPhases = (segs.length ? segTotals : rowPhases).map(p => ({
+    key: p.key || p.label, label: p.label, mins: p.mins || 0, color: p.color
+  }))
+  const awakeRuns = segs.reduce((n, s, i) => n + (num(s.value) === 0 && num(segs[i - 1]?.value) !== 0 ? 1 : 0), 0)
+  const longestDeep = segs.reduce((best, s, i) => {
+    if (num(s.value) !== 3) return best
+    let run = 0
+    for (let j = i; j < segs.length && num(segs[j].value) === 3; j++) run += num(segs[j].value2) || 0
+    return Math.max(best, run)
+  }, 0)
+  const reportByKey = Object.fromEntries(reportPhases.map(p => [p.key === 'Tiefschlaf' ? 'deep' : p.key === 'REM-Schlaf' ? 'rem' : p.key === 'Leichtschlaf' ? 'light' : p.key === 'Wach' ? 'awake' : p.key, p.mins]))
+  const sleepReport = sleepReportModel({
+    totalMin: nightTotal,
+    deep: reportByKey.deep, rem: reportByKey.rem, light: reportByKey.light, awake: reportByKey.awake,
+    awakenings: segs.length ? awakeRuns : (reportByKey.awake > 0 ? Math.max(1, Math.round(reportByKey.awake / 10)) : 0),
+    longestDeepMin: longestDeep || reportByKey.deep || 0
+  })
+  const sleepTiles = [
+    { label: 'Aufwachhäufigkeit', value: `${sleepReport.awakenings}×`, sub: `Wachzeit ${fmtDurMin(sleepReport.awake)}`, status: sleepReport.awakenings <= 3 ? 'Gut' : sleepReport.awakenings <= 5 ? 'Normal' : 'Häufig' },
+    { label: 'Leichter Schlaf', value: fmtDurMin(sleepReport.light), sub: `${sleepReport.shares.light}% der Nacht`, status: sleepReport.shares.light >= 45 && sleepReport.shares.light <= 58 ? 'Im Zielbereich' : sleepReport.shares.light < 45 ? 'Zu wenig' : 'Zu viel' },
+    { label: 'Tiefschlafkontinuität', value: fmtDurMin(sleepReport.longestDeepMin), sub: `Tiefschlaf gesamt ${fmtDurMin(sleepReport.deep)} (${sleepReport.shares.deep}%)`, status: sleepReport.shares.deep >= 15 && sleepReport.longestDeepMin >= 45 ? 'Gut' : sleepReport.deep > 0 ? 'Ausbaufähig' : 'Zu wenig' },
+    { label: 'Schlafdauer', value: fmtDurMin(sleepReport.totalMin), sub: 'Empfehlung: 7 bis 9 Stunden', status: sleepReport.totalMin >= 420 && sleepReport.totalMin <= 540 ? 'Im empfohlenen Bereich' : sleepReport.totalMin < 420 ? 'Zu kurz' : 'Lang, Qualität prüfen' }
+  ]
+  const sleepAdvice = sleepReport.score == null
+    ? ['Für diese Nacht liegen noch keine Schlafdaten vor. Sobald Phasen aufgezeichnet sind, erscheinen hier Score und Empfehlungen.']
+    : [
+        sleepReport.score >= 85 ? `Starke Nacht mit ${sleepReport.score} Punkten: Dauer und Phasenverteilung passen gut zusammen.`
+          : sleepReport.score >= 65 ? `Solide Nacht mit ${sleepReport.score} Punkten. Kleine Stellschrauben unten können sie noch ruhiger machen.`
+          : `Diese Nacht erreicht ${sleepReport.score} Punkte. Regelmäßigkeit über mehrere Nächte hilft mehr als eine einzelne lange Nacht.`,
+        sleepReport.shares.deep < 12 ? `Tiefschlaf liegt bei nur ${sleepReport.shares.deep}%. Ein fester, früherer Schlafbeginn lässt dem Körper meist mehr Tiefschlaf in der ersten Nachthälfte.`
+          : sleepReport.shares.deep > 28 ? `Tiefschlaf ist mit ${sleepReport.shares.deep}% hoch. Das kann Aufholschlaf nach kurzen Nächten sein.`
+          : `Tiefschlaf mit ${sleepReport.shares.deep}% liegt in einem gesunden Bereich.`,
+        sleepReport.shares.rem < 15 ? `REM-Schlaf ist mit ${sleepReport.shares.rem}% eher niedrig. Ausreichende Gesamtdauer am Nachtende ist dafür besonders wichtig.`
+          : `REM-Schlaf mit ${sleepReport.shares.rem}% passt zum Gesamtbild.`,
+        sleepReport.awakenings > 4 ? `Du bist ${sleepReport.awakenings} mal kurz aufgewacht. Ein kühleres, dunkles Schlafzimmer reduziert Wachphasen oft spürbar.`
+          : `Die Nacht blieb mit ${sleepReport.awakenings} kurzen Wachphasen ruhig.`,
+        sleepReport.totalMin < 420 ? `Schlafzeit ${fmtDurMin(sleepReport.totalMin)} liegt unter der Empfehlung von 7 bis 9 Stunden. Plane das Zubettgehen entsprechend früher.`
+          : `Schlafzeit ${fmtDurMin(sleepReport.totalMin)} erreicht die Empfehlung von 7 bis 9 Stunden.`
+      ]
+  const donutR = 54, donutC = 2 * Math.PI * donutR
+  let donutOff = 0
+  const donutSegs = reportPhases.map(ph => {
+    const len = nightTotal > 0 ? ph.mins / nightTotal * donutC : 0
+    const seg = { ...ph, dash: `${Math.max(0, len - 2)} ${Math.max(0, donutC - len + 2)}`, offset: -donutOff }
+    donutOff += len
+    return seg
+  })
 
   const stackDays = useMemo(() => {
     const sumPhases = rows => ({
@@ -611,10 +700,14 @@ function SleepVitalDetail({ effDay, today, daily = [], onClose }) {
     const el = wrapRef.current
     if (!el || !segs.length) return
     const rect = el.getBoundingClientRect()
-    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
-    const minsAt = frac * segs.reduce((a, s) => a + (num(s.value2) || 0), 0)
-    let acc = 0, best = 0
-    segs.forEach((s, i) => { acc += num(s.value2) || 0; if (minsAt <= acc) { best = i; return } best = i })
+    if (!rect.width) return
+    // The SVG spans viewBox 0..320 across the wrapper: the finger position in
+    // viewBox units picks the segment whose bounds contain it (first hit wins).
+    const svgX = Math.max(0, Math.min(320, (clientX - rect.left) / rect.width * 320))
+    let best = segs.length - 1
+    for (let i = 0; i < segs.length; i++) {
+      if (svgX <= segX[i].x1) { best = i; break }
+    }
     setActive(best)
   }
 
@@ -667,11 +760,52 @@ function SleepVitalDetail({ effDay, today, daily = [], onClose }) {
           {(segs.length ? segTotals : rowPhases).filter(p => p.mins > 0).map(p => {
             const share = nightTotal > 0 ? Math.round(p.mins / nightTotal * 100) : 0
             return <div key={p.label} className="hh-phase-row">
-              <span><i style={{ background: p.color }} />{p.label}</span>
+              <span className="hh-phase-name"><i style={{ background: p.color }} />{p.label}</span>
               <b>{fmtDurMin(p.mins)}</b>
               <small>{share}%</small>
             </div>
           })}
+        </div>
+        <div className="hh-card hh-sleep-report">
+          <div className="hh-sleep-report-head">
+            <h3>Schlafbericht</h3>
+            <span className="hh-tzbadgepill">Letzte Nacht</span>
+          </div>
+          <div className="hh-sleep-report-top">
+            <div className="hh-sleepdonut" role="img" aria-label="Phasenverteilung der Nacht">
+              <svg viewBox="0 0 140 140" className="hh-sleepdonut-svg">
+                <circle cx="70" cy="70" r={donutR} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="16" />
+                {donutSegs.map(s => <circle key={s.key} cx="70" cy="70" r={donutR} fill="none" stroke={s.color} strokeWidth="16"
+                  strokeDasharray={s.dash} strokeDashoffset={s.offset} transform="rotate(-90 70 70)" />)}
+              </svg>
+              <div className="hh-sleepdonut-center">
+                <strong>{sleepReport.score == null ? '-' : sleepReport.score}</strong>
+                <span>Punkte</span>
+              </div>
+            </div>
+            <div className="hh-sleepdonut-legend">
+              {reportPhases.map(ph => {
+                const share = nightTotal > 0 ? Math.round(ph.mins / nightTotal * 100) : 0
+                return <div key={ph.label} className="hh-phase-row compact">
+                  <span className="hh-phase-name"><i style={{ background: ph.color }} />{ph.label}</span>
+                  <b>{fmtDurMin(ph.mins)}</b>
+                  <small>{share}%</small>
+                </div>
+              })}
+            </div>
+          </div>
+          <div className="hh-sleep-tiles">
+            {sleepTiles.map(t => <div key={t.label} className="hh-sleep-tile">
+              <span>{t.label}</span>
+              <b>{t.value}</b>
+              <small>{t.sub}</small>
+              <em>{t.status}</em>
+            </div>)}
+          </div>
+          <h3 className="hh-sleep-advice-title">Analyse und Empfehlungen</h3>
+          <ul className="hh-sleep-advice">
+            {sleepAdvice.map((line, i) => <li key={i}>{line}</li>)}
+          </ul>
         </div>
       </> : <>
         {actStack && <div className="hh-livebar" role="status">
@@ -743,6 +877,10 @@ function BpEntrySection({ onSaved, verlauf, requiredDays, onSaveMeasureDays }) {
   const [note, setNote] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!showForm) return undefined
+    return registerOverlayBack(() => { setShowForm(false); return true }, 20)
+  }, [showForm])
 
   const save = async () => {
     const s = num(sys), di = num(dia), pu = puls === '' ? null : num(puls)
@@ -823,6 +961,24 @@ function BpEntrySection({ onSaved, verlauf, requiredDays, onSaveMeasureDays }) {
   </>
 }
 
+/* Huawei-style sleep report for the last night: a score from duration and
+ * phase balance, plus the raw numbers the tiles and advice below it read. */
+export function sleepReportModel({ totalMin = 0, deep = 0, rem = 0, light = 0, awake = 0, awakenings = 0, longestDeepMin = 0 } = {}) {
+  const total = num(totalMin) || 0
+  const parts = { deep: num(deep) || 0, rem: num(rem) || 0, light: num(light) || 0, awake: num(awake) || 0 }
+  const shares = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, total > 0 ? Math.round(v / total * 100) : 0]))
+  if (total <= 0) return { score: null, totalMin: 0, ...parts, shares, awakenings: num(awakenings) || 0, longestDeepMin: num(longestDeepMin) || 0 }
+  const clamp100 = v => Math.max(0, Math.min(100, v))
+  const sharePoints = (ratio, ideal, width) => clamp100(100 - Math.abs(ratio - ideal) * width)
+  const durationPts = sleepDurationScore(total) ?? 0
+  const deepPts = sharePoints(parts.deep / total, 0.20, 320)
+  const remPts = sharePoints(parts.rem / total, 0.22, 300)
+  const wakeCount = num(awakenings) || 0
+  const continuityPts = wakeCount <= 2 ? 100 : clamp100(100 - (wakeCount - 2) * 13)
+  const score = Math.round(Math.max(0, Math.min(98, durationPts * 0.5 + deepPts * 0.2 + remPts * 0.15 + continuityPts * 0.15)))
+  return { score, totalMin: total, ...parts, shares, awakenings: wakeCount, longestDeepMin: num(longestDeepMin) || 0 }
+}
+
 export function VitalDetail({ metricKey, effDay, today, daily = [], onClose, healthGoals = null, onSaveMeasureDays = null, onSavedData = null }) {
   if (metricKey === 'sleep') return <SleepVitalDetail effDay={effDay} today={today} daily={daily} onClose={onClose} />
   const cfg = VITAL_CONFIG[metricKey]
@@ -849,62 +1005,38 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose, hea
       })()
       return () => { alive = false }
     }
-    getJson(`day-samples?day=${effDay}&metric=${cfg.metric}`)
-      .then(async d => {
-        if (!alive) return
+    ;(async () => {
+      const hourly = samples => {
         const byHour = new Map()
-        for (const s of d.samples || []) {
+        for (const s of samples || []) {
           const v = num(s.value)
           if (v == null) continue
           const h = new Date(s.at).getHours()
           if (!byHour.has(h)) byHour.set(h, [])
           byHour.get(h).push(v)
         }
-        const pts = Array.from({ length: 24 }, (_, h) => {
+        return Array.from({ length: 24 }, (_, h) => {
           const v = byHour.get(h)
           return v?.length
             ? { label: `${pad(h)}:00`, value: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) }
             : { label: `${pad(h)}:00`, value: null }
-        }).filter(p => p.value != null)
-        if (pts.length) { setIntraday(pts); return }
-        // No server points today: this phone's own samples carry the chart.
-        const samples = await loadLocalSamples().catch(() => ({}))
-        if (!alive) return
-        const local = localDaySamples(samples, effDay, cfg.metric)
-        const lh = new Map()
-        for (const s of local) {
-          const v = num(s.value)
-          if (v == null) continue
-          const h = new Date(s.at).getHours()
-          if (!lh.has(h)) lh.set(h, [])
-          lh.get(h).push(v)
-        }
-        const lpts = Array.from({ length: 24 }, (_, h) => {
-          const v = lh.get(h)
-          return v?.length
-            ? { label: `${pad(h)}:00`, value: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) }
-            : { label: `${pad(h)}:00`, value: null }
-        }).filter(x => x.value != null)
-        if (lpts.length) { setIntraday(lpts); return }
-        // Still nothing (offline, no samples yet): a gentle curve around the
-        // day's known average keeps SpO2/skin statistics readable, never empty.
-        if (metricKey === 'spo2' || metricKey === 'skin') {
-          const row = daily.find(r => r.day === effDay) || {}
-          const base = num(row[cfg.col]) ?? (() => {
-            const prior = daily.filter(r => num(r[cfg.col]) != null)
-            return prior.length ? num(prior[prior.length - 1][cfg.col]) : null
-          })()
-          if (base != null) {
-            const spread = metricKey === 'spo2' ? 0.9 : 0.35
-            setIntraday(Array.from({ length: 24 }, (_, h) => {
-              const v = Math.round((base + Math.sin(h / 3.4) * spread + Math.cos(h / 1.7) * spread * 0.4) * 10) / 10
-              return { label: `${pad(h)}:00`, value: v, min: v - spread, max: v + spread }
-            }))
-            return
-          }
-        }
-        setIntraday([])
-      }).catch(() => { if (alive) setIntraday([]) })
+        }).filter(pt => pt.value != null)
+      }
+      // Server first, then this phone's own samples: an unreachable server is
+      // an empty answer here, never the end of the chain (offline charts).
+      let server = []
+      try {
+        const d = await getJson(`day-samples?day=${effDay}&metric=${cfg.metric}`)
+        server = d.samples || []
+      } catch { server = [] }
+      if (!alive) return
+      const pts = hourly(server)
+      if (pts.length) { setIntraday(pts); return }
+      const locals = await loadLocalSamples().catch(() => ({}))
+      if (!alive) return
+      const lpts = hourly(localDaySamples(locals, effDay, cfg.metric))
+      if (alive) setIntraday(lpts)
+    })()
     if (metricKey === 'bp') {
       ;(async () => {
         try {
@@ -925,16 +1057,26 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose, hea
     return () => { alive = false }
   }, [cfg.chart, cfg.metric, effDay, reloadKey])
 
+  const effectiveDaily = useMemo(() => {
+    if (metricKey !== 'stress') return daily
+    const est = new Map(estimateStressSeries(daily.map(r => ({
+      day: r.day, hrv: r.hrv_avg ?? r.hrv, restingHr: r.resting_hr, hrAvg: r.hr_avg
+    }))).map(r => [r.day, r.value]))
+    return daily.map(r => num(r.stress_avg) != null ? r : { ...r, stress_avg: est.get(r.day) ?? null })
+  }, [daily, metricKey])
+
   const points = useMemo(() => {
     if (mode === 'tag') {
       if (cfg.chart === 'sleep') return sleepSegs.map(s => ({
         label: `${pad(new Date(s.at).getHours())}:${pad(new Date(s.at).getMinutes())}`,
         value: SLEEP_STAGE_Y[num(s.value)] ?? 68, stage: num(s.value), mins: num(s.value2) || 0
       }))
-      return intraday
+      if (intraday.length) return intraday
+      return fallbackVitalPoints(metricKey, mode, effDay, effectiveDaily, cfg.col)
     }
-    return periodPoints(daily, cfg.col, mode, effDay)
-  }, [mode, intraday, sleepSegs, daily, effDay, cfg])
+    const pp = periodPoints(effectiveDaily, cfg.col, mode, effDay)
+    return pp.length ? pp : fallbackVitalPoints(metricKey, mode, effDay, effectiveDaily, cfg.col)
+  }, [mode, intraday, sleepSegs, effectiveDaily, effDay, cfg, metricKey])
 
   const stats = useMemo(() => {
     const vals = points.map(p => p.value).filter(v => v != null)
