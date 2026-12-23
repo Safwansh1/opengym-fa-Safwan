@@ -1642,3 +1642,38 @@
 @media (min-width: 768px) {
   .hh-konto-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
 }
+
+/* Berichte tab: card grid, report period pills and the analysis box. */
+.hh-berichte-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+@media (min-width: 560px) {
+  .hh-berichte-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+.hh-berichtcard {
+  appearance: none; font: inherit; cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 14px 15px; border-radius: 18px; color: var(--label);
+  background: var(--surface); border: 1px solid var(--sep, rgba(128,128,128,.16));
+  transition: transform .2s cubic-bezier(0.22,1,0.36,1), box-shadow .2s cubic-bezier(0.22,1,0.36,1), border-color .2s cubic-bezier(0.22,1,0.36,1);
+}
+.hh-berichtcard-ic { font-size: 26px; line-height: 1; flex: none; }
+.hh-berichtcard-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hh-berichtcard-main b { font-size: var(--fs-subhead, .92rem); line-height: 1.25; }
+.hh-berichtcard-main small { color: var(--label-2); font-size: var(--fs-caption, .74rem); line-height: 1.35; }
+.hh-berichtcard-chev { color: var(--label-3); font-size: 1.2rem; flex: none; }
+.hh-berichte-h { margin: 18px 0 8px; font-size: var(--fs-body, 1rem); }
+.hh-reportbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.hh-reportbar .hh-pill { flex: 1; }
+.hh-reportanalysis { padding: 15px 16px; margin-top: 10px; }
+.hh-reportanalysis h3 { margin: 0 0 8px; font-size: .98rem; }
+.hh-reportanalysis p { margin: 0 0 6px; color: var(--label-2); font-size: var(--fs-subhead, .88rem); line-height: 1.55; }
+.hh-reportanalysis p:last-child { margin-bottom: 0; }
+@media (hover:hover) {
+  .hh-berichtcard:hover {
+    transform: scale(1.03) translateY(-2px); z-index: 20; position: relative;
+    border-color: var(--hh-hover-glow, rgba(163,230,53,.45));
+    box-shadow: 0 14px 32px -16px rgba(0,0,0,.45), 0 0 0 1px var(--hh-hover-glow, rgba(163,230,53,.45));
+    animation: theme-hover-pulse 1.8s ease-in-out infinite;
+  }
+}
+.hh-berichtcard:active { transform: scale(.96); animation: theme-tap-glow .28s cubic-bezier(0.22,1,0.36,1); }
+.hh-berichtcard:focus-visible { outline: 2px solid var(--acc-ink); outline-offset: 2px; }

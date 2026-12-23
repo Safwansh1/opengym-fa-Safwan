@@ -449,7 +449,7 @@ function Shell() {
         <Route key={m} path={`/health-hub/metric/${m}`} element={<HealthHub initialMetric={m} />} />
       ))}
       {healthHubOn && <Route path="/health-hub/manual" element={<HealthHub initialManual="weight" />} />}
-      {healthHubOn && <Route path="/health-hub/stats" element={<HealthHub initialTab="trends" />} />}
+      {healthHubOn && <Route path="/health-hub/stats" element={<Navigate to="/stats" replace />} />}
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}

@@ -149,7 +149,6 @@ describe('Health Hub renders without the error boundary', () => {
     // Health tab: Ernährung, Einkaufsliste, Kalender/Sync and the Atem-Studio.
     await clickTab('Health-Einstellungen')
     expect(host.textContent).toContain('Ernährungseinstellung')
-    expect(host.textContent).toContain('Einkaufsliste')
     expect(host.textContent).toContain('Kalenderdatei (.ics) exportieren')
     expect(host.textContent).toContain('Atem-Studio')
     // Aktivitäten tab: the complete Tagesablauf & Kalender panel.
@@ -188,6 +187,37 @@ describe('Health Hub renders without the error boundary', () => {
       delete document.documentElement.dataset.glassBase
       document.documentElement.dataset.theme = 'dark'
     }
+  })
+
+  it('the Berichte tab gathers panels and reports and opens them with back', async () => {
+    localStorage.clear()
+    const prevDaily = OVERVIEW.daily
+    OVERVIEW.daily = [{ day: TODAY, sleep_min: 430, sleep_deep: 90, sleep_rem: 80, sleep_light: 240, sleep_awake: 20, hr_avg: 72 }]
+    try {
+      const host = await render(<HealthHub initialTab="berichte" />)
+      const tabs = [...host.querySelectorAll('.hh-tabs [role="tab"]')].map(b => b.textContent)
+      expect(tabs).toEqual(['Heute', 'Stay Fit', 'Atmen', 'Berichte', 'Aktivitäten'])
+      for (const label of ['Einkaufsliste', 'KI-Plan / KI-Auswertungen', 'Daten & Sync-Verlauf', 'Herzfrequenz & HRV-Bericht', 'Schlafbericht', 'Blutdruck-Bericht', 'Wasser- & Stay-Fit-Ernährungsbericht']) {
+        expect(host.textContent).toContain(label)
+      }
+      const clickCard = async label => {
+        const c = [...host.querySelectorAll('.hh-berichtcard')].find(x => x.textContent.includes(label))
+        expect(c, label).toBeTruthy()
+        act(() => c.click())
+        await act(async () => {})
+      }
+      await clickCard('Einkaufsliste')
+      expect(host.querySelector('.hh-backpill')).toBeTruthy()
+      expect(host.textContent).toContain('Einkaufsliste')
+      act(() => host.querySelector('.hh-backpill').click())
+      await act(async () => {})
+      expect(host.querySelector('.hh-berichtcard')).toBeTruthy()
+      await clickCard('Schlafbericht')
+      expect(host.textContent).toContain('KI-Analyse & Bewertung')
+      expect(host.textContent).toContain('Täglich')
+      expect(host.textContent).toContain('Monatlich')
+      expect(host.textContent).toContain('Jährlich')
+    } finally { OVERVIEW.daily = prevDaily }
   })
 
   it('Konto → Health-Einstellungen (Atem-Studio) renders', async () => {

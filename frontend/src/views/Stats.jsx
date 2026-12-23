@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { scrollToTop } from '../lib/scroll-top.js'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
@@ -49,6 +49,9 @@ import {
 } from '../lib/effort.js'
 import { anchorsByWorkout, resolveSetRir } from '../lib/recovery.js'
 import { Button, Segmented, SelectRow, Row, MenuButton } from '../components/ui.jsx'
+import { healthHubAvailable } from '../lib/build-caps.js'
+import { hasHealthCache } from '../lib/health-cache.js'
+import { MOBILE } from '../lib/mobile.js'
 import { HealthStatsSection, NutritionStatsSection } from '../components/StatsHealth.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { isWarmupRow } from '../lib/workout-model.js'
@@ -583,13 +586,18 @@ export function StatsIndex({ sections }) {
   </nav>
 }
 
+const HealthStatistikView = lazy(() => import('../../../modules/health_hub/ui/HealthHub.jsx').then(m => ({ default: m.StatistikView })))
+
 export default function Stats() {
   const nav = useNavigate()
   // Exercises kept out of progression are kept out of the statistics too (lib/counted-log.js).
   const S = countedS(useStore(s => s.S))
   const photoUser = useStore(s => s.user)
+  const syncServer = useStore(s => s.sync?.server)
+  const showHealthStats = healthHubAvailable({ mobile: MOBILE, user: photoUser, syncServer, hasCache: hasHealthCache() })
   const photoConfig = useStore(s => s.config)
   const [range, setRange] = useState(90)
+  const [bereich, setBereich] = useState('training')
   // Plan's "Weekly muscle volume" row lands here (/stats?focus=weekly-volume): the Muscles card
   // opens on Planned and scrolls into view. The router is a HashRouter, so the query sits in the
   // hash; the scroll waits a frame for the page's own scroll-to-top on navigation to happen first.
@@ -918,6 +926,19 @@ export default function Stats() {
     <div className="sect-b stats-links" data-stats-links>{linkRows}</div>
   </>
 
+  if (bereich === 'health' && showHealthStats) return <>
+    <div className="hdr"><SeasonDeco spot="stats-hdr" /><div><h1>{t('Stats')}</h1><div className="sub">{t('Progress & history')}</div></div>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="iconbtn" onClick={reportSheet} aria-label={t('Performance report')} title={t('Performance report')}><Icon name="note" /></button>
+        <button className="iconbtn" data-tour="stats-history" onClick={() => nav('/history')} aria-label={t('History')}><Icon name="history" /></button>
+      </div></div>
+    <Segmented className="seg-range" of={t('Stats')} value={bereich} onChange={setBereich}
+      options={[{ value: 'training', label: t('Training') }, { value: 'health', label: 'Health' }]} />
+    <Suspense fallback={<div className="small dim">…</div>}>
+      <HealthStatistikView today={todayISO()} onOpenMetric={m => nav(`/health-hub/metric/${m}`)} onOpenOnboarding={() => nav('/health-hub/onboarding')} />
+    </Suspense>
+  </>
+
   return <>
     <div className="hdr"><SeasonDeco spot="stats-hdr" /><div><h1>{t('Stats')}</h1><div className="sub">{t('Progress & history')}</div></div>
       <div className="row" style={{ gap: 8 }}>
@@ -928,6 +949,8 @@ export default function Stats() {
     {/* The page in four parts (redesign 1.4.5, P5), each with its own heading, and a sticky index
         that jumps to them and follows the scroll. It is still one page: every card is where a
         scroll finds it. /stats?section=lifts (and body, effort) opens on that part. */}
+{showHealthStats && <Segmented className="seg-range" of={t('Stats')} value={bereich} onChange={setBereich}
+      options={[{ value: 'training', label: t('Training') }, { value: 'health', label: 'Health' }]} />}
     <StatsIndex sections={sections} />
 
     <section className="stats-sect" id="stats-overview" data-stats-sect="overview" aria-label={t('Overview')}>

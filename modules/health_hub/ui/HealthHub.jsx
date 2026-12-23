@@ -108,7 +108,7 @@ const toneOfScore = n => (n == null ? 'muted' : n >= 80 ? 'good' : n >= 60 ? 'ok
  * profile, breathing studio, connections, backup — is bundled in the account
  * view behind the bottom Konto tab (/health-hub/account). */
 const TABS = [
-  ['today', 'Heute'], ['stayfit', 'Stay Fit'], ['kiplan', 'KI-Plan'], ['trends', 'Statistik'], ['breathing', 'Atmen'], ['goal', 'Ziel'], ['activities', 'Aktivitäten'], ['data', 'Daten']
+  ['today', 'Heute'], ['stayfit', 'Stay Fit'], ['breathing', 'Atmen'], ['berichte', 'Berichte'], ['activities', 'Aktivitäten']
 ]
 
 /* The daily-goal denominator for the steps tile. The module has no per-user steps
@@ -1209,8 +1209,8 @@ function ChronicleView({ onBack, onOpenEntry, refreshKey }) {
   </div>
 }
 
-function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onManual, onOpenEntry, onStartPreset, onReload, healthGoals, heightCm, onSaveMeasureDays }) {
-  const [mode, setMode] = useState('tag')
+function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onManual, onOpenEntry, onStartPreset, onReload, healthGoals, heightCm, onSaveMeasureDays, initialMode = 'tag', hidePeriodBar = false }) {
+  const [mode, setMode] = useState(initialMode)
   const [offset, setOffset] = useState(0)
   const [sub, setSub] = useState('hr')
   const [wSub, setWSub] = useState('weight_kg')
@@ -1633,11 +1633,11 @@ function MetricDetailPro({ metricKey, overview, today, refreshKey, onBack, onMan
     </div>
 
     <div className="hh-periodbar">
-      <div className="hh-range" role="group" aria-label="Zeitraum">
+      {!hidePeriodBar && <div className="hh-range" role="group" aria-label="Zeitraum">
         {[['tag', 'Tag'], ['woche', 'Woche'], ['monat', 'Monat'], ['jahr', 'Jahr']].map(([id, label]) =>
           <button key={id} type="button" className={'hh-pill' + (mode === id ? ' on' : '')}
             onClick={() => { setMode(id); setOffset(0) }}>{label}</button>)}
-      </div>
+      </div>}
       <div className="hh-periodnav">
         <button type="button" className="hh-btn secondary hh-navbtn" aria-label="Zurück" onClick={() => setOffset(o => o - 1)}>‹</button>
         <span>{period.label}</span>
@@ -3533,7 +3533,113 @@ function TasksCard({ day, healthGoals, onGoalsSaved, onDataChanged }) {
 
 /* ---- Statistik (reine Auswertung) ------------------------------------------ */
 
-function StatistikView({ today, onOpenMetric, onOpenOnboarding }) {
+const BERICHTE_PANEL_TITLES = {
+  kiplan: 'KI-Plan / KI-Auswertungen', daten: 'Daten & Sync-Verlauf',
+  shopping: 'Einkaufsliste', stats: 'Health-Statistiken', week: 'Ziele · Diese Woche'
+}
+
+/* The Berichte tab: one calm card grid over everything that used to be spread
+   across KI-Plan, Statistik, Ziel and Daten. Panel cards open their existing
+   panels 1:1; report cards open the metric detail page for that area. */
+function BerichteView({ onOpenPanel, onOpenReport }) {
+  const panels = [
+    ['shopping', '🛒', 'Einkaufsliste', 'Wöchentlich oder täglich abhaken, exportieren'],
+    ['kiplan', '🤖', 'KI-Plan / KI-Auswertungen', 'Dein KI-Plan und die Auswertung dazu'],
+    ['daten', '🔄', 'Daten & Sync-Verlauf', 'Quellen, Sync-Verlauf und Datei-Diagnose'],
+    ['stats', '📈', 'Health-Statistiken', '2024 bis 2027 · Woche, Monat, Jahr'],
+    ['week', '🎯', 'Ziele · Diese Woche', 'Kalorienziel und Wochenwerte']
+  ]
+  const reports = [
+    ['heart_rate', '❤️', 'Herzfrequenz & HRV-Bericht', 'Ruhepuls, Belastung und HRV im Verlauf'],
+    ['sleep', '🌙', 'Schlafbericht', 'Dauer, Phasen und Erholung'],
+    ['spo2', '🫁', 'SpO₂-Bericht', 'Sauerstoffwerte im Verlauf'],
+    ['bp', '🩺', 'Blutdruck-Bericht', 'Systole, Diastole und Puls'],
+    ['skin_temp', '🌡️', 'Hauttemperatur-Bericht', 'Deine Werte gegen die 14-Tage-Basis'],
+    ['stress', '🧘', 'Stress & Emotion-Bericht', 'Belastung aus HRV und Ruhepuls'],
+    ['weight', '⚖️', 'Gewicht & Körpermessung', 'Verlauf, BMI und Körperwerte'],
+    ['illness', '📋', 'Krankentagebuch- / Arzt-Bericht', 'Symptome, Schmerz und Arztberichte'],
+    ['water', '💧', 'Wasser- & Stay-Fit-Ernährungsbericht', 'Hydration und Ernährung im Zeitraum']
+  ]
+  const card = (icon, title, sub, onClick) => <button key={title} type="button" className="hh-berichtcard" onClick={onClick}>
+    <span className="hh-berichtcard-ic" aria-hidden="true">{icon}</span>
+    <span className="hh-berichtcard-main"><b>{title}</b><small>{sub}</small></span>
+    <span className="hh-berichtcard-chev" aria-hidden="true">›</span>
+  </button>
+  return <>
+    <div className="hh-card-head">
+      <div className="hh-card-title"><h2>Berichte & Auswertungen</h2>
+        <div className="hh-sub">Alles an einem Ort: Einkaufsliste, KI-Plan, Sync-Protokoll und ein eigener Bericht je Gesundheitsbereich — mit Zeitraum, Kennzahlen und Einordnung.</div></div>
+    </div>
+    <div className="hh-berichte-grid">
+      {panels.map(([view, icon, title, sub]) => card(icon, title, sub, () => onOpenPanel(view)))}
+    </div>
+    <h3 className="hh-berichte-h">Gesundheits-Berichte</h3>
+    <div className="hh-berichte-grid">
+      {reports.map(([metric, icon, title, sub]) => card(icon, title, sub, () => onOpenReport(metric)))}
+    </div>
+  </>
+}
+
+/* The plain-language read on a report's numbers (Berichte detail): average with
+   a verdict band, trend between the period halves, span, and one practical tip.
+   Rule-based and offline-safe — it only ever reads the aggregated day rows. */
+function ReportAnalysis({ metricKey, overview, mode, today }) {
+  const meta = METRIC_META[metricKey]
+  if (!meta) return null
+  const range = mode === 'tag' ? { from: today, to: today }
+    : mode === 'monat' ? { from: `${today.slice(0, 7)}-01`, to: today }
+    : { from: `${today.slice(0, 4)}-01-01`, to: today }
+  const rows = (overview?.daily || []).filter(r => r.day >= range.from && r.day <= range.to)
+  let vals = rows.map(r => num(r[meta.col])).filter(v => v != null)
+  if (metricKey === 'stress' && !vals.length) {
+    vals = estimateStressSeries(rows.map(r => ({ day: r.day, hrv: r.hrv_avg ?? r.hrv, restingHr: r.resting_hr, hrAvg: r.hr_avg })))
+      .map(r => r.value).filter(v => v != null)
+  }
+  const fmtV = v => `${fmt(v, meta.digits || 0)}${meta.unit || ''}`
+  const tips = {
+    heart_rate: 'Ruhepuls und HRV reagieren am stärksten auf Schlaf und Erholungstage — plane harte Einheiten eher nach ruhigen Nächten.',
+    sleep: 'Feste Schlafenszeiten stabilisieren die Phasen am meisten; ein früheres Zubettgehen bringt meist sofort mehr Tiefschlaf.',
+    spo2: 'Kurze Bewegungspausen und freies Atmen halten den Wert stabil; bleibende tiefe Werte gehören ärztlich abgeklärt.',
+    bp: 'Miss möglichst immer zur gleichen Tageszeit und nach Ruhe, dann sind die Werte am besten vergleichbar.',
+    skin_temp: 'Entscheidend ist die Abweichung zu deiner eigenen 14-Tage-Basis, nicht der absolute Wert — Abweichungen kündigen oft Erkältungen an.',
+    stress: 'Pausen, Bewegung und Schlaf senken den Wert am zuverlässigsten; kleine Erholungseinheiten zwischendurch helfen mehr als ein freier Tag aus dem Nichts.',
+    weight: 'Der Wochentrend zählt, nicht der einzelne Tag: Schwankungen von einem Kilo sind meist Wasser und völlig normal.',
+    water: 'Trinke lieber gleichmäßig über den Tag verteilt, statt die Menge auf einmal nachzuholen.'
+  }
+  const lines = []
+  if (!vals.length) {
+    lines.push('Für diesen Zeitraum liegen noch keine Werte vor.')
+  } else {
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length
+    const verdicts = {
+      heart_rate: avg <= 60 ? 'ruhig und entspannt' : avg <= 78 ? 'im gesunden Mittelfeld' : avg <= 85 ? 'eher erhöht' : 'deutlich erhöht',
+      sleep: avg >= 420 ? 'im empfohlenen Bereich von 7 bis 9 Stunden' : avg >= 360 ? 'knapp unter der Empfehlung' : 'zu kurz für gute Erholung',
+      spo2: avg >= 95 ? 'optimal' : avg >= 90 ? 'normal' : 'niedrig, bitte weiter beobachten',
+      bp: avg < 120 ? 'optimal' : avg < 140 ? 'normal' : 'erhöht',
+      water: avg >= 2000 ? 'dein Tagesziel ist klar erreicht' : avg >= 1500 ? 'guter Bereich, knapp am üblichen Ziel' : 'unter der üblichen Empfehlung'
+    }
+    lines.push(`Dein Durchschnitt liegt bei ${fmtV(avg)}${verdicts[metricKey] ? ` — ${verdicts[metricKey]}` : ''}.`)
+    if (vals.length >= 6) {
+      const half = Math.floor(vals.length / 2) || 1
+      const first = vals.slice(0, half).reduce((a, b) => a + b, 0) / half
+      const second = vals.slice(half).reduce((a, b) => a + b, 0) / Math.max(1, vals.length - half)
+      const d = second - first
+      lines.push(Math.abs(d) < (meta.digits ? 0.6 : 2)
+        ? 'Der Verlauf bleibt über den Zeitraum stabil.'
+        : d > 0 ? `Zum Zeitraumende steigt der Wert um rund ${fmt(Math.abs(d), meta.digits || 0)}${meta.unit || ''} an.`
+        : `Zum Zeitraumende sinkt der Wert um rund ${fmt(Math.abs(d), meta.digits || 0)}${meta.unit || ''}.`)
+    }
+    lines.push(`Die Spanne reicht von ${fmtV(Math.min(...vals))} bis ${fmtV(Math.max(...vals))}.`)
+  }
+  if (tips[metricKey]) lines.push(tips[metricKey])
+  return <div className="hh-card hh-reportanalysis">
+    <h3>KI-Analyse & Bewertung</h3>
+    {lines.map((l, i) => <p key={i}>{l}</p>)}
+    <p className="hh-note">Automatische Einordnung deiner Werte — offline verfügbar, deine Rohdaten verlassen dafür das Gerät nicht.</p>
+  </div>
+}
+
+export function StatistikView({ today, onOpenMetric, onOpenOnboarding }) {
   const curYear = Number(today.slice(0, 4))
   const [year, setYear] = useState(curYear)
   const [period, setPeriod] = useState('jahr')
@@ -4049,13 +4155,14 @@ function BreathingExerciseManager({ today, onOpenBreathing }) {
   </>
 }
 
-function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onOpenEntry, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today }) {
+function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, coreUnit, goalForm, setGoalForm, onSaveGoals, busy, onSync, onOpenManual, onOpenEntry, onExport, breathDesign, onBreathDesign, onOpenBreathing, onOpenData, today, energy, initialSub }) {
   // A link from Settings can name the section: #/health-hub/account?sub=ki
   // (the four main tabs below; the old nine ids keep working as aliases).
   const [sub, setSub] = useState(() => {
     const m = /[?&]sub=([a-z]+)/.exec(typeof location !== 'undefined' ? location.hash : '')
     const id = m ? m[1] : ''
     const legacy = { ki: 'app', widgets: 'app', ernaehrung: 'health', einkauf: 'health', daten: 'health', studio: 'health', tagesablauf: 'aktivitaeten' }
+    if (initialSub && ['profil', 'app', 'health', 'aktivitaeten'].includes(initialSub)) return initialSub
     return ['profil', 'app', 'health', 'aktivitaeten'].includes(id) ? id : legacy[id] || 'profil'
   })
   const [showGuide, setShowGuide] = useState(false)
@@ -4197,7 +4304,6 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
 
       {sub === 'health' && <>
         <NutritionSettingsPanel day={today} />
-        <ShoppingList day={today} />
       <Card title="Kalender" sub="Dein Trainingsplan als .ics – für Apple Kalender, Outlook oder Google.">
         <div className="hh-row"><span>Trainingsfenster</span><span>{windowLabel(planWindow(coreS)) || '-'}</span></div>
         <div className="hh-actions">
@@ -4249,6 +4355,72 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
       </Card>
         <AtemStudio design={breathDesign} onDesign={onBreathDesign} />
         <BreathingExerciseManager today={today} onOpenBreathing={onOpenBreathing} />
+<Card title="Ziel" sub="Worauf das Kalorienziel aufbaut">
+        <div className="hh-seg" role="group" aria-label="Schwerpunkt">
+          {[['cut', 'Fett abbauen'], ['maintain', 'Erhalten'], ['bulk', 'Muskelaufbau']].map(([id, label]) =>
+            <button key={id} type="button" className={'hh-seg-btn' + (goalForm.focus === id ? ' on' : '')}
+              onClick={() => setGoalForm({ ...goalForm, focus: id })}>{label}</button>)}
+        </div>
+        <label className="hh-field"><span>Zielrate (kg pro Woche)</span>
+          <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="z. B. -0.5"
+            onChange={e => setGoalForm({ ...goalForm, targetRateKgWeek: e.target.value === '' ? null : Number(e.target.value) })} />
+        </label>
+        <label className="hh-field"><span>Eiweiß (g pro kg Körpergewicht)</span>
+          <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="1.7"
+            onChange={e => setGoalForm({ ...goalForm, proteinPerKg: e.target.value === '' ? null : Number(e.target.value) })} />
+        </label>
+        <label className="hh-field"><span>TDEE-Überschreibung (kcal, optional)</span>
+          <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leer lassen zum Berechnen"
+            onChange={e => setGoalForm({ ...goalForm, tdeeOverride: e.target.value === '' ? null : Number(e.target.value) })} />
+        </label>
+        <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
+          {busy === 'goals' ? 'Wird gespeichert…' : 'Ziel speichern'}
+        </button>
+      </Card>
+
+      <Card title="Körperdaten" sub="Die Mifflin-St-Jeor-Formel braucht sie. Ein Wert aus deinem openGym-Profil gewinnt.">
+        <div className="hh-seg" role="group" aria-label="Geschlecht">
+          {[['male', 'Männlich'], ['female', 'Weiblich'], ['other', 'Divers']].map(([id, label]) =>
+            <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
+              onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
+        </div>
+        <label className="hh-field"><span>Geburtsjahr</span>
+          <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="z. B. 1995"
+            onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
+        </label>
+        <label className="hh-field"><span>Größe (cm)</span>
+          <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
+            onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
+        </label>
+        <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
+          {busy === 'goals' ? 'Wird gespeichert…' : 'Körperdaten speichern'}
+        </button>
+      </Card>
+
+      <Card title="Modell" sub="Transparent statt Blackbox">
+        <div className="hh-breakdown">
+          <div><span>BMR</span><b>{fmt(energy?.bmr)} kcal</b></div>
+          <div><span>BMR-Untergrenze (TEF + NEAT)</span><b>{fmt(energy?.base)} kcal</b></div>
+          <div><span>Aktive Energie</span><b>{fmt(energy?.activeKcal)} kcal</b></div>
+          <div><span>Krafttraining dazu</span><b>{fmt(energy?.strengthKcal)} kcal</b></div>
+          <div><span>Genutzter TDEE</span><b>{fmt(energy?.tdee)} kcal</b></div>
+        </div>
+        {energy?.notes?.length > 0 && <ul className="hh-notes">{energy.notes.map(n => <li key={n}>{n}</li>)}</ul>}
+        {overview.adaptive
+          ? <div className="hh-callout">Gemessener TDEE aus den letzten {overview.adaptive.days} Tagen: <b>{fmt(overview.adaptive.tdee)} kcal</b> (Ø Aufnahme {fmt(overview.adaptive.avgIntake)}, Gewichtsänderung {overview.adaptive.deltaKg > 0 ? '+' : ''}{overview.adaptive.deltaKg} kg).</div>
+          : <div className="hh-callout muted">Der adaptive TDEE braucht mindestens 10 Tage Ernährung und 3 Wiegen in zwei Wochen. Er erscheint hier, sobald genug vorhanden ist.</div>}
+      </Card>
+
+      <Card title="This week">
+        <div className="hh-grid">
+          <Stat label="Target" value={fmt(target?.kcal)} unit=" kcal" />
+          <Stat label="Protein" value={fmt(target?.protein_g)} unit=" g" />
+          <Stat label="Carbs" value={fmt(target?.carbs_g)} unit=" g" />
+          <Stat label="Fat" value={fmt(target?.fat_g)} unit=" g" />
+          <Stat label="Projected rate" value={target?.rateKgWeek == null ? '-' : (target.rateKgWeek > 0 ? '+' : '') + target.rateKgWeek} unit=" kg/wk" />
+          <Stat label="Safety floor" value={fmt(target?.floor)} unit=" kcal" />
+        </div>
+      </Card>
       </>}
 
       {sub === 'aktivitaeten' && <DayflowPanel today={today} />}
@@ -4261,8 +4433,13 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   // A widget quick action (?action=add|scan) lands on Stay Fit, not on Today.
   const [widgetAction, setWidgetAction] = useState(() => widgetActionOfHash(typeof location !== 'undefined' ? location.hash : ''))
   const [tab, setTab] = useState(initialTab === 'account' ? 'account'
+    : initialTab === 'goal' ? 'account'
     : widgetAction ? 'stayfit'
-    : TABS.some(([id]) => id === initialTab) ? initialTab : 'today')
+    : TABS.some(([id]) => id === initialTab) ? initialTab
+    : (initialTab === 'kiplan' || initialTab === 'data' || initialTab === 'trends') ? 'berichte' : 'today')
+  const [berichteView, setBerichteView] = useState(
+    initialTab === 'kiplan' ? 'kiplan' : initialTab === 'data' ? 'daten' : initialTab === 'trends' ? 'stats' : null)
+  const [reportMode, setReportMode] = useState('tag')
   const [days, setDays] = useState(30)
   // Synchronously seeded from the last successful stand: opening the tab in a
   // dead zone shows values at once instead of "loading" until the fetch times out.
@@ -4454,12 +4631,12 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
       getJson(`activities?from=${addDays(today, -89)}&to=${today}`)
         .then(d => setActivities(d.activities || [])).catch(e => setError(e.message))
     }
-    if (tab === 'data' && (!runs || !files)) {
+    if (tab === 'berichte' && berichteView === 'daten' && (!runs || !files)) {
       Promise.all([getJson('sync-runs'), getJson('files')])
         .then(([r, f]) => { setRuns(r.runs || []); setFiles(f.files || []) })
         .catch(e => setError(e.message))
     }
-  }, [tab, today, activities, runs, files])
+  }, [tab, berichteView, today, activities, runs, files])
 
   const syncNow = async () => {
     setBusy('sync'); setError(''); setOfflineEmpty(false)
@@ -4637,7 +4814,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
 
   // A detail page is a full page of its own: the hub header, tabs and status
   // line step aside completely while one is open.
-  const detailOpen = tageszieleOpen || !!vitalView || !!selMetric || !!selActivity || !!entryTab || !!manualMetric
+  const detailOpen = tageszieleOpen || !!vitalView || !!selMetric || (tab === 'berichte' && !!berichteView) || !!selActivity || !!entryTab || !!manualMetric
   // Android/web back closes exactly one open layer at a time (topmost first):
   // entry forms, the breathing player, vital/Tagesziele details, metric pages,
   // then the activity detail. With nothing open the platform default applies
@@ -4657,6 +4834,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         [!!vitalView, () => setVitalView(null)],
         [!!tageszieleOpen, () => setTageszieleOpen(false)],
         [!!selMetric, () => setSelMetric(null)],
+        [tab === 'berichte' && !!berichteView, () => setBerichteView(null)],
         [selActivity != null, () => setSelActivity(null)]
       ]
       const hit = layers.find(([open]) => open)
@@ -4701,7 +4879,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     {tab === 'account' ? <KontoCenter overview={overview} status={status} error={error} refreshKey={breathKey} coreUser={coreUser} coreLang={coreLang} coreUnit={coreUnit}
       goalForm={goalForm} setGoalForm={setGoalForm} onSaveGoals={saveGoals} busy={busy} onSync={syncNow}
       onOpenManual={openManual} onOpenEntry={openEntry} onExport={exportData} breathDesign={breathDesign} onBreathDesign={changeBreathDesign}
-      onOpenBreathing={() => setTab('breathing')} onOpenData={() => setTab('data')} today={today} /> : <>
+      onOpenBreathing={() => setTab('breathing')} onOpenData={() => { setTab('berichte'); setBerichteView('daten') }} today={today} energy={energy} initialSub={initialTab === 'goal' ? 'health' : undefined} /> : <>
     {!detailOpen && <>
     <div className="hh-health-head">
       <div className="hh-titleblock">
@@ -4719,7 +4897,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           title="Sync jetzt ausführen">↻ Sync</button>
       </div>
     </div>
-    <Tabs value={tab} onChange={setTab} />
+    <Tabs value={tab} onChange={id => { setTab(id); if (id !== 'berichte') setBerichteView(null) }} />
     </>}
 
     {/* A section-level boundary: a bad render in one tab shows the fallback instead of
@@ -4812,107 +4990,43 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         even before/without an overview — offline it must never wait on the shell. */}
     {tab === 'stayfit' && <StayFitView day={effDay} onDay={d => setSelDay(d)} action={widgetAction} />}
 
-    {overview && tab === 'kiplan' && <OnboardingWizard onDone={load} />}
-
-    {overview && tab === 'trends' && <StatistikView today={today} onOpenMetric={m => { setSelMetric(m); setTab('today') }} onOpenOnboarding={() => setTab('kiplan')} />}
-
-    {overview && tab === 'breathing' && <BreathingHome refreshKey={breathKey} breathDesign={breathDesign} onBreathDesign={changeBreathDesign} onManual={openManual}
+{overview && tab === 'breathing' && <BreathingHome refreshKey={breathKey} breathDesign={breathDesign} onBreathDesign={changeBreathDesign} onManual={openManual}
       onStart={(exercise, minutes) => setPlayer({ exercise, minutes })} />}
 
-    {overview && tab === 'goal' && goalForm && <>
-      <Card title="Ziel" sub="Worauf das Kalorienziel aufbaut">
-        <div className="hh-seg" role="group" aria-label="Schwerpunkt">
-          {[['cut', 'Fett abbauen'], ['maintain', 'Erhalten'], ['bulk', 'Muskelaufbau']].map(([id, label]) =>
-            <button key={id} type="button" className={'hh-seg-btn' + (goalForm.focus === id ? ' on' : '')}
-              onClick={() => setGoalForm({ ...goalForm, focus: id })}>{label}</button>)}
+    {tab === 'berichte' && <>
+      {selMetric ? (overview ? <>
+        <div className="hh-reportbar" role="group" aria-label="Berichtszeitraum">
+          {[['tag', 'Täglich'], ['monat', 'Monatlich'], ['jahr', 'Jährlich']].map(([id, label]) =>
+            <button key={id} type="button" className={'hh-pill' + (reportMode === id ? ' on' : '')}
+              aria-pressed={reportMode === id} onClick={() => setReportMode(id)}>{label}</button>)}
         </div>
-        <label className="hh-field"><span>Zielrate (kg pro Woche)</span>
-          <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="z. B. -0.5"
-            onChange={e => setGoalForm({ ...goalForm, targetRateKgWeek: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>Eiweiß (g pro kg Körpergewicht)</span>
-          <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="1.7"
-            onChange={e => setGoalForm({ ...goalForm, proteinPerKg: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>TDEE-Überschreibung (kcal, optional)</span>
-          <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leer lassen zum Berechnen"
-            onChange={e => setGoalForm({ ...goalForm, tdeeOverride: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={saveGoals}>
-          {busy === 'goals' ? 'Wird gespeichert…' : 'Ziel speichern'}
-        </button>
-      </Card>
-
-      <Card title="Körperdaten" sub="Die Mifflin-St-Jeor-Formel braucht sie. Ein Wert aus deinem openGym-Profil gewinnt.">
-        <div className="hh-seg" role="group" aria-label="Geschlecht">
-          {[['male', 'Männlich'], ['female', 'Weiblich'], ['other', 'Divers']].map(([id, label]) =>
-            <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
-              onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
-        </div>
-        <label className="hh-field"><span>Geburtsjahr</span>
-          <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="z. B. 1995"
-            onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>Größe (cm)</span>
-          <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
-            onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={saveGoals}>
-          {busy === 'goals' ? 'Wird gespeichert…' : 'Körperdaten speichern'}
-        </button>
-      </Card>
-
-      <Card title="Modell" sub="Transparent statt Blackbox">
-        <div className="hh-breakdown">
-          <div><span>BMR</span><b>{fmt(energy?.bmr)} kcal</b></div>
-          <div><span>BMR-Untergrenze (TEF + NEAT)</span><b>{fmt(energy?.base)} kcal</b></div>
-          <div><span>Aktive Energie</span><b>{fmt(energy?.activeKcal)} kcal</b></div>
-          <div><span>Krafttraining dazu</span><b>{fmt(energy?.strengthKcal)} kcal</b></div>
-          <div><span>Genutzter TDEE</span><b>{fmt(energy?.tdee)} kcal</b></div>
-        </div>
-        {energy?.notes?.length > 0 && <ul className="hh-notes">{energy.notes.map(n => <li key={n}>{n}</li>)}</ul>}
-        {overview.adaptive
-          ? <div className="hh-callout">Gemessener TDEE aus den letzten {overview.adaptive.days} Tagen: <b>{fmt(overview.adaptive.tdee)} kcal</b> (Ø Aufnahme {fmt(overview.adaptive.avgIntake)}, Gewichtsänderung {overview.adaptive.deltaKg > 0 ? '+' : ''}{overview.adaptive.deltaKg} kg).</div>
-          : <div className="hh-callout muted">Der adaptive TDEE braucht mindestens 10 Tage Ernährung und 3 Wiegen in zwei Wochen. Er erscheint hier, sobald genug vorhanden ist.</div>}
-      </Card>
-
-      <Card title="This week">
-        <div className="hh-grid">
-          <Stat label="Target" value={fmt(target?.kcal)} unit=" kcal" />
-          <Stat label="Protein" value={fmt(target?.protein_g)} unit=" g" />
-          <Stat label="Carbs" value={fmt(target?.carbs_g)} unit=" g" />
-          <Stat label="Fat" value={fmt(target?.fat_g)} unit=" g" />
-          <Stat label="Projected rate" value={target?.rateKgWeek == null ? '-' : (target.rateKgWeek > 0 ? '+' : '') + target.rateKgWeek} unit=" kg/wk" />
-          <Stat label="Safety floor" value={fmt(target?.floor)} unit=" kcal" />
-        </div>
-      </Card>
-    </>}
-
-    {tab === 'activities' && <>
-      {selActivity != null && <ActivityDetail id={selActivity} onClose={() => setSelActivity(null)} />}
-      <Card title="Importierte Aktivitäten" sub="Aus Health-Sync-Dateien">
-        {!activities && <Empty>Lädt…</Empty>}
-        {activities && activities.length === 0 && <Empty>Noch keine Aktivitätsdateien importiert. Lege eine CSV-, FIT-, GPX-, TCX- oder KML-Datei in den Sync-Ordner.</Empty>}
-        {activities && activities.map(a => <button key={a.id} type="button" className="hh-act" onClick={() => setSelActivity(a.id)}>
-          <span className="hh-act-main">
-            <b>{a.activity || 'Aktivität'}</b>
-            <small>{dayLabel(String(a.start_at).slice(0, 10))} {timeLabel(a.start_at)}</small>
-          </span>
-          <span className="hh-act-side">
-            <b>{a.distance_m == null ? fmtClock(a.duration_s) : fmt(a.distance_m / 1000, 2) + ' km'}</b>
-            <small>{a.distance_m == null ? '' : fmtClock(a.duration_s)}{a.calories ? ` · ${fmt(a.calories)} kcal` : ''}</small>
-          </span>
-        </button>)}
-      </Card>
-      <Card title="Krafttraining" sub="Nur lesend, aus openGym, letzte 90 Tage">
-        {overview?.strength?.length ? overview.strength.slice(-20).reverse().map(s =>
-          <div key={s.id} className="hh-row"><span>{dayLabel(s.day)} · {s.name}</span><span>{fmtDur(s.durationMin)} · {s.sets} Sätze</span></div>)
-          : <Empty>Keine Krafttrainings-Einheiten in diesem Zeitraum.</Empty>}
-      </Card>
-    </>}
-
-    {tab === 'data' && <>
-      <Card title="Sources" sub="Where files are read from">
+        <MetricDetailPro key={selMetric + '-' + reportMode} metricKey={selMetric} overview={overview} today={effDay} refreshKey={breathKey}
+          initialMode={reportMode} hidePeriodBar
+          onBack={() => setSelMetric(null)} onSaveMeasureDays={saveMeasureDays} onManual={openManual} onOpenEntry={openEntry}
+          onStartPreset={startPreset} onReload={load} healthGoals={healthGoals} heightCm={goalForm?.heightCm} />
+        {selMetric !== 'illness' && <ReportAnalysis metricKey={selMetric} overview={overview} mode={reportMode} today={effDay} />}
+        {selMetric === 'water' && <StayFitView day={effDay} onDay={d => setSelDay(d)} action={widgetAction} />}
+      </> : <div className="hh-loading">Laden…</div>)
+        : berichteView ? <>
+          <div className="hh-detail-head">
+            <button type="button" className="hh-backpill" onClick={() => setBerichteView(null)}>‹ Zurück</button>
+            <h2>{BERICHTE_PANEL_TITLES[berichteView] || 'Berichte'}</h2>
+          </div>
+          {berichteView === 'kiplan' && overview && <OnboardingWizard onDone={load} />}
+          {berichteView === 'shopping' && <ShoppingList day={effDay} />}
+          {berichteView === 'stats' && <StatistikView today={today} onOpenMetric={m => setSelMetric(m)} onOpenOnboarding={() => setBerichteView('kiplan')} />}
+          {berichteView === 'week' && <Card title="This week">
+            <div className="hh-grid">
+              <Stat label="Target" value={fmt(target?.kcal)} unit=" kcal" />
+              <Stat label="Protein" value={fmt(target?.protein_g)} unit=" g" />
+              <Stat label="Carbs" value={fmt(target?.carbs_g)} unit=" g" />
+              <Stat label="Fat" value={fmt(target?.fat_g)} unit=" g" />
+              <Stat label="Projected rate" value={target?.rateKgWeek == null ? '-' : (target.rateKgWeek > 0 ? '+' : '') + target.rateKgWeek} unit=" kg/wk" />
+              <Stat label="Safety floor" value={fmt(target?.floor)} unit=" kcal" />
+            </div>
+          </Card>}
+          {berichteView === 'daten' && <>
+<Card title="Sources" sub="Where files are read from">
         {status?.sources?.map(s => <div key={s.id} className="hh-source">
           <div>
             <b>{s.name}</b>
@@ -4958,6 +5072,31 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
         <div className="hh-row"><span>Timezone</span><span>{status?.tz}</span></div>
         <div className="hh-row"><span>Background sync</span><span>{status?.scheduler?.on ? `every ${status.scheduler.minutes} min` : 'off'}</span></div>
         {status?.steps && <div className="hh-row"><span>Letzte Schritte</span><span>{fmt(status.steps.steps)} · {status.steps.source} · {timeLabel(status.steps.updatedAt || status.steps.sampleAt)}</span></div>}
+      </Card>
+          </>}
+        </> : <BerichteView onOpenPanel={setBerichteView} onOpenReport={k => { setReportMode('tag'); setSelMetric(k) }} />}
+    </>}
+
+{tab === 'activities' && <>
+      {selActivity != null && <ActivityDetail id={selActivity} onClose={() => setSelActivity(null)} />}
+      <Card title="Importierte Aktivitäten" sub="Aus Health-Sync-Dateien">
+        {!activities && <Empty>Lädt…</Empty>}
+        {activities && activities.length === 0 && <Empty>Noch keine Aktivitätsdateien importiert. Lege eine CSV-, FIT-, GPX-, TCX- oder KML-Datei in den Sync-Ordner.</Empty>}
+        {activities && activities.map(a => <button key={a.id} type="button" className="hh-act" onClick={() => setSelActivity(a.id)}>
+          <span className="hh-act-main">
+            <b>{a.activity || 'Aktivität'}</b>
+            <small>{dayLabel(String(a.start_at).slice(0, 10))} {timeLabel(a.start_at)}</small>
+          </span>
+          <span className="hh-act-side">
+            <b>{a.distance_m == null ? fmtClock(a.duration_s) : fmt(a.distance_m / 1000, 2) + ' km'}</b>
+            <small>{a.distance_m == null ? '' : fmtClock(a.duration_s)}{a.calories ? ` · ${fmt(a.calories)} kcal` : ''}</small>
+          </span>
+        </button>)}
+      </Card>
+      <Card title="Krafttraining" sub="Nur lesend, aus openGym, letzte 90 Tage">
+        {overview?.strength?.length ? overview.strength.slice(-20).reverse().map(s =>
+          <div key={s.id} className="hh-row"><span>{dayLabel(s.day)} · {s.name}</span><span>{fmtDur(s.durationMin)} · {s.sets} Sätze</span></div>)
+          : <Empty>Keine Krafttrainings-Einheiten in diesem Zeitraum.</Empty>}
       </Card>
     </>}
 
