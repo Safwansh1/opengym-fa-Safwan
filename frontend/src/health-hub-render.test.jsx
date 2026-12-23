@@ -58,6 +58,15 @@ const payload = url => {
       { id: 1, day: `${TODAY.slice(0, 4)}-01-15`, kind: 'Kopfschmerzen', symptoms: ['Kopfschmerzen'], notes: 'Leichter Druck an den Schläfen', pain: 4, duration_days: 1 }
     ]
   }
+  if (u.includes('sleep_segment')) return {
+    samples: [
+      { at: `${TODAY}T01:00:00.000Z`, value: 3, value2: 60 },
+      { at: `${TODAY}T02:00:00.000Z`, value: 1, value2: 30 },
+      { at: `${TODAY}T02:30:00.000Z`, value: 2, value2: 20 },
+      { at: `${TODAY}T02:50:00.000Z`, value: 0, value2: 5 },
+      { at: `${TODAY}T02:55:00.000Z`, value: 1, value2: 180 }
+    ]
+  }
   if (u.includes('/sync-runs')) return { runs: [] }
   if (u.includes('/files')) return { files: [] }
   if (u.includes('/avatar')) return { ok: true }
@@ -235,7 +244,8 @@ describe('Health Hub renders without the error boundary', () => {
       expect(host.querySelector('.hh-health-head')).toBeNull()
       expect(host.textContent).toContain('Schlafphasen der Nacht')
       expect(host.textContent).toContain('Tiefschlaf')
-      expect(host.textContent).toContain('1h 23m')
+      expect(host.textContent).toContain('1h 00m')
+      expect(host.querySelector('path[stroke="url(#hh-sleepgrad)"]')).toBeTruthy()
       expect(host.textContent).toContain('Infos zu: Schlaf')
       const week = [...host.querySelectorAll('button')].find(b => b.textContent === 'Woche')
       act(() => week.click())

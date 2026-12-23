@@ -417,6 +417,20 @@ function periodPoints(rows, col, mode, effDay) {
 
 const STAGE_COLORS = { 3: '#6366f1', 2: '#22d3ee', 1: '#a855f7', 0: '#fb923c' }
 const SLEEP_STAGE_Y = { 3: 118, 1: 84, 2: 52, 0: 18 }
+
+/* Catmull-Rom to Bezier smoothing: one soft continuous curve through the
+ * phase corners instead of separate floating segments. */
+function smoothSleepPath(pts) {
+  if (pts.length < 2) return ''
+  let d = `M${pts[0].x},${pts[0].y}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]
+    const c1x = (p1.x + (p2.x - p0.x) / 6).toFixed(1), c1y = (p1.y + (p2.y - p0.y) / 6).toFixed(1)
+    const c2x = (p2.x - (p3.x - p1.x) / 6).toFixed(1), c2y = (p2.y - (p3.y - p1.y) / 6).toFixed(1)
+    d += ` C${c1x},${c1y} ${c2x},${c2y} ${p2.x},${p2.y}`
+  }
+  return d
+}
 const fmtDurMin = min => (num(min) == null ? '-' : `${Math.floor(num(min) / 60)}h ${pad(Math.round(num(min) % 60))}m`)
 
 /* Sleep in full: the night as a coloured phase curve (Tag) and stacked phase
@@ -511,6 +525,15 @@ function SleepVitalDetail({ effDay, today, daily = [], onClose }) {
     let x = 6
     return segs.map(s => { const w = (num(s.value2) || 0) / total * 308; const o = { x0: x, x1: x + w }; x += w; return o })
   }, [segs])
+  const sleepPts = useMemo(() => {
+    const pts = []
+    segs.forEach((s, i) => {
+      const y = SLEEP_STAGE_Y[num(s.value)] ?? 68
+      pts.push({ x: segX[i].x0, y }, { x: segX[i].x1, y })
+    })
+    return pts
+  }, [segs, segX])
+  const sleepD = useMemo(() => smoothSleepPath(sleepPts), [sleepPts])
   const pickSeg = clientX => {
     const el = wrapRef.current
     if (!el || !segs.length) return
@@ -547,12 +570,22 @@ function SleepVitalDetail({ effDay, today, daily = [], onClose }) {
           onPointerMove={e => { if (e.buttons || e.pointerType === 'touch') pickSeg(e.clientX) }}
           onMouseMove={e => pickSeg(e.clientX)}>
           {segs.length >= 2 ? <svg className="hh-scrubchart" viewBox="0 0 320 130" preserveAspectRatio="none" role="img" aria-label="Schlafphasen">
-            {segs.map((s, i) => {
-              const y = SLEEP_STAGE_Y[num(s.value)] ?? 68
-              return <line key={i} x1={segX[i].x0} x2={segX[i].x1} y1={y} y2={y} stroke={STAGE_COLORS[num(s.value)] || '#a855f7'} strokeWidth="4" strokeLinecap="round" />
-            })}
-            {segs.map((s, i) => <circle key={`d${i}`} cx={segX[i].x0} cy={SLEEP_STAGE_Y[num(s.value)] ?? 68} r="3.5" fill={STAGE_COLORS[num(s.value)] || '#a855f7'} stroke="#0b0e14" strokeWidth="1.2" />)}
-            {actSeg && <line x1={(segX[active].x0 + segX[active].x1) / 2} x2={(segX[active].x0 + segX[active].x1) / 2} y1="8" y2="122" stroke="#a3e635" strokeWidth="1.6" strokeDasharray="3 3" />}
+            <defs>
+              <linearGradient id="hh-sleepgrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#fb923c" />
+                <stop offset="14%" stopColor="#fb923c" />
+                <stop offset="40%" stopColor="#22d3ee" />
+                <stop offset="65%" stopColor="#a855f7" />
+                <stop offset="91%" stopColor="#6366f1" />
+                <stop offset="100%" stopColor="#6366f1" />
+              </linearGradient>
+            </defs>
+            <path d={`${sleepD} L314,126 L6,126 Z`} fill="url(#hh-sleepgrad)" opacity="0.13" />
+            <path d={sleepD} fill="none" stroke="url(#hh-sleepgrad)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            {actSeg && <>
+              <line x1={(segX[active].x0 + segX[active].x1) / 2} x2={(segX[active].x0 + segX[active].x1) / 2} y1="8" y2="122" stroke="#a3e635" strokeWidth="1.6" strokeDasharray="3 3" />
+              <circle cx={(segX[active].x0 + segX[active].x1) / 2} cy={SLEEP_STAGE_Y[num(actSeg.value)] ?? 68} r="4.5" fill="#a3e635" stroke="#0b0e14" strokeWidth="1.5" />
+            </>}
           </svg> : <div className="hh-sleepfallback" aria-hidden="true">
             {rowPhases.filter(p => p.mins > 0).map(p => <span key={p.key} style={{ flexGrow: p.mins, background: p.color }} />)}
           </div>}
