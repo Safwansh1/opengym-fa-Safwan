@@ -187,7 +187,7 @@ function ChartCard({ icon, iconStyle, iconClassName, className = '', glow, title
   </section>
 }
 
-export default function TodayDash({ row, daily = [], effDay, today, weightNow, weightGoal, onOpenMetric, onOpenHeart, onOpenVital, onOpenChronicle, waterMl, waterGoalMl, onAddWater }) {
+export default function TodayDash({ row, daily = [], effDay, today, weightNow, weightGoal, onOpenMetric, onOpenHeart, onOpenVital, onOpenChronicle, waterMl, waterGoalMl, onAddWater, onRemoveWater, onOpenWaterDetail }) {
   const [hrMode, setHrMode] = useState('tag')
   const [spo2Mode, setSpo2Mode] = useState('tag')
   const [skinMode, setSkinMode] = useState('tag')
@@ -292,7 +292,7 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
       </span>
     </ChartCard>
 
-    <WaterGlass ml={waterMl} goalMl={waterGoalMl} onAdd={onAddWater} />
+    <WaterGlass ml={waterMl} goalMl={waterGoalMl} onAdd={onAddWater} onRemove={onRemoveWater} onOpenDetail={onOpenWaterDetail} />
 
     <div className="hh-dashpair">
     <section className="hh-dashcard hh-chronic-card">

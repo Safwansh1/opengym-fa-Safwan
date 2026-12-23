@@ -39,7 +39,7 @@ import WaterGlass from './WaterGlass.jsx'
 import MedicationsSection from './Medications.jsx'
 import TodayDash from './TodayDash.jsx'
 import { TageszieleCard, TageszieleDetail } from './Tagesziele.jsx'
-import { HeartEkgDetail, VitalDetail } from './VitalDetail.jsx'
+import { HeartEkgDetail, VitalDetail, WaterDetail } from './VitalDetail.jsx'
 import { OnboardingWizard, PrognosisCard } from './Onboarding.jsx'
 import './health-hub.css'
 
@@ -4490,17 +4490,28 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
   }
 
   const todayRow = overview?.daily?.find(d => d.day === effDay) || {}
-  // Water tapped today (optimistic until the pushed entry lands in the day row,
-  // then the row itself carries it and the max() below keeps counting once).
+  // Water tapped today as a signed delta (undo writes a compensating entry):
+  // shown optimistically until the pushed entries land in the day row, then the
+  // delta resets and the row itself carries the total.
   const waterGoalMl = num(healthGoals?.waterMl) || 2000
-  const waterMlShown = Math.max(num(todayRow.water_ml) || 0, waterAdd.day === effDay ? waterAdd.amount : 0)
-  const addWater = (amount, day = effDay) => {
-    if (day === effDay) setWaterAdd(prev => ({ day, amount: (prev.day === day ? prev.amount : 0) + amount }))
+  const waterDelta = waterAdd.day === effDay ? waterAdd.amount : 0
+  const waterMlShown = waterDelta < 0
+    ? Math.max(0, (num(todayRow.water_ml) || 0) + waterDelta)
+    : Math.max(num(todayRow.water_ml) || 0, waterDelta)
+  const stampWater = (signedAmount, day = effDay) => {
+    if (day === effDay) setWaterAdd(prev => ({ day, amount: (prev.day === day ? prev.amount : 0) + signedAmount }))
     const n = new Date()
     const p2 = v => String(v).padStart(2, '0')
-    saveManualEntry({ metric: 'water', value: amount, at: `${day}T${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}` })
-      .then(() => pushManualEntries()).then(() => load()).catch(() => {})
+    saveManualEntry({ metric: 'water', value: signedAmount, at: `${day}T${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}` })
+      .then(() => pushManualEntries()).catch(() => {})
+      .then(() => load()).catch(() => {})
+      // A landed undo is already inside the reloaded row; drop its delta so it
+      // does not subtract twice. Positive taps keep their running total (the
+      // max() above stays correct whether or not the row has caught up).
+      .finally(() => { if (signedAmount < 0 && day === effDay) setWaterAdd(prev => (prev.day === day ? { day: null, amount: 0 } : prev)) })
   }
+  const addWater = (amount, day = effDay) => stampWater(amount, day)
+  const removeWater = (amount, day = effDay) => stampWater(-amount, day)
   const rec = overview?.recoveryToday
   const energy = overview?.energy
   const target = overview?.target
@@ -4598,6 +4609,7 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
     {!overview && !detailOpen && !error && <div className="hh-loading">Gesundheitsdaten werden geladen…</div>}
 
     {overview && tab === 'today' && (vitalView === 'heart' ? <HeartEkgDetail effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
+      : vitalView === 'water' ? <WaterDetail effDay={effDay} today={today} daily={overview.daily || []} waterGoal={num(healthGoals?.waterMl) || 2000} onClose={() => setVitalView(null)} />
       : vitalView ? <VitalDetail metricKey={vitalView} effDay={effDay} today={today} daily={overview.daily || []} onClose={() => setVitalView(null)} />
       : tageszieleOpen ? <TageszieleDetail
         today={today} initialDay={effDay} daily={overview.daily || []}
@@ -4650,7 +4662,8 @@ export default function HealthHub({ initialTab, initialMetric, initialManual } =
           <TodayDash row={todayRow} daily={overview.daily || []} effDay={effDay} today={today}
             weightNow={todayRow.weight_kg ?? overview.weight?.kg} weightGoal={goalForm?.targetWeightKg}
             onOpenMetric={m => setSelMetric(m)} onOpenHeart={() => setVitalView('heart')} onOpenVital={k => setVitalView(k)} onOpenChronicle={() => setSelMetric('illness')}
-            waterMl={waterMlShown} waterGoalMl={waterGoalMl} onAddWater={addWater} />
+            waterMl={waterMlShown} waterGoalMl={waterGoalMl} onAddWater={addWater} onRemoveWater={removeWater}
+            onOpenWaterDetail={() => setVitalView('water')} />
           {!todayRow.day && <div className="hh-note">Noch keine Health-Daten für den {dayLabel(effDay)}. Wähle oben ein anderes Datum oder synchronisiere deine Daten.</div>}
         </>}
 

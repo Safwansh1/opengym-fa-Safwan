@@ -292,6 +292,28 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).toContain('2 / 8 Gläser')
   })
 
+  it('water minis undo a glass and the card opens the hydration detail', async () => {
+    localStorage.clear()
+    const host = await render(<HealthHub initialTab="today" />)
+    const glass = host.querySelector('.hh-water-glassbtn')
+    await act(async () => { glass.click() })
+    expect(host.textContent).toContain('1 / 8 Gläser')
+    const mini = host.querySelector('button[aria-label="250 ml abziehen"]')
+    expect(mini).toBeTruthy()
+    await act(async () => { mini.click() })
+    expect(host.textContent).toContain('0 / 8 Gläser')
+    // A tap on the free card area (title) opens the full-page hydration detail.
+    const title = host.querySelector('.hh-water-title')
+    act(() => { title.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+    await act(async () => {})
+    expect(host.textContent).toContain('Wasser · Hydration')
+    expect(host.textContent).toContain('DURCHSCHNITT')
+    expect(host.querySelector('.hh-health-head')).toBeNull()
+    act(() => { [...host.querySelectorAll('button')].find(b => b.textContent.includes('Zurück')).click() })
+    await act(async () => {})
+    expect(host.textContent).toContain('Gesundes Leben · Tagesziele')
+  })
+
   it('Stay Fit renders completely offline instead of hanging on the loading line', async () => {
     localStorage.clear()
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))

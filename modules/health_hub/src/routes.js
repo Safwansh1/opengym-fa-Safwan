@@ -113,7 +113,7 @@ const MANUAL_METRICS = {
   glucose: { unit: 'mmol/L', min: 1, max: 40 },
   kcal_in: { unit: 'kcal', min: 1, max: 10000 },
   respiration: { unit: '/min', min: 2, max: 60 },
-  water: { unit: 'ml', min: 1, max: 10000 },
+  water: { unit: 'ml', min: -10000, max: 10000 }, // negative entries undo a mis-tapped glass
   resting_hr: { unit: 'bpm', min: 20, max: 220 },
   heart_rate: { unit: 'bpm', min: 20, max: 240 }
 }

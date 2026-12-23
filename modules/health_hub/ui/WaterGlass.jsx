@@ -7,14 +7,15 @@ import './WaterGlass.css'
 
 const fmtN = v => Number(v || 0).toLocaleString()
 
-export default function WaterGlass({ ml = 0, goalMl = 2000, onAdd }) {
+export default function WaterGlass({ ml = 0, goalMl = 2000, onAdd, onRemove, onOpenDetail }) {
   const gid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const goal = Number(goalMl) > 0 ? Number(goalMl) : 2000
   const amount = Math.max(0, Number(ml) || 0)
   const pct = Math.min(1, amount / goal)
   const glasses = Math.max(1, Math.round(goal / 250))
   const filled = Math.min(glasses, Math.floor(amount / 250))
-  return <section className="hh-watercard" id="hh-water-card" aria-label="Wasser trinken">
+  return <section className="hh-watercard" id="hh-water-card" aria-label="Wasser trinken"
+    onClick={e => { if (!e.target.closest('button')) onOpenDetail?.() }}>
     <div className="hh-water-head">
       <span className="hh-water-title"><span aria-hidden="true">💧</span>Wasser</span>
       <span className="hh-water-count">{fmtN(amount)} ml · {filled} / {glasses} Gläser</span>
@@ -46,8 +47,11 @@ export default function WaterGlass({ ml = 0, goalMl = 2000, onAdd }) {
         <span className="hh-watertankpct">{Math.round(pct * 100)}%</span>
       </div>
     </div>
-    <div className="hh-water-minis" aria-hidden="true">
-      {Array.from({ length: glasses }, (_, i) => <span key={i} className={'hh-water-mini' + (i < filled ? ' filled' : '')} />)}
+    <div className="hh-water-minis">
+      {Array.from({ length: glasses }, (_, i) => i < filled
+        ? <button key={i} type="button" className="hh-water-mini filled" onClick={() => onRemove?.(250)}
+            aria-label="250 ml abziehen" title="-250 ml" />
+        : <span key={i} className="hh-water-mini" aria-hidden="true" />)}
     </div>
   </section>
 }

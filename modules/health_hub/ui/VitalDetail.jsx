@@ -35,11 +35,11 @@ async function loadLocalSamples() {
 
 /* One scrubbable chart: line or bars, dashed lime guide line following the
  * pointer/finger, the active point highlighted, live info line above it. */
-export function ScrubChart({ points, type = 'line', color = '#fb4d6d', activeColor = '#a3e635', formatValue, liveInfo, xTicks, height = 170 }) {
+export function ScrubChart({ points, type = 'line', color = '#fb4d6d', activeColor = '#a3e635', formatValue, liveInfo, xTicks, initialIdx = null, height = 170 }) {
   const ref = useRef(null)
   const [idx, setIdx] = useState(null)
   const vals = (points || []).filter(p => num(p.value) != null)
-  useEffect(() => { setIdx(vals.length ? vals.length - 1 : null) }, [points])
+  useEffect(() => { setIdx(vals.length ? Math.max(0, Math.min(vals.length - 1, initialIdx ?? vals.length - 1)) : null) }, [points])
   if (!vals.length) return <div className="hh-empty-chart">Keine Daten in diesem Zeitraum</div>
   const W = 320, H = height, P = { l: 34, r: 8, t: 12, b: 24 }
   const lo = Math.min(...vals.map(p => p.value)), hi = Math.max(...vals.map(p => p.value))
@@ -743,5 +743,129 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose }) {
       <h3>Infos zu: {cfg.fullTitle}</h3>
       <p>{cfg.info}</p>
     </div>
+  </section>
+}
+
+/* Wasser · Hydration: the water card's own page — cumulative day curve, daily
+ * bars for week and month, monthly averages with the_Jahresübersicht_ (Jan–Dec)
+ * highlights and grid for the year. */
+export function WaterDetail({ effDay, today, daily = [], waterGoal = 2000, onClose }) {
+  const [mode, setMode] = useState('tag')
+  const [intraday, setIntraday] = useState([])
+  const goal = Number(waterGoal) > 0 ? Number(waterGoal) : 2000
+
+  useEffect(() => {
+    if (mode !== 'tag') return
+    let alive = true
+    ;(async () => {
+      let entries = []
+      try {
+        const d = await getJson(`day-samples?day=${effDay}&metric=water`)
+        entries = (d.samples || []).map(s => ({ at: s.at, value: num(s.value) || 0 }))
+      } catch { /* local fallback below */ }
+      if (!entries.length) {
+        try {
+          const samples = await loadLocalSamples()
+          entries = localDaySamples(samples, effDay, 'water').map(p => ({ at: p.at, value: num(p.value) || 0 }))
+        } catch { /* cumulative stays empty */ }
+      }
+      if (!alive) return
+      entries.sort((a, b) => new Date(a.at) - new Date(b.at))
+      let cum = 0
+      const byHour = new Array(24).fill(0)
+      for (const e of entries) byHour[new Date(e.at).getHours()] += e.value
+      setIntraday(byHour.map((v, h) => { cum += v; return { label: `${pad(h)}:00`, value: cum } }))
+    })()
+    return () => { alive = false }
+  }, [mode, effDay])
+
+  const points = useMemo(() => {
+    if (mode === 'tag') {
+      const total = intraday.length ? intraday[intraday.length - 1].value : 0
+      return intraday.map(p => ({ ...p, min: 0, max: total }))
+    }
+    if (mode === 'woche') {
+      const from = mondayOfDay(effDay)
+      return Array.from({ length: 7 }, (_, i) => {
+        const day = addDaysIso(from, i)
+        const r = daily.find(x => x.day === day)
+        return { label: WD[i], day, value: r ? num(r.water_ml) || 0 : 0 }
+      })
+    }
+    if (mode === 'monat') {
+      const dim = new Date(Date.UTC(Number(effDay.slice(0, 4)), Number(effDay.slice(5, 7)), 0)).getUTCDate()
+      return Array.from({ length: dim }, (_, i) => {
+        const day = `${effDay.slice(0, 7)}-${pad(i + 1)}`
+        const r = daily.find(x => x.day === day)
+        return { label: `${i + 1}.`, day, value: r ? num(r.water_ml) || 0 : 0 }
+      })
+    }
+    const base = new Date(effDay.slice(0, 8) + '01T12:00:00Z')
+    return Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - (11 - i), 1))
+      const key = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`
+      const rows = daily.filter(r => r.day.startsWith(key) && num(r.water_ml) != null)
+      const avg = rows.length ? rows.reduce((a, r) => a + num(r.water_ml), 0) / rows.length : null
+      return { label: MONTHS[d.getUTCMonth()], value: avg, min: rows.length ? Math.min(...rows.map(r => num(r.water_ml))) : null, max: rows.length ? Math.max(...rows.map(r => num(r.water_ml))) : null }
+    }).filter(p => p.value != null)
+  }, [mode, intraday, daily, effDay])
+
+  const stats = useMemo(() => {
+    const vals = points.map(p => p.value).filter(v => v != null)
+    if (!vals.length) return { avg: null, min: null, max: null }
+    return {
+      avg: vals.reduce((a, b) => a + b, 0) / vals.length,
+      min: Math.min(...vals), max: Math.max(...vals)
+    }
+  }, [points])
+
+  const initialIdx = mode === 'tag' ? points.length - 1
+    : mode === 'woche' ? Math.max(0, points.findIndex(p => p.day === effDay))
+    : mode === 'monat' ? Math.max(0, points.findIndex(p => p.day === effDay))
+    : Math.max(0, points.findIndex(p => p.label === MONTHS[Number(effDay.slice(5, 7)) - 1]))
+
+  const monthAvgs = mode === 'jahr' ? points.map(p => ({ label: p.label, value: p.value })) : []
+  const lowMonth = monthAvgs.length ? monthAvgs.reduce((a, p) => (p.value < a.value ? p : a), monthAvgs[0]) : null
+  const highMonth = monthAvgs.length ? monthAvgs.reduce((a, p) => (p.value > a.value ? p : a), monthAvgs[0]) : null
+  const chartTitle = mode === 'tag' ? 'Tagesverlauf (kumulativ)'
+    : mode === 'woche' ? 'Diese Woche'
+    : mode === 'monat' ? `${new Date(effDay.slice(0, 7) + '-01T12:00:00').toLocaleDateString([], { month: 'long', year: 'numeric' })}`
+    : 'Letzte 12 Monate'
+
+  return <section className="hh-ekg" aria-label="Wasser Hydration">
+    <DetailHead icon="💧" title="Wasser · Hydration" sub="Automatischer Zeitraum" onClose={onClose} />
+    <PeriodBar mode={mode} setMode={setMode} />
+    <KpiCards avgLabel="DURCHSCHNITT" avgValue={stats.avg == null ? '-' : `${fmt(Math.round(stats.avg))} ml`}
+      min={stats.min == null ? '-' : fmt(Math.round(stats.min))} max={stats.max == null ? '-' : fmt(Math.round(stats.max))} unit="ml" />
+    <div className="hh-card hh-vitalchart">
+      <div className="hh-card-head">
+        <div className="hh-card-title"><h2>{chartTitle}</h2></div>
+        <div className="hh-card-right"><span className="hh-tzbadgepill">{mode === 'tag' ? '24h' : mode === 'woche' ? '7 Tage' : mode === 'monat' ? `${points.length} Tage` : '12M'}</span></div>
+      </div>
+      <ScrubChart points={points} type="bars" color="#38bdf8" initialIdx={initialIdx}
+        formatValue={v => `${fmt(Math.round(v))}`}
+        xTicks={mode === 'tag' ? [0, 6, 12, 18, 23] : undefined}
+        liveInfo={p => ({
+          left: p.label,
+          center: `${fmt(Math.round(p.value))} ml`,
+          right: `Min ${fmt(Math.round(p.min ?? p.value))} · Max ${fmt(Math.round(p.max ?? p.value))}`
+        })} />
+    </div>
+    <p className="hh-note">Ziehe über den Chart, um Uhrzeit/Tag, Wert sowie Min/Max-Bereich zu prüfen.</p>
+    {mode === 'jahr' && <div className="hh-card hh-yeargrid-wrap">
+      <h3>Jahresübersicht (Jan–Dez)</h3>
+      {monthAvgs.length ? <>
+        <div className="hh-year-hl">
+          <div className="hh-year-hlcard"><span>Niedrigster Monat</span><b>{lowMonth.label}: {fmt(Math.round(lowMonth.value))} ml</b></div>
+          <div className="hh-year-hlcard hi"><span>Höchster Monat</span><b>{highMonth.label}: {fmt(Math.round(highMonth.value))} ml</b></div>
+        </div>
+        <div className="hh-yeargrid">
+          {MONTHS.map(label => {
+            const p = monthAvgs.find(x => x.label === label)
+            return <div key={label} className="hh-yearcell"><span>{label}</span><b>{p ? fmt(Math.round(p.value)) : '-'}</b></div>
+          })}
+        </div>
+      </> : <p className="hh-note">Keine Monatsdaten in diesem Jahr.</p>}
+    </div>}
   </section>
 }
