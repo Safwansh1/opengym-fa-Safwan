@@ -12,6 +12,7 @@ import { STAYFIT_LOCAL_FILE, cleanStayFitLocal, illnessInRange } from '../../../
 import { localDaySamples, sleepDurationScore } from '../../../frontend/src/lib/health-local.js'
 import { WeekCheckStrip } from './VitalDetail.jsx'
 import { isoOf } from '../../../frontend/src/lib/format.js'
+import { estimateStressSeries, stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 import WaterGlass from './WaterGlass.jsx'
 
 const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
@@ -197,6 +198,8 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
   const spo2Day = useIntraday('spo2', effDay)
   const skinDay = useIntraday('skin_temp', effDay)
   const bpDay = useIntraday('bp_sys', effDay)
+  const stressDay = useIntraday('stress', effDay)
+  const [stressMode, setStressMode] = useState('tag')
   const [segs, setSegs] = useState([])
   const [chronic, setChronic] = useState(null)
   useEffect(() => {
@@ -225,6 +228,18 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
   const spo2Points = pick(spo2Mode, spo2Day, 'spo2_avg')
   const skinPoints = pick(skinMode, skinDay, 'skin_temp_c')
 
+  // Latest known reading per metric: the card never shows '-' while an earlier
+  // day (or today's local samples) already measured it.
+  const latestOf = col => {
+    const r = [...daily].reverse().find(x => x.day <= effDay && num(x[col]) != null)
+    return r ? num(r[col]) : null
+  }
+  const spo2Value = num(row.spo2_avg) ?? latestOf('spo2_avg')
+  const skinValue = num(row.skin_temp_c) ?? latestOf('skin_temp_c')
+  const stressEst = estimateStressSeries(daily.map(r => ({ day: r.day, hrv: r.hrv_avg ?? r.hrv, restingHr: r.resting_hr, hrAvg: r.hr_avg })))
+    .find(r => r.day === effDay)?.value
+  const stressValue = num(row.stress_avg) ?? stressEst ?? null
+  const stressPoints = pick(stressMode, stressDay, 'stress_avg')
   const skinPrior = daily.filter(d => d.day < effDay && num(d.skin_temp_c) != null).slice(-14)
   const skinBase = skinPrior.length ? skinPrior.reduce((a, d) => a + num(d.skin_temp_c), 0) / skinPrior.length : null
   const skinDev = num(row?.skin_temp_c) != null && skinBase != null ? num(row.skin_temp_c) - skinBase : null
@@ -328,8 +343,8 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     </ChartCard>
 
     <ChartCard icon="🩸" glow="rgba(248,113,133,.8)" title="SpO₂ & Vital"
-      value={num(row.spo2_avg) == null ? '-' : fmt(row.spo2_avg)} unit="%"
-      sub={num(row.spo2_avg) == null ? '-' : `${num(row.spo2_avg) >= 95 ? 'Optimal' : num(row.spo2_avg) >= 90 ? 'Normal' : 'Niedrig'} · 95–100%`}
+      value={spo2Value == null ? '-' : fmt(spo2Value)} unit="%"
+      sub={spo2Value == null ? '-' : `${spo2Value >= 95 ? 'Optimal' : spo2Value >= 90 ? 'Normal' : 'Niedrig'} · 95–100%`}
       subTone="ok"
       onClick={() => (onOpenVital ? onOpenVital('spo2') : onOpenMetric('spo2'))}
       pills={<PeriodPills mode={spo2Mode} setMode={setSpo2Mode} />}>
@@ -347,13 +362,26 @@ export default function TodayDash({ row, daily = [], effDay, today, weightNow, w
     </ChartCard>
 
     <ChartCard icon="🌡️" glow="rgba(56,189,248,.8)" title="Hauttemperatur"
-      value={num(row.skin_temp_c) == null ? '-' : fmt(row.skin_temp_c, 1)} unit="°C"
+      value={skinValue == null ? '-' : fmt(skinValue, 1)} unit="°C"
       sub={skinDev == null ? 'Basis in den Details' : `${skinDev >= 0 ? '+' : ''}${fmt(skinDev, 1).replace('.', ',')} °C zur 14-Tage-Basis`}
       onClick={() => (onOpenVital ? onOpenVital('skin') : onOpenMetric('skin_temp'))}
       pills={<PeriodPills mode={skinMode} setMode={setSkinMode} />}>
       <DashLine points={skinPoints} from="#38bdf8" to="#2dd4bf" gid="skin" />
     </ChartCard>
 
+
+    <ChartCard icon="🪷" glow="rgba(45,212,191,.8)" title="Stress & Emotion"
+      value={stressValue == null ? '-' : fmt(Math.round(stressValue))} unit=""
+      sub={stressValue == null ? 'Nicht gemessen' : stressBand(stressValue)}
+      subTone={stressValue != null && stressValue < 50 ? 'ok' : undefined}
+      onClick={() => (onOpenVital ? onOpenVital('stress') : onOpenMetric('stress'))}
+      pills={<PeriodPills mode={stressMode} setMode={setStressMode} />}>
+      <span className="hh-stressscale" aria-hidden="true">
+        <span className="hh-stressmark2" style={{ left: `${stressValue == null ? 0 : Math.max(0, Math.min(100, stressValue))}%` }} />
+      </span>
+      {row.emotion && <span className="hh-dash-sub">Emotion: {row.emotion}</span>}
+      <DashLine points={stressPoints} from="#34d399" to="#f87171" gid="stress" />
+    </ChartCard>
 
   </div>
 }

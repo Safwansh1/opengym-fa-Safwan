@@ -156,6 +156,15 @@ export function buildLocalOverview(store, { from, to } = {}) {
       else b.awake += v
       continue
     }
+    if (s.metric === 'skin_temp') {
+      // A skin-temperature record spans the night: it belongs to its wake day.
+      const endT = Date.parse(s.end_at || '')
+      const atMs = Number.isFinite(endT) && endT > startMs(s) ? endT : startMs(s)
+      const b = bucket(isoOf(new Date(atMs)))
+      const v = num(s.value)
+      if (v != null) b.skin.push(v)
+      continue
+    }
     const b = bucket(isoOf(at))
     const v = num(s.value)
     if (v == null) continue
@@ -166,7 +175,6 @@ export function buildLocalOverview(store, { from, to } = {}) {
     } else if (s.metric === 'water') b.water += v
     else if (s.metric === 'heart_rate') b.hr.push(v)
     else if (s.metric === 'spo2') b.spo2.push(v)
-    else if (s.metric === 'skin_temp') b.skin.push(v)
     else if (s.metric === 'weight') b.weights.push([startMs(s), v])
   }
   const daily = [...byDay.values()]

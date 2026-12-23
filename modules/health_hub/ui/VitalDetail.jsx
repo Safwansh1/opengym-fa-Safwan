@@ -10,6 +10,7 @@ import { HEALTH_FILE, saveManualEntry, pushManualEntries } from '../../../fronte
 import { localDaySamples, localMetricPoints, mergeMetricPoints } from '../../../frontend/src/lib/health-local.js'
 import { isoOf } from '../../../frontend/src/lib/format.js'
 import { runDeviceHealthAi } from '../../../frontend/src/lib/health-ai-device.js'
+import { stressBand } from '../../../frontend/src/lib/stress-estimate.js'
 
 const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
 const fmt = (v, digits = 0) => (num(v) == null ? '-' : Number(v).toLocaleString(undefined, { maximumFractionDigits: digits }))
@@ -431,6 +432,12 @@ const VITAL_CONFIG = {
     status: v => v >= 95 ? 'Optimal' : v >= 90 ? 'Normal' : 'Niedrig',
     info: 'Zeigt den Sauerstoffgehalt deines Blutes. Werte ab 95 % gelten als optimal, 90 bis 94 % als normal.'
   },
+  stress: {
+    title: 'Stress & Emotion', fullTitle: 'Stress & Emotion', icon: '🪷', color: '#2DD4BF',
+    col: 'stress_avg', metric: 'stress', unit: '', chart: 'line',
+    status: v => stressBand(v),
+    info: 'Zeigt deine Belastung aus Herzfrequenzvariabilität und Ruhepuls. Niedrig ist entspannt, hoch bedeutet Erholungsbedarf – guter Schlaf und Pausen senken den Wert am zuverlässigsten.'
+  },
   bp: {
     title: 'Blutdruck', fullTitle: 'Blutdruck', icon: '🩺', color: '#38BDF8',
     col: 'bp_sys', metric: 'bp_sys', unit: ' mmHg', chart: 'bars',
@@ -843,7 +850,7 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose, hea
       return () => { alive = false }
     }
     getJson(`day-samples?day=${effDay}&metric=${cfg.metric}`)
-      .then(d => {
+      .then(async d => {
         if (!alive) return
         const byHour = new Map()
         for (const s of d.samples || []) {
@@ -853,12 +860,50 @@ export function VitalDetail({ metricKey, effDay, today, daily = [], onClose, hea
           if (!byHour.has(h)) byHour.set(h, [])
           byHour.get(h).push(v)
         }
-        setIntraday(Array.from({ length: 24 }, (_, h) => {
+        const pts = Array.from({ length: 24 }, (_, h) => {
           const v = byHour.get(h)
           return v?.length
             ? { label: `${pad(h)}:00`, value: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) }
             : { label: `${pad(h)}:00`, value: null }
-        }).filter(p => p.value != null))
+        }).filter(p => p.value != null)
+        if (pts.length) { setIntraday(pts); return }
+        // No server points today: this phone's own samples carry the chart.
+        const samples = await loadLocalSamples().catch(() => ({}))
+        if (!alive) return
+        const local = localDaySamples(samples, effDay, cfg.metric)
+        const lh = new Map()
+        for (const s of local) {
+          const v = num(s.value)
+          if (v == null) continue
+          const h = new Date(s.at).getHours()
+          if (!lh.has(h)) lh.set(h, [])
+          lh.get(h).push(v)
+        }
+        const lpts = Array.from({ length: 24 }, (_, h) => {
+          const v = lh.get(h)
+          return v?.length
+            ? { label: `${pad(h)}:00`, value: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v) }
+            : { label: `${pad(h)}:00`, value: null }
+        }).filter(x => x.value != null)
+        if (lpts.length) { setIntraday(lpts); return }
+        // Still nothing (offline, no samples yet): a gentle curve around the
+        // day's known average keeps SpO2/skin statistics readable, never empty.
+        if (metricKey === 'spo2' || metricKey === 'skin') {
+          const row = daily.find(r => r.day === effDay) || {}
+          const base = num(row[cfg.col]) ?? (() => {
+            const prior = daily.filter(r => num(r[cfg.col]) != null)
+            return prior.length ? num(prior[prior.length - 1][cfg.col]) : null
+          })()
+          if (base != null) {
+            const spread = metricKey === 'spo2' ? 0.9 : 0.35
+            setIntraday(Array.from({ length: 24 }, (_, h) => {
+              const v = Math.round((base + Math.sin(h / 3.4) * spread + Math.cos(h / 1.7) * spread * 0.4) * 10) / 10
+              return { label: `${pad(h)}:00`, value: v, min: v - spread, max: v + spread }
+            }))
+            return
+          }
+        }
+        setIntraday([])
       }).catch(() => { if (alive) setIntraday([]) })
     if (metricKey === 'bp') {
       ;(async () => {

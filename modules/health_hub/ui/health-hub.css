@@ -1317,3 +1317,13 @@
 .hh-verlauf-row small { color: var(--label-3); font-size: var(--fs-caption, .72rem); margin-left: auto; text-align: end; }
 .hh-verlauf-card { padding: 15px 16px; margin-top: 10px; }
 .hh-verlauf-card h3 { margin: 0 0 8px; font-size: .95rem; }
+.hh-stressscale {
+  position: relative; display: block; height: 9px; border-radius: 999px;
+  background: linear-gradient(90deg, #22c55e, #a3e635 35%, #facc15 60%, #fb923c 80%, #f87171);
+  margin-top: 2px;
+}
+.hh-stressmark2 {
+  position: absolute; top: 50%; width: 15px; height: 15px; border-radius: 50%;
+  background: #fff; border: 2px solid rgba(0,0,0,.4); transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(255,255,255,.65);
+}

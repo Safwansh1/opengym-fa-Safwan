@@ -437,7 +437,7 @@ describe('Health Hub renders without the error boundary', () => {
       expect(host.textContent).toContain('Tippe auf Mitte für Monats-Übersicht')
       expect(host.querySelector('.hh-hero-subtiles')).toBeNull()
       // The dashboard grid under the card carries the new vital cards.
-      for (const label of ['Herzfrequenz', 'SpO₂ & Vital', 'Blutdruck', 'Hauttemperatur', 'Gewicht & Waage']) {
+      for (const label of ['Herzfrequenz', 'SpO₂ & Vital', 'Blutdruck', 'Hauttemperatur', 'Gewicht & Waage', 'Stress & Emotion']) {
         expect(host.textContent).toContain(label)
       }
       expect(host.querySelectorAll('.hh-dashcard').length).toBeGreaterThanOrEqual(7)
