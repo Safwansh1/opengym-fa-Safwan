@@ -132,9 +132,10 @@ describe('Health Hub renders without the error boundary', () => {
     const host = await render(<HealthHub initialTab="account" />)
     const tabs = [...host.querySelectorAll('[role="tab"]')].map(b => b.textContent)
     expect(tabs).toEqual(['Profil & Körperdaten', 'App-Einstellungen', '🥗 Health-Einstellungen', '🏃 Aktivitäten-Einstellungen'])
-    // Profil tab: avatar on top, Profil + Körperdaten cards in the 2-col grid.
+    // Profil tab: avatar on top, Profil card in the grid; the Körpersdaten/Ziele
+    // section now lives in Konto -> Health-Einstellungen.
     expect(host.querySelector('.hh-konto-grid')).toBeTruthy()
-    expect(host.textContent).toContain('Körperdaten & Ziele')
+    expect(host.textContent).not.toContain('Körperdaten & Ziele')
     const clickTab = async label => {
       const tab = [...host.querySelectorAll('[role="tab"]')].find(b => b.textContent.includes(label))
       expect(tab, label).toBeTruthy()
@@ -146,11 +147,21 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).toContain('KI-Einstellungen')
     expect(host.textContent).toContain('Persönlicher API-Schlüssel')
     expect(host.textContent).toContain('Server-URL')
-    // Health tab: Ernährung, Einkaufsliste, Kalender/Sync and the Atem-Studio.
+    // Health tab: Ernährung, Kalender/Sync and the Atem-Studio, plus the complete
+    // Ziel section (Kalorienziel, Zielrate, Eiweiß, Körpersdaten, Modell, This week).
     await clickTab('Health-Einstellungen')
     expect(host.textContent).toContain('Ernährungseinstellung')
     expect(host.textContent).toContain('Kalenderdatei (.ics) exportieren')
     expect(host.textContent).toContain('Atem-Studio')
+    expect(host.textContent).toContain('Ziel')
+    expect(host.textContent).toContain('Zielrate (kg pro Woche)')
+    expect(host.textContent).toContain('Eiweiß (g pro kg Körpergewicht)')
+    expect(host.textContent).toContain('TDEE-Überschreibung (kcal, optional)')
+    expect(host.textContent).toContain('Aktuelles Gewicht')
+    expect(host.textContent).toContain('Zielgewicht (kg)')
+    expect(host.textContent).toContain('Körperdaten')
+    expect(host.textContent).toContain('Modell')
+    expect(host.textContent).toContain('This week')
     // Aktivitäten tab: the complete Tagesablauf & Kalender panel.
     await clickTab('Aktivitäten-Einstellungen')
     expect(host.textContent).toContain('Beruf & Arbeitszeiten')

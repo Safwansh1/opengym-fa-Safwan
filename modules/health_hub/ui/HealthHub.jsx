@@ -3586,7 +3586,9 @@ function BerichteView({ onOpenPanel, onOpenReport }) {
 function ReportAnalysis({ metricKey, overview, mode, today }) {
   const meta = METRIC_META[metricKey]
   if (!meta) return null
-  const range = mode === 'tag' ? { from: today, to: today }
+  const range = metricKey === 'illness' || metricKey === 'water'
+    ? { from: today, to: today }
+    : mode === 'tag' ? { from: today, to: today }
     : mode === 'monat' ? { from: `${today.slice(0, 7)}-01`, to: today }
     : { from: `${today.slice(0, 4)}-01-01`, to: today }
   const rows = (overview?.daily || []).filter(r => r.day >= range.from && r.day <= range.to)
@@ -4216,54 +4218,6 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
           </div>
           <p className="hh-note">Sprache, Einheiten, Passkeys und Sitzungen verwaltest du in den openGym-App-Einstellungen.</p>
         </Card>
-
-        <Card title="Körperdaten & Ziele" sub="Für Kalorienziel, Makros und Erholung – ein Wert, den dein openGym-Profil schon hat, gewinnt.">
-          <div className="hh-seg" role="group" aria-label="Geschlecht">
-            {[['male', 'Männlich'], ['female', 'Weiblich'], ['other', 'Divers']].map(([id, label]) =>
-              <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
-                onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
-          </div>
-          <label className="hh-field"><span>Geburtsjahr</span>
-            <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="z. B. 1995"
-              onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
-          </label>
-          <label className="hh-field"><span>Größe (cm)</span>
-            <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
-              onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
-          </label>
-          <div className="hh-row"><span>Aktuelles Gewicht</span><span>{overview.weight ? `${fmt(overview.weight.kg, 1)} kg · ${dayLabel(overview.weight.day)}${overview.weight.source === 'opengym' ? ' · aus openGym' : ''}` : '-'}</span></div>
-          <label className="hh-field"><span>Zielgewicht (kg)</span>
-            <input type="number" step="0.1" value={goalForm.targetWeightKg ?? ''} placeholder="z. B. 110"
-              onChange={e => setGoalForm({ ...goalForm, targetWeightKg: e.target.value === '' ? null : Number(e.target.value) })} />
-          </label>
-          <div className="hh-seg" role="group" aria-label="Fokus">
-            {[['cut', 'Fett abbauen'], ['maintain', 'Erhalten'], ['bulk', 'Muskelaufbau']].map(([id, label]) =>
-              <button key={id} type="button" className={'hh-seg-btn' + (goalForm.focus === id ? ' on' : '')}
-                onClick={() => setGoalForm({ ...goalForm, focus: id })}>{label}</button>)}
-          </div>
-          <label className="hh-field"><span>Zielrate (kg pro Woche)</span>
-            <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="z. B. -0,5"
-              onChange={e => setGoalForm({ ...goalForm, targetRateKgWeek: e.target.value === '' ? null : Number(e.target.value) })} />
-          </label>
-          <label className="hh-field"><span>Protein (g pro kg Körpergewicht)</span>
-            <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="1,7"
-              onChange={e => setGoalForm({ ...goalForm, proteinPerKg: e.target.value === '' ? null : Number(e.target.value) })} />
-          </label>
-          <label className="hh-field"><span>TDEE-Override (kcal, optional)</span>
-            <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leer lassen zum Berechnen"
-              onChange={e => setGoalForm({ ...goalForm, tdeeOverride: e.target.value === '' ? null : Number(e.target.value) })} />
-          </label>
-          <div className="hh-breakdown">
-            <div><span>Kalorienziel heute</span><b>{fmt(target?.kcal)} kcal</b></div>
-            <div><span>Protein / Kohlenhydrate / Fett</span><b>{fmt(target?.protein_g)} / {fmt(target?.carbs_g)} / {fmt(target?.fat_g)} g</b></div>
-          </div>
-          <div className="hh-actions">
-            <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
-              {busy === 'goals' ? 'Wird gespeichert…' : 'Speichern'}
-            </button>
-            <button type="button" className="hh-btn secondary" onClick={() => onOpenManual('weight')}>+ Wert eintragen</button>
-          </div>
-        </Card>
         </div>
       </>}
 
@@ -4353,26 +4307,33 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
       <Card title="Krankentagebuch & Arztberichte" sub="Chronik deiner Krankentage und Arztbesuche">
         <IllnessLists refreshKey={refreshKey || 0} onAdd={onOpenEntry} />
       </Card>
-        <AtemStudio design={breathDesign} onDesign={onBreathDesign} />
+                <AtemStudio design={breathDesign} onDesign={onBreathDesign} />
         <BreathingExerciseManager today={today} onOpenBreathing={onOpenBreathing} />
-<Card title="Ziel" sub="Worauf das Kalorienziel aufbaut">
+      {/* Das komplette Ziel aus dem alten Health-Hub-Tab "Ziel": Kalorienziel,
+          Zielrate, Eiweiß, Körpersdaten, BMR/TDE-Modell und This week – eine eigene
+          Sektion im Health-Einstellungen. */}
+      <Card title="Ziel" sub="Worauf das Kalorienziel aufbaut">
         <div className="hh-seg" role="group" aria-label="Schwerpunkt">
           {[['cut', 'Fett abbauen'], ['maintain', 'Erhalten'], ['bulk', 'Muskelaufbau']].map(([id, label]) =>
             <button key={id} type="button" className={'hh-seg-btn' + (goalForm.focus === id ? ' on' : '')}
               onClick={() => setGoalForm({ ...goalForm, focus: id })}>{label}</button>)}
         </div>
         <label className="hh-field"><span>Zielrate (kg pro Woche)</span>
-          <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="z. B. -0.5"
+          <input type="number" step="0.05" value={goalForm.targetRateKgWeek ?? ''} placeholder="z. B. -0,5"
             onChange={e => setGoalForm({ ...goalForm, targetRateKgWeek: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
         <label className="hh-field"><span>Eiweiß (g pro kg Körpergewicht)</span>
-          <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="1.7"
+          <input type="number" step="0.1" value={goalForm.proteinPerKg ?? ''} placeholder="z. B. 1,7"
             onChange={e => setGoalForm({ ...goalForm, proteinPerKg: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
         <label className="hh-field"><span>TDEE-Überschreibung (kcal, optional)</span>
           <input type="number" step="10" value={goalForm.tdeeOverride ?? ''} placeholder="leer lassen zum Berechnen"
             onChange={e => setGoalForm({ ...goalForm, tdeeOverride: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
+        <div className="hh-breakdown">
+          <div><span>Kalorienziel heute</span><b>{fmt(target?.kcal)} kcal</b></div>
+          <div><span>Protein / Kohlenhydrate / Fett</span><b>{fmt(target?.protein_g)} / {fmt(target?.carbs_g)} / {fmt(target?.fat_g)} g</b></div>
+        </div>
         <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
           {busy === 'goals' ? 'Wird gespeichert…' : 'Ziel speichern'}
         </button>
@@ -4392,9 +4353,17 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
           <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
             onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
         </label>
-        <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
-          {busy === 'goals' ? 'Wird gespeichert…' : 'Körperdaten speichern'}
-        </button>
+        <div className="hh-row"><span>Aktuelles Gewicht</span><span>{overview.weight ? `${fmt(overview.weight.kg, 1)} kg · ${dayLabel(overview.weight.day)}${overview.weight.source === 'opengym' ? ' · aus openGym' : ''}` : '-'}</span></div>
+        <label className="hh-field"><span>Zielgewicht (kg)</span>
+          <input type="number" step="0.1" value={goalForm.targetWeightKg ?? ''} placeholder="z. B. 110"
+            onChange={e => setGoalForm({ ...goalForm, targetWeightKg: e.target.value === '' ? null : Number(e.target.value) })} />
+        </label>
+        <div className="hh-actions">
+          <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
+            {busy === 'goals' ? 'Wird gespeichert…' : 'Körperdaten speichern'}
+          </button>
+          <button type="button" className="hh-btn secondary" onClick={() => onOpenManual('weight')}>+ Wert eintragen</button>
+        </div>
       </Card>
 
       <Card title="Modell" sub="Transparent statt Blackbox">
@@ -4421,6 +4390,7 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
           <Stat label="Safety floor" value={fmt(target?.floor)} unit=" kcal" />
         </div>
       </Card>
+
       </>}
 
       {sub === 'aktivitaeten' && <DayflowPanel today={today} />}
