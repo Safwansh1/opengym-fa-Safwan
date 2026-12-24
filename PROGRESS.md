@@ -114,3 +114,13 @@ Wenn das Kontext- oder Modell-Limit erreicht wird: `/handoff` ausführen und dan
   - Alle Imports nutzen ../../ (nicht ../../../frontend/src/)
   - SectionMenu und menu-style aus shared/ Ordner wiederverwendet
   - Build-verifiziert: npm run build, docker compose, alle 5 Routen ohne Error-Boundary
+
+- Schritt D: Plan.jsx Aufteilung in 3 Tab-Komponenten
+  - PlanView.jsx: Schlanker Rahmen mit Header, SectionMenu und Tab-Wechsel
+    • MenuStyle via getMenuStyle() ('standard' oder 'tiles', nie doppelt)
+    • Alle Imports korrekt relativ ../../ (kein ../..//lib/mobile.js)
+    • Nutzt SeasonDeco, Button, Icon, aiProgramSheet, scheduleModeOf, isOn, coachAvailable, DEMO, MOBILE
+  - TrainingPlanTab.jsx: Trainingsplan mit Schedule/Routines, progChip
+  - NutritionTab.jsx: Ernährungsplan mit NutritionPlanView
+  - ShoppingListTab.jsx: Einkaufsliste mit PlanShoppingView
+  - Build-verifiziert: npm run build, docker compose, alle Routen ohne Error-Boundary

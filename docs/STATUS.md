@@ -174,3 +174,23 @@ Verwendete Dateien:
 - Alle bestehenden API-Logik und Sync-Funktionen 100 % unverändert
 - SectionMenu und menu-style aus shared/ Ordner wiederverwendet
 - Verifiziert: Build, Docker, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502
+
+## Schritt D – Plan-Aufteilung (seit 24.12.2026)
+
+- PlanView.jsx → schlanker Rahmen mit Header und SectionMenu
+  • MenuStyle via getMenuStyle() ('standard' oder 'tiles', nie doppelt)
+  • Relative Imports ../../ (kein ../..//lib/mobile.js)
+  • Nutzt SeasonDeco, Button, Icon, aiProgramSheet, scheduleModeOf, isOn, coachAvailable, DEMO, MOBILE
+
+- TrainingPlanTab.jsx → Trainingsplan-Komponente
+  • Schedule/Routines View mit progChip
+  • Woche, Routinen, Tagesfenster, Kalender, Programme
+
+- NutritionTab.jsx → Ernährungsplan-Komponente
+  • NutritionPlanView aus PlanNutrition.jsx
+
+- ShoppingListTab.jsx → Einkaufsliste-Komponente
+  • PlanShoppingView aus PlanNutrition.jsx
+
+- Alle API-Logik und Funktionen 100 % unverändert
+- Build, Docker und alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary verifiziert
