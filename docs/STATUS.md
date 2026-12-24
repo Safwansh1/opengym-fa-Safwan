@@ -194,3 +194,26 @@ Verwendete Dateien:
 
 - Alle API-Logik und Funktionen 100 % unverändert
 - Build, Docker und alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary verifiziert
+
+## Schritt E – Berichts- & Tabellen-Bausteine + Start/Stats-Struktur (seit 24.12.2026)
+
+- Gemeinsame Baustein-Bibliothek in `frontend/src/shared/`
+  • reports.js: buildPeriodReport() für Zeitraum-Aggregation (day/week/month/year)
+  • ReportChart.jsx: Diagramm-Baustein (bar/line/gauge, reines JSX, kein TypeScript-as)
+  • DataTable.jsx: Tabellen-Komponente für Bericht-Darstellung
+
+- frontend/src/features/start/: Start-Übersicht mit 3 Tabs
+  • StartView.jsx: Rahmen mit SectionMenu und Tab-Wechsel
+  • ActivityRingsOverview.jsx: Ringe-Übersicht (Schritte, kcal, Standing Hours)
+  • QuickReportsCard.jsx: Zeitraum-Auswahl + Diagramm (reines JSX, "Durchschnittlich" statt "schnittchnittlich")
+  • Einstellungen-Zahnrad erhalten bleiben
+
+- frontend/src/features/stats/: Statistik-Übersicht mit 2 Haupt-Sektionen
+  • StatsView.jsx: Rahmen mit SectionMenu (Health | Bewegung)
+    • Korrigierter Import-Pfad: ../../shared/lib/menu-style.js (statt ../..//...)
+  • health/: 5 kleine Dateien (HeartRateStats, TemperatureStats, SleepStats, WaterStats, VitalsStats)
+  • movement/: 4 kleine Dateien (StepsStats, MovementStats, TrainingStats, StandStats)
+  • WaterStats.jsx und VitalsStats.jsx gehören in features/stats/health/ (nicht features/health/)
+
+- Alle API-Logik und Funktionen 100 % unverändert
+- Verifiziert: Build, Docker, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary

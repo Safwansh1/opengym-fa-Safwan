@@ -98,8 +98,10 @@ describe('glass theme styles', () => {
         expect(line, line.trim()).toContain('var(--glass-card')
       }
     }
-    expect(waterCss).toContain('background: var(--glass-card, rgba(22,27,34,.88))')
-    expect(sfCss).toContain('background: var(--glass-card, #141920)')
+    // Water card uses --surface fallback instead of hardcoded rgba bluish tint.
+    expect(waterCss).toContain('background: var(--glass-card, var(--surface, #1c1c1e))')
+    // Stay Fit card uses --surface fallback instead of hardcoded #141920.
+    expect(sfCss).toContain('background: var(--glass-card, var(--surface, #1c1c1e))')
     // The undefined --label-1 token (white fallback on light glass) is gone.
     expect(loopCss).not.toContain('--label-1')
     expect(loopCss).toContain('.hl-ringnum { fill: var(--label);')

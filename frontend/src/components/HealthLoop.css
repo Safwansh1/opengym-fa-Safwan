@@ -39,8 +39,8 @@
 .hl-mealchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .hl-mealchip {
   font-size: var(--fs-caption, .72rem); font-weight: 650; color: var(--label-3);
-  border: 1px solid rgba(255,255,255,.14); border-radius: 999px; padding: 4px 10px;
-  background: rgba(255,255,255,.04);
+  border: 1px solid var(--sep, var(--sep, rgba(255,255,255,.08))); border-radius: 999px; padding: 4px 10px;
+  background: var(--surface-2, #2c2c2e);
 }
 .hl-mealchip.on { color: #0b1204; background: #a3e635; border-color: #a3e635; }
 .hl-ringsvg { width: min(230px, 62vw); height: auto; }
@@ -48,8 +48,8 @@
 .hl-ringsub { fill: var(--label-3); font-size: 9.5px; font-weight: 600; }
 .hl-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
 .hl-box {
-  appearance: none; border: 1px solid var(--sep, rgba(255,255,255,.08));
-  background: var(--surface-2); color: var(--label);
+  appearance: none; border: 1px solid var(--sep, var(--sep, rgba(255,255,255,.08)));
+  background: var(--surface, #1c1c1e); color: var(--label);
   border-radius: 14px; padding: 9px 6px 8px; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   font: inherit; transition: transform .12s ease, filter .12s ease;

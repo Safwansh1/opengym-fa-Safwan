@@ -1,9 +1,9 @@
 /* Stay Fit · Calm Dark Glass. The studio card keeps its own dark glass palette on purpose:
    it looks the same on Start (any theme) and inside the Health Hub, and the spec fixes its
-   colours (#141920 glass, a green hairline, lime actions). */
+   colours (#1c1c1e surface, a green hairline, lime actions). */
 
 .sf-card {
-  background: var(--glass-card, #141920);
+  background: var(--glass-card, var(--surface, #1c1c1e));
   color: var(--sf-label, #f2f5fa);
   border: 1px solid rgba(52, 211, 153, 0.34);
   border-radius: 18px;

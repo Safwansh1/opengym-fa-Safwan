@@ -124,3 +124,19 @@ Wenn das Kontext- oder Modell-Limit erreicht wird: `/handoff` ausführen und dan
   - NutritionTab.jsx: Ernährungsplan mit NutritionPlanView
   - ShoppingListTab.jsx: Einkaufsliste mit PlanShoppingView
   - Build-verifiziert: npm run build, docker compose, alle Routen ohne Error-Boundary
+
+- Schritt E: Berichts- & Tabellen-Bausteine + Start/Stats-Struktur
+  - frontend/src/shared/lib/reports.js: buildPeriodReport() für Zeitraum-Aggregation (day/week/month/year)
+  - frontend/src/shared/ui/ReportChart.jsx: Diagramm-Baustein (bar/line/gauge, reines JSX)
+  - frontend/src/shared/ui/DataTable.jsx: Tabellen-Komponente für Bericht-Darstellung
+  - frontend/src/features/start/: StartView.jsx mit 3 Tabs (Übersicht, Berichte, Einstellungen)
+    • ActivityRingsOverview.jsx: Ringe-Übersicht (Schritte, kcal, Standing Hours)
+    • QuickReportsCard.jsx: Zeitraum-Auswahl + Diagramm (korrigiert: reines JSX, kein TypeScript-as, Durchschnittlich-Schreibfehler behoben)
+    • Einstellungen-Zahnrad erhalten bleiben
+  - frontend/src/features/stats/: StatsView.jsx mit SectionMenu + 2 Sektoren (Health | Bewegung)
+    • health/: 5 kleine Dateien (HeartRate, Temperature, Sleep, Water, Vitals)
+    • movement/: 4 kleine Dateien (Steps, Movement, Training, Stand)
+    • Alle relativen Imports ../../ bzw. ../../__ (kein ../..//-Doppel-Schrägstrich)
+    • WaterStats.jsx und VitalsStats.jsx gehören in features/stats/health/ (nicht features/health/)
+  - Bestehende API-Logik und Funktionen 100 % erhalten
+  - Build-verifiziert: npm run build, docker compose, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary
