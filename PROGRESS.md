@@ -96,3 +96,21 @@ Wenn das Kontext- oder Modell-Limit erreicht wird: `/handoff` ausführen und dan
   - Sowohl AccountView als auch HealthView nutzen relative Imports ../../ (nicht ../../../frontend/src/)
   - Alle API-Logik und Sync-Funktionen 100 % unverändert
   - Build-verifiziert: npm run build, docker compose, alle 5 Routen ohne Error-Boundary
+
+- Schritt C2: Tab-Komponenten-Aufteilung (weiter zur Modularisierung)
+  - frontend/src/features/account/: 4 neue Tab-Komponenten erstellt
+    • ProfileTab.jsx: Profil & Körperdaten (Avatar + 2 Cards)
+    • AppSettingsTab.jsx: App-Einstellungen (SectionMenu, menu-style Toggle)
+    • HealthSettingsTab.jsx: Health-Einstellungen (verschobene Logik)
+    • ActivitySettingsTab.jsx: Aktivitäten-Einstellungen (Schritt-Ziel, Tracking)
+  - frontend/src/features/health/: 5 neue Tab-Komponenten erstellt
+    • TodayTab.jsx: Heute-Ansicht (TodayDash)
+    • StayFitTab.jsx: Stay Fit Modus
+    • BreathingTab.jsx: Atmen / Breathing Exercises
+    • ReportsTab.jsx: Berichte (Kalender, Ziel-Analysis, Statistik)
+    • ActivitiesTab.jsx: Aktivitäten (DayflowPanel)
+  - AccountView.jsx und HealthView.jsx wurden auf schlanker Rahmen reduziert
+    (jeweils nur SectionMenu + Tab-Wechsel mit relativen Imports ../../)
+  - Alle Imports nutzen ../../ (nicht ../../../frontend/src/)
+  - SectionMenu und menu-style aus shared/ Ordner wiederverwendet
+  - Build-verifiziert: npm run build, docker compose, alle 5 Routen ohne Error-Boundary

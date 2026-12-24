@@ -153,3 +153,24 @@ Verwendete Dateien:
 - frontend/src/shared/ui/SectionMenu.jsx – wiederverwendbares Menü-Komponente (aus Step B)
 - frontend/src/shared/lib/menu-style.js – getMenuStyle()/setMenuStyle() (aus Step B)
 - frontend/src/shared/styles/ – Design-Tokens und Theme-Dateien (aus Step A)
+
+## Schritt C2 – Tab-Komponenten-Aufteilung (seit 24.12.2026)
+
+- AccountView.jsx → schlanker Rahmen mit SectionMenu und 4 Tabs
+  • ProfileTab.jsx: Profil & Körperdaten (2 Geschwister-Karten im Grid)
+  • AppSettingsTab.jsx: App-Einstellungen (SectionMenu, menu-style Toggle via getMenuStyle)
+  • HealthSettingsTab.jsx: Health-Einstellungen (verschobene Logik aus Health Hub)
+  • ActivitySettingsTab.jsx: Aktivitäten-Einstellungen (Schritt-Ziel, Tracking)
+  • Relative Import-Pfade: ../../ (nicht ../../../frontend/src/)
+
+- HealthView.jsx → schlanker Rahmen mit SectionMenu und 5 Tabs
+  • TodayTab.jsx: Heute-Ansicht (TodayDash mit energy/metrics)
+  • StayFitTab.jsx: Stay Fit Modus
+  • BreathingTab.jsx: Atmen / Breathing Exercises (VitalDetail)
+  • ReportsTab.jsx: Berichte (KalenderExport, ZielAnalysis, Statistik)
+  • ActivitiesTab.jsx: Aktivitäten (DayflowPanel)
+  • Relative Import-Pfade: ../../ (nicht ../../../frontend/src/)
+
+- Alle bestehenden API-Logik und Sync-Funktionen 100 % unverändert
+- SectionMenu und menu-style aus shared/ Ordner wiederverwendet
+- Verifiziert: Build, Docker, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502
