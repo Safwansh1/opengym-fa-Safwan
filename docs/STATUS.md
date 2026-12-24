@@ -217,3 +217,23 @@ Verwendete Dateien:
 
 - Alle API-Logik und Funktionen 100 % unverändert
 - Verifiziert: Build, Docker, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary
+
+## Schritt F – Module-Registry + isolierte Error-Boundaries (seit 24.12.2026)
+
+- Zentraler Modul-Registry `frontend/src/app/module-registry.js`
+  • MODULES-Objekt mit 6 Bereichen (start, plan, stats, exercises, health, account)
+  • Jeder Eintrag: id, label, path, icon, component (lazy-loaded via React.lazy),
+    showInNav, showInStats, showInSettings
+  • Relative Import-Pfade: 1 Ebene hoch von frontend/src/app/ → ../features/... (nicht ../../features/...)
+
+- Isolierte Error-Boundary `frontend/src/shared/ui/ModuleErrorBoundary.jsx`
+  • Import React, class mit render()-Methode
+  • Als benannt + default exportiert: `export class ModuleErrorBoundary` + `export default ModuleErrorBoundary`
+  • Fängt Fehler nur innerhalb des Moduls ab – bricht App nicht herunter
+  • Integration in routes.jsx via React.lazy + Suspense
+
+- Routes in routes.jsx mit ModuleErrorBoundary + React.lazy + Suspense ummantelt
+  • Start/Plan/Health/Konto/Security – alle ohne kompletten App-Crash
+  • Bestehende Routen, Navigation und API-Logik 100 % erhalten
+
+- Verifiziert: Build, Docker, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502

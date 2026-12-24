@@ -140,3 +140,16 @@ Wenn das Kontext- oder Modell-Limit erreicht wird: `/handoff` ausführen und dan
     • WaterStats.jsx und VitalsStats.jsx gehören in features/stats/health/ (nicht features/health/)
   - Bestehende API-Logik und Funktionen 100 % erhalten
   - Build-verifiziert: npm run build, docker compose, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary
+
+- Schritt F: Module-Registry + isolierte Error-Boundaries
+  - frontend/src/app/module-registry.js: Zentrale Modul-Anmeldestelle MODULES für alle 6 Bereiche
+    • Relative Imports 1 Ebene hoch von frontend/src/app/ → ../features/... (nicht ../../features/...)
+    • Jeder Eintrag: id, label, path, icon, component (lazy-loaded via React.lazy), showInNav, showInStats, showInSettings
+  - frontend/src/shared/ui/ModuleErrorBoundary.jsx: Isolierte Error-Boundary-Komponente
+    • Import React, class mit render()-Methode, benannt + default exportiert
+    • Fängt Fehler nur innerhalb des Moduls ab – bricht App nicht herunter
+  - frontend/src/app/routes.jsx: Routes mit React.lazy + Suspense + ModuleErrorBoundary
+    • () => import(...) nicht direkt als Component-Render, sondern React.lazy(MODULES.start.component)
+    • </props> → </ModuleErrorBoundary> korrigiert
+  • Bestehende Routen, Navigation und API-Logik 100 % erhalten
+  • Build-verifiziert: npm run build, docker compose, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502
