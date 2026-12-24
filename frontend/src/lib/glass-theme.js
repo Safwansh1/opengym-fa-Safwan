@@ -85,6 +85,8 @@ export function applyGlassTheme(el, id) {
   return t
 }
 
+export const GLASS_THEME_EVENT = 'opengym-glass-theme-change'
+
 /** Persists the choice on this device and applies it to the live page root. */
 export function persistGlassTheme(id, storage = defaultStorage()) {
   try {
@@ -92,5 +94,8 @@ export function persistGlassTheme(id, storage = defaultStorage()) {
     else storage?.setItem(GLASS_THEME_KEY, id)
   } catch { /* private mode: the theme still applies until the next reload */ }
   const el = typeof document !== 'undefined' ? document.documentElement : null
-  return applyGlassTheme(el, id)
+  const applied = applyGlassTheme(el, id)
+  // Other mounted pickers (Plan header, Konto → Design) follow the new choice at once.
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(GLASS_THEME_EVENT))
+  return applied
 }

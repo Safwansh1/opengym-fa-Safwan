@@ -4218,6 +4218,33 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
           </div>
           <p className="hh-note">Sprache, Einheiten, Passkeys und Sitzungen verwaltest du in den openGym-App-Einstellungen.</p>
         </Card>
+
+        <Card title="Körperdaten" sub="Die Mifflin-St-Jeor-Formel braucht sie. Ein Wert aus deinem openGym-Profil gewinnt.">
+          <div className="hh-seg" role="group" aria-label="Geschlecht">
+            {[['male', 'Männlich'], ['female', 'Weiblich'], ['other', 'Divers']].map(([id, label]) =>
+              <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
+                onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
+          </div>
+          <label className="hh-field"><span>Geburtsjahr</span>
+            <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="z. B. 1995"
+              onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <label className="hh-field"><span>Größe (cm)</span>
+            <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
+              onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <div className="hh-row"><span>Aktuelles Gewicht</span><span>{overview.weight ? `${fmt(overview.weight.kg, 1)} kg · ${dayLabel(overview.weight.day)}${overview.weight.source === 'opengym' ? ' · aus openGym' : ''}` : '-'}</span></div>
+          <label className="hh-field"><span>Zielgewicht (kg)</span>
+            <input type="number" step="0.1" value={goalForm.targetWeightKg ?? ''} placeholder="z. B. 110"
+              onChange={e => setGoalForm({ ...goalForm, targetWeightKg: e.target.value === '' ? null : Number(e.target.value) })} />
+          </label>
+          <div className="hh-actions">
+            <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
+              {busy === 'goals' ? 'Wird gespeichert…' : 'Körperdaten speichern'}
+            </button>
+            <button type="button" className="hh-btn secondary" onClick={() => onOpenManual('weight')}>+ Wert eintragen</button>
+          </div>
+        </Card>
         </div>
       </>}
 
@@ -4337,33 +4364,6 @@ function KontoCenter({ overview, status, error, refreshKey, coreUser, coreLang, 
         <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
           {busy === 'goals' ? 'Wird gespeichert…' : 'Ziel speichern'}
         </button>
-      </Card>
-
-      <Card title="Körperdaten" sub="Die Mifflin-St-Jeor-Formel braucht sie. Ein Wert aus deinem openGym-Profil gewinnt.">
-        <div className="hh-seg" role="group" aria-label="Geschlecht">
-          {[['male', 'Männlich'], ['female', 'Weiblich'], ['other', 'Divers']].map(([id, label]) =>
-            <button key={id} type="button" className={'hh-seg-btn' + (goalForm.sex === id ? ' on' : '')}
-              onClick={() => setGoalForm({ ...goalForm, sex: id })}>{label}</button>)}
-        </div>
-        <label className="hh-field"><span>Geburtsjahr</span>
-          <input type="number" step="1" value={goalForm.birthYear ?? ''} placeholder="z. B. 1995"
-            onChange={e => setGoalForm({ ...goalForm, birthYear: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <label className="hh-field"><span>Größe (cm)</span>
-          <input type="number" step="0.5" value={goalForm.heightCm ?? ''} placeholder="z. B. 180"
-            onChange={e => setGoalForm({ ...goalForm, heightCm: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <div className="hh-row"><span>Aktuelles Gewicht</span><span>{overview.weight ? `${fmt(overview.weight.kg, 1)} kg · ${dayLabel(overview.weight.day)}${overview.weight.source === 'opengym' ? ' · aus openGym' : ''}` : '-'}</span></div>
-        <label className="hh-field"><span>Zielgewicht (kg)</span>
-          <input type="number" step="0.1" value={goalForm.targetWeightKg ?? ''} placeholder="z. B. 110"
-            onChange={e => setGoalForm({ ...goalForm, targetWeightKg: e.target.value === '' ? null : Number(e.target.value) })} />
-        </label>
-        <div className="hh-actions">
-          <button type="button" className="hh-btn primary" disabled={busy === 'goals'} onClick={onSaveGoals}>
-            {busy === 'goals' ? 'Wird gespeichert…' : 'Körperdaten speichern'}
-          </button>
-          <button type="button" className="hh-btn secondary" onClick={() => onOpenManual('weight')}>+ Wert eintragen</button>
-        </div>
       </Card>
 
       <Card title="Modell" sub="Transparent statt Blackbox">

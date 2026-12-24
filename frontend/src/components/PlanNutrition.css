@@ -1,41 +1,263 @@
-/* The meal plan and shopping list under Plan's AI views. */
+/* Plan's three tabs: Trainingsplan, Ernährung and Einkaufsliste.
+ * Built from the app's theme tokens (--card, --label, --sep, --glass-*), so every one of the
+ * six glass themes plus Standard keeps sharp contrast on tiles, inputs, modals and #prep-view. */
 
-.plan-ai { display: flex; flex-direction: column; gap: 8px; }
-.plan-ai-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.plan-ai-head b { font-size: var(--fs-body); }
-.plan-ai-empty { display: flex; flex-direction: column; align-items: flex-start; }
-.plan-ai-day { padding: 10px 12px; }
-.plan-ai-day-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 4px; }
-.plan-ai-day-head b { font-size: var(--fs-footnote); }
-.plan-ai-meal { border-top: 1px solid var(--sep); }
-.plan-ai-meal:first-of-type { border-top: none; }
-.plan-ai-meal-head {
-  display: grid; grid-template-columns: 78px minmax(0, 1fr) auto 14px; gap: 6px; align-items: center;
-  width: 100%; padding: 7px 0; text-align: start; color: var(--label); font-size: var(--fs-footnote);
-}
-.plan-ai-slot { color: var(--label-3); font-size: var(--fs-caption); }
-.plan-ai-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plan-ai-kcal { color: var(--label-2); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
-.plan-ai-detail { padding: 0 0 9px; display: flex; flex-direction: column; gap: 6px; }
-.plan-ai-ing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-caption); color: var(--label-2); }
-.plan-ai-ing li { display: flex; justify-content: space-between; gap: 8px; }
-.plan-ai-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.plan-ai-actions .btn { padding: 0 10px; }
-.plan-ai-time { font-size: var(--fs-caption); color: var(--label-2); }
-.plan-ai-recipe { border-top: 1px dashed var(--sep); padding-top: 6px; }
-.plan-ai-recipe b { font-size: var(--fs-caption); }
-.plan-ai-steps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-caption); color: var(--label-2); }
-.plan-ai-steps li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; line-height: 1.4; }
-.plan-ai-steps li span { color: var(--label-3); font-weight: 600; }
-.plan-ai-detail-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.plan-ai-weblink { font-size: var(--fs-caption); color: var(--label-3); text-decoration: none; }
-.plan-ai-weblink:hover { color: var(--label); text-decoration: underline; }
+/* ---------------- header theme switcher ---------------- */
+.plan-theme-switcher{display:inline-flex;align-items:center;gap:4px;padding:3px 5px;border-radius:999px;background:var(--surface-2);border:1px solid var(--sep)}
+.plan-theme-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--raised-line,var(--sep));padding:0;cursor:pointer;
+  transition:transform .25s cubic-bezier(0.22,1,0.36,1),box-shadow .25s cubic-bezier(0.22,1,0.36,1)}
+.plan-theme-dot:hover{transform:scale(1.18);box-shadow:0 2px 8px rgba(0,0,0,.28)}
+.plan-theme-dot.on{transform:scale(1.12);box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--acc,var(--label));}
 
-/* The Schritt-für-Schritt cook assistant (Plan → Ernährungsplan). */
-.cook-assistant { border-top: 1px dashed var(--sep); padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
-.cook-assistant h3 { margin: 0; font-size: var(--fs-body); }
-.cook-assistant .plan-ai-ing input { margin-right: 4px; }
-.cook-step-img { max-width: 100%; max-height: 140px; border-radius: 8px; }
-.plan-ai-step { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
-.plan-ai-step-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
-.plan-ai-step-head b { font-size: var(--fs-footnote); }
+/* ---------------- three overview tiles ---------------- */
+.plan-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 12px}
+.plan-tile{position:relative;display:flex;align-items:center;gap:10px;min-width:0;padding:12px 12px;text-align:start;
+  color:var(--label);background:var(--card);border:1px solid var(--sep-op,var(--sep));border-radius:18px;cursor:pointer;
+  box-shadow:inset 0 1px 0 var(--raised-line,var(--glass-edge,transparent)),0 8px 20px -14px rgba(0,0,0,.35);
+  transition:transform .32s cubic-bezier(0.22,1,0.36,1),box-shadow .32s cubic-bezier(0.22,1,0.36,1),border-color .32s cubic-bezier(0.22,1,0.36,1)}
+.plan-tile:hover,.plan-tile:focus-visible{transform:scale(1.03) translateY(-1px);box-shadow:0 14px 28px -14px rgba(0,0,0,.42)}
+.plan-tile:active{transform:scale(.98)}
+.plan-tile.on{border-color:var(--acc-line,var(--sep));box-shadow:inset 0 1px 0 var(--raised-line,transparent),0 0 0 1px var(--acc-line,transparent),0 12px 24px -14px rgba(0,0,0,.4)}
+.plan-tile-glow{position:relative;flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;color:var(--label)}
+.plan-tile-glow::before{content:'';position:absolute;inset:-6px;border-radius:20px;filter:blur(10px);opacity:.65;background:var(--tile-glow)}
+.plan-tile-glow>*{position:relative;z-index:1}
+.plan-tile-emoji{font-size:22px;line-height:1}
+.tile-train{--tile-glow:rgba(52,211,153,.55)}
+.tile-train .plan-tile-glow{background:rgba(52,211,153,.18);color:#2fbf71}
+.tile-nutrition{--tile-glow:rgba(251,146,60,.55)}
+.tile-nutrition .plan-tile-glow{background:rgba(251,146,60,.2)}
+.tile-shopping{--tile-glow:rgba(56,189,248,.55)}
+.tile-shopping .plan-tile-glow{background:rgba(56,189,248,.18);color:#38a5e8}
+.plan-tile-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.plan-tile-text b{font-size:var(--fs-subhead,15px);font-weight:700;color:var(--label);line-height:1.2}
+.plan-tile-text small{font-size:var(--fs-caption,12px);color:var(--label-2);line-height:1.3;overflow-wrap:break-word}
+.plan-tile-dot{position:absolute;top:9px;inset-inline-end:9px;width:7px;height:7px;border-radius:50%;background:var(--tile-glow);
+  box-shadow:0 0 6px var(--tile-glow);animation:plan-dot-blink 2.8s ease-in-out infinite}
+@keyframes plan-dot-blink{0%,100%{opacity:.45;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+@media (max-width:420px){.plan-overview{gap:7px}.plan-tile{padding:10px 8px;gap:7px;border-radius:14px}.plan-tile-glow{width:34px;height:34px;border-radius:11px}.plan-tile-emoji{font-size:18px}}
+@media (max-width:330px){.plan-overview{grid-template-columns:1fr}}
+
+/* ---------------- one 3-tab bar ---------------- */
+.plan-ai-views{width:100%;margin-bottom:14px}
+
+/* ---------------- shared day navigation ---------------- */
+.plan-daynav{display:flex;align-items:stretch;gap:6px;margin:10px 0 12px}
+.plan-arrow{flex:none;display:grid;place-items:center;width:32px;border-radius:12px;border:1px solid var(--sep);
+  background:var(--card);color:var(--label);font-size:20px;cursor:pointer;
+  transition:transform .25s cubic-bezier(0.22,1,0.36,1),box-shadow .25s cubic-bezier(0.22,1,0.36,1)}
+.plan-arrow:hover{transform:scale(1.05);box-shadow:0 6px 14px -8px rgba(0,0,0,.35)}
+.plan-arrow:active{transform:scale(.95)}
+.plan-daystrip{flex:1;min-width:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.plan-daychip{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-width:0;padding:7px 2px;border-radius:13px;border:1px solid var(--sep);background:var(--card);color:var(--label-2);
+  cursor:pointer;transition:transform .28s cubic-bezier(0.22,1,0.36,1),box-shadow .28s cubic-bezier(0.22,1,0.36,1)}
+.plan-daychip span{font-size:var(--fs-footnote,13px);font-weight:600;line-height:1.1}
+.plan-daychip small{font-size:10px;opacity:.8;line-height:1}
+.plan-daychip.active{color:var(--label)}
+.plan-daychip.on{background:var(--surface-raised,var(--card));color:var(--label);border-color:var(--acc-line,var(--sep));
+  box-shadow:0 8px 18px -12px rgba(0,0,0,.45);transform:scale(1.03)}
+.plan-daychip:hover{transform:scale(1.04);box-shadow:0 8px 16px -10px rgba(0,0,0,.35)}
+.plan-today-mark{position:absolute;top:4px;inset-inline-end:5px;width:5px;height:5px;border-radius:50%;background:var(--acc,var(--label));}
+
+/* ---------------- Trainingsplan ---------------- */
+.plan-training{display:flex;flex-direction:column;gap:10px}
+.plan-window-card,.plan-session-card,.plan-indoor-card{padding:12px 14px;border-radius:18px}
+.plan-window-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:0;text-align:start;color:var(--label);background:none;border:none;cursor:pointer}
+.plan-window-ico{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:rgba(56,189,248,.16);color:var(--label);flex:none}
+.plan-window-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.plan-window-text b{font-size:var(--fs-body,15px);font-weight:700}
+.plan-window-text small{font-size:var(--fs-caption,12px);color:var(--label-2)}
+.plan-caret{margin-inline-start:auto;color:var(--label-2);font-size:14px}
+.plan-window-fields{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;margin-top:10px;border-top:1px solid var(--sep)}
+.plan-window-fields label{display:flex;align-items:center;gap:6px;font-size:var(--fs-caption,12px);color:var(--label-2)}
+.plan-window-fields .timef{color:var(--label);background:var(--surface-2);border:1px solid var(--sep);border-radius:10px;padding:5px 8px}
+.plan-win-note{margin-top:8px;font-size:var(--fs-caption,12px);color:var(--orange-ink,var(--label-2))}
+.plan-session-card{transition:transform .3s cubic-bezier(0.22,1,0.36,1),box-shadow .3s cubic-bezier(0.22,1,0.36,1)}
+.plan-session-card:hover,.plan-indoor-card:hover{transform:scale(1.015);box-shadow:0 14px 28px -16px rgba(0,0,0,.4)}
+.plan-session-top{display:flex;align-items:center;gap:11px}
+.plan-session-ico{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:13px;
+  background:rgba(52,211,153,.18);color:#2fbf71;font-size:20px}
+.plan-session-ico.rest{background:rgba(148,163,184,.18);color:var(--label-2)}
+.plan-session-ico.indoor{background:rgba(251,191,36,.18);font-size:20px}
+.plan-session-main{flex:1;min-width:0}
+.plan-session-title{font-size:var(--fs-body,16px);font-weight:700;color:var(--label);overflow-wrap:break-word}
+.plan-session-sub{font-size:var(--fs-caption,12px);color:var(--label-2);margin-top:3px;overflow-wrap:break-word}
+.plan-play{flex:none;border:none;border-radius:999px;padding:8px 14px;font-size:var(--fs-footnote,13px);font-weight:700;cursor:pointer;
+  color:var(--on-acc,#fff);background:var(--acc,#22c55e);box-shadow:0 8px 18px -10px var(--acc,#22c55e);
+  transition:transform .28s cubic-bezier(0.22,1,0.36,1),box-shadow .28s cubic-bezier(0.22,1,0.36,1)}
+.plan-play:hover{transform:scale(1.05);box-shadow:0 12px 22px -10px var(--acc,#22c55e)}
+.plan-play:active{transform:scale(.96)}
+.plan-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--sep)}
+.plan-action,.plan-undo-btn{border:1px solid var(--sep);border-radius:999px;background:var(--surface-2);color:var(--label);
+  padding:6px 11px;font-size:var(--fs-caption,12px);cursor:pointer;
+  transition:transform .25s cubic-bezier(0.22,1,0.36,1),box-shadow .25s cubic-bezier(0.22,1,0.36,1)}
+.plan-action:hover,.plan-undo-btn:hover{transform:scale(1.04);box-shadow:0 6px 14px -8px rgba(0,0,0,.35)}
+.plan-undo-btn{border-color:var(--acc-line,var(--sep));color:var(--acc-ink,var(--label));font-weight:700}
+.plan-remind{display:inline-flex;align-items:center;gap:6px;margin-inline-start:auto;font-size:var(--fs-caption,12px);color:var(--label-2);cursor:pointer}
+.plan-indoor-card.skipped .plan-session-main{opacity:.65}
+
+.plan-block-h{margin:14px 0 2px;font-size:var(--fs-body,16px);font-weight:700;color:var(--label)}
+.plan-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.plan-week-card{display:flex;flex-direction:column;gap:5px;min-width:0;padding:9px 7px;border-radius:14px;cursor:pointer;
+  transition:transform .3s cubic-bezier(0.22,1,0.36,1),box-shadow .3s cubic-bezier(0.22,1,0.36,1)}
+.plan-week-card:hover{transform:scale(1.04);box-shadow:0 12px 22px -14px rgba(0,0,0,.4)}
+.plan-week-card.sel{border-color:var(--acc-line,var(--sep))}
+.plan-week-card.active .plan-week-name{color:var(--label);font-weight:600}
+.plan-week-card.rest .plan-week-name{color:var(--label-3)}
+.plan-week-main{display:flex;flex-direction:column;gap:5px;padding:0;margin:0;border:none;background:none;color:inherit;text-align:start;cursor:pointer;min-width:0}
+.plan-week-day{font-size:var(--fs-footnote,13px);font-weight:700;color:var(--label)}
+.plan-week-day small{display:block;font-size:9px;color:var(--label-2);font-weight:500}
+.plan-week-name{font-size:11px;line-height:1.3;overflow-wrap:anywhere;min-height:2.6em}
+.plan-week-foot{display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap;font-size:10px;color:var(--label-2)}
+.plan-week-play{border:none;border-radius:999px;padding:3px 6px;font-size:10px;cursor:pointer;color:var(--on-acc,#fff);background:var(--acc,#22c55e)}
+@media (max-width:600px){.plan-week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-week-name{min-height:0}}
+
+/* Expandable home for every additional Plan option (mode, calendar, routine list, ...). */
+.plan-more{margin-top:16px;border:1px solid var(--sep);border-radius:16px;background:var(--card);overflow:hidden}
+.plan-more-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;text-align:start;
+  font-size:var(--fs-subhead,14px);font-weight:700;color:var(--label);background:none;border:none;cursor:pointer;
+  transition:background .25s cubic-bezier(0.22,1,0.36,1)}
+.plan-more-toggle:hover{background:var(--surface-2)}
+.plan-more-toggle span{color:var(--label-2)}
+.plan-more-body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
+.plan-more-body.shut{display:none}
+.plan-more-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:var(--fs-footnote,13px);color:var(--label-2)}
+.plan-more-row>span{color:var(--label);font-weight:600}
+.plan-more-hint{font-weight:400!important;color:var(--label-2)!important}
+.plan-legacy-views{width:100%}
+
+/* ---------------- Ernährungsplan ---------------- */
+.plan-nutrition,.plan-shopping{display:flex;flex-direction:column;gap:10px}
+.plan-nut-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.plan-nut-head h3{margin:0;font-size:var(--fs-large,22px);font-weight:700;color:var(--label)}
+.plan-nut-sub{font-size:var(--fs-caption,12px);color:var(--label-2);margin-top:3px;overflow-wrap:break-word}
+.plan-nut-kcal{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.plan-nut-kcal b{font-size:var(--fs-body,16px);color:var(--label);font-variant-numeric:tabular-nums}
+.plan-nut-kcal small{font-size:var(--fs-caption,12px);color:var(--label-2)}
+.plan-nut-actions,.plan-shopping-scope{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.plan-pill{border:1px solid var(--sep);border-radius:999px;background:var(--card);color:var(--label);
+  padding:7px 12px;font-size:var(--fs-footnote,13px);cursor:pointer;
+  transition:transform .28s cubic-bezier(0.22,1,0.36,1),box-shadow .28s cubic-bezier(0.22,1,0.36,1)}
+.plan-pill.on{background:var(--acc,var(--surface-3));color:var(--on-acc,var(--label));border-color:transparent}
+.plan-pill:hover{transform:scale(1.04);box-shadow:0 8px 16px -10px rgba(0,0,0,.35)}
+.plan-textlink{border:none;background:none;color:var(--acc-ink,var(--label));font-size:var(--fs-caption,12px);text-decoration:underline;cursor:pointer;padding:4px}
+.plan-nut-summary{margin-inline-start:auto;font-size:var(--fs-caption,12px);color:var(--label-2)}
+.plan-meal-list{display:flex;flex-direction:column;gap:10px}
+.plan-meal-card{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:18px;cursor:pointer;
+  transition:transform .3s cubic-bezier(0.22,1,0.36,1),box-shadow .3s cubic-bezier(0.22,1,0.36,1)}
+.plan-meal-card:hover{transform:scale(1.02);box-shadow:0 14px 28px -16px rgba(0,0,0,.4)}
+.plan-meal-img{flex:none;width:72px;height:72px;border-radius:14px;overflow:hidden;display:grid;place-items:center;
+  background:var(--surface-2);border:1px solid var(--sep);font-size:32px}
+.plan-meal-img img{width:100%;height:100%;object-fit:cover}
+.plan-meal-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:0;margin:0;border:none;background:none;color:inherit;text-align:start;cursor:pointer}
+.plan-meal-text{min-width:0}
+.plan-meal-slot{font-size:var(--fs-caption,12px);font-weight:700;color:var(--acc-ink,var(--label-2))}
+.plan-meal-title{font-size:var(--fs-body,15px);font-weight:700;color:var(--label);line-height:1.3;white-space:normal;overflow-wrap:break-word}
+.plan-meal-macros{font-size:var(--fs-caption,12px);color:var(--label-2);margin-top:4px;font-variant-numeric:tabular-nums}
+.plan-meal-swap{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--sep);background:var(--surface-2);color:var(--label);
+  font-size:18px;cursor:pointer;transition:transform .28s cubic-bezier(0.22,1,0.36,1)}
+.plan-meal-swap:hover{transform:scale(1.1) rotate(30deg)}
+
+/* Recipe detail modal: no Stay Fit button, only the step-by-step cooking mode. */
+.plan-modal-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.58);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.plan-recipe-modal{position:relative;width:min(100%,520px);max-height:88vh;overflow:auto;border-radius:22px;padding:16px 18px 18px;
+  background:var(--surface-raised,var(--card));color:var(--label);border:1px solid var(--raised-line,var(--sep));
+  box-shadow:0 24px 60px -20px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:12px}
+.plan-modal-close{align-self:flex-end;border:1px solid var(--sep);border-radius:999px;background:var(--surface-2);color:var(--label);
+  padding:5px 12px;font-size:var(--fs-caption,12px);cursor:pointer}
+.plan-recipe-img{width:100%;max-height:220px;border-radius:16px;overflow:hidden;background:var(--surface-2)}
+.plan-recipe-img img{width:100%;max-height:220px;object-fit:cover;display:block}
+.plan-recipe-head h2{margin:4px 0;font-size:var(--fs-large,20px);line-height:1.25;color:var(--label);overflow-wrap:break-word}
+.plan-recipe-slot{font-size:var(--fs-caption,12px);font-weight:700;color:var(--acc-ink,var(--label-2))}
+.plan-recipe-macros,.plan-recipe-time{font-size:var(--fs-footnote,13px);color:var(--label-2);font-variant-numeric:tabular-nums}
+.plan-recipe-block h4{margin:0 0 6px;font-size:var(--fs-body,15px);color:var(--label)}
+.plan-recipe-ing,.plan-recipe-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;font-size:var(--fs-footnote,13px);color:var(--label)}
+.plan-recipe-ing li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--sep)}
+.plan-recipe-steps{counter-reset:step}
+.plan-recipe-steps li{display:flex;flex-direction:column;gap:2px;padding:7px 9px;border-radius:10px;background:var(--surface-2)}
+.plan-recipe-steps li b{font-size:var(--fs-caption,12px);color:var(--acc-ink,var(--label-2))}
+.plan-recipe-actions{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.plan-prep-btn{border:1px solid var(--sep);border-radius:999px;background:var(--surface-2);color:var(--label);
+  padding:10px 16px;font-size:var(--fs-footnote,13px);font-weight:600;cursor:pointer;text-align:center;
+  transition:transform .28s cubic-bezier(0.22,1,0.36,1),box-shadow .28s cubic-bezier(0.22,1,0.36,1)}
+.plan-prep-btn.primary{border-color:transparent;background:var(--acc,#22c55e);color:var(--on-acc,#fff);box-shadow:0 10px 22px -12px var(--acc,#22c55e)}
+.plan-prep-btn:hover{transform:scale(1.03);box-shadow:0 12px 24px -12px rgba(0,0,0,.4)}
+.plan-prep-btn:disabled{opacity:.55;cursor:default;transform:none}
+
+/* ---------------- full-screen #prep-view cooking mode ---------------- */
+#prep-view.plan-prep{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;
+  background:var(--bg);background-image:var(--glass-bg-image,none);background-attachment:fixed;color:var(--label);overflow:auto}
+.plan-prep-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;
+  background:var(--bg-el,var(--card));border-bottom:1px solid var(--sep)}
+.plan-prep-head b{font-size:var(--fs-body,16px);color:var(--label)}
+.plan-prep-close{border:1px solid var(--sep);border-radius:999px;background:var(--surface-2);color:var(--label);
+  padding:6px 12px;font-size:var(--fs-caption,12px);cursor:pointer}
+.plan-prep-bar{height:5px;background:var(--ring-track,var(--sep));flex:none}
+.plan-prep-bar span{display:block;height:100%;background:var(--acc,#22c55e);transition:width .35s cubic-bezier(0.22,1,0.36,1)}
+.plan-prep-body{width:min(100%,560px);margin:0 auto;padding:22px 18px 36px;display:flex;flex-direction:column;gap:14px;flex:1}
+.plan-prep-body h2{margin:0;font-size:1.5rem;line-height:1.25;color:var(--label);overflow-wrap:break-word}
+.plan-prep-sub,.plan-prep-desc,.plan-prep-macros{font-size:var(--fs-body,15px);color:var(--label-2);line-height:1.5}
+.plan-prep-ing{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.plan-prep-ing li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-radius:14px;
+  background:var(--card);border:1px solid var(--sep);color:var(--label);font-size:var(--fs-footnote,14px)}
+.plan-prep-ing label{display:flex;align-items:center;gap:10px;cursor:pointer;min-width:0}
+.plan-prep-ing input[type=checkbox],.plan-shopping-item input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc,#22c55e);flex:none}
+.plan-prep-img{max-height:240px;border-radius:18px;overflow:hidden;background:var(--surface-2);border:1px solid var(--sep)}
+.plan-prep-img img{width:100%;max-height:240px;object-fit:cover;display:block}
+.plan-prep-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:14px}
+.plan-prep-done-emoji{font-size:56px;text-align:center;line-height:1}
+
+/* ---------------- Einkaufsliste ---------------- */
+.plan-shopping-form{padding:12px;border-radius:18px;display:flex;flex-direction:column;gap:8px}
+.plan-shopping-inputrow{display:flex;align-items:center;gap:6px}
+.plan-shopping-inputrow input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--sep);
+  background:var(--surface-2);color:var(--label);font-size:var(--fs-footnote,14px)}
+.plan-shopping-inputrow input::placeholder{color:var(--label-3)}
+.plan-shopping-inputrow select,.plan-shopping-extra select{padding:9px 8px;border-radius:12px;border:1px solid var(--sep);
+  background:var(--surface-2);color:var(--label);font-size:var(--fs-caption,12px)}
+.plan-shopping-inputrow input:focus-visible,.plan-shopping-inputrow select:focus-visible,
+.plan-shopping-extra input:focus-visible,.plan-shopping-extra select:focus-visible{outline:2px solid var(--acc,#22c55e);outline-offset:1px}
+.plan-add-btn{flex:none;width:40px;height:40px;border:none;border-radius:12px;background:var(--acc,#22c55e);color:var(--on-acc,#fff);
+  font-size:22px;font-weight:700;cursor:pointer;transition:transform .28s cubic-bezier(0.22,1,0.36,1)}
+.plan-add-btn:hover{transform:scale(1.06)}
+.plan-shopping-extra{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plan-shopping-extra label{display:flex;align-items:center;gap:6px;font-size:var(--fs-caption,12px);color:var(--label-2)}
+.plan-shopping-extra input{width:100px;padding:8px;border-radius:10px;border:1px solid var(--sep);background:var(--surface-2);color:var(--label)}
+.plan-shopping-error{color:var(--red-ink,#ef4444);font-size:var(--fs-caption,12px)}
+.plan-shopping-note,.plan-shopping-empty{font-size:var(--fs-caption,12px);color:var(--label-2)}
+.plan-shopping-empty{padding:14px;border-radius:14px}
+.plan-shopping-group{display:flex;flex-direction:column;gap:6px}
+.plan-shopping-group h4{margin:6px 0 0;font-size:var(--fs-subhead,14px);font-weight:700;color:var(--label)}
+.plan-shopping-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.plan-shopping-item{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:13px;
+  background:var(--card);border:1px solid var(--sep);color:var(--label);font-size:var(--fs-footnote,14px);
+  transition:opacity .28s cubic-bezier(0.22,1,0.36,1),transform .28s cubic-bezier(0.22,1,0.36,1)}
+.plan-shopping-item label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer}
+.plan-shopping-item.done{opacity:.45;background:transparent}
+.plan-shopping-item.done span{text-decoration:line-through}
+.plan-shopping-del{border:none;background:none;color:var(--label-3);font-size:14px;cursor:pointer;padding:4px 6px}
+.plan-shopping-del:hover{color:var(--label);transform:scale(1.1)}
+
+/* ---------------- legacy helpers still used by CookAssistant ---------------- */
+.plan-ai-empty{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:16px}
+.plan-ai-ing{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:var(--fs-caption);color:var(--label-2)}
+.plan-ai-ing li{display:flex;justify-content:space-between;gap:8px}
+.plan-ai-weblink{font-size:var(--fs-caption);color:var(--label-3);text-decoration:none}
+.plan-ai-weblink:hover{color:var(--label);text-decoration:underline}
+.cook-assistant{border-top:1px dashed var(--sep);padding-top:8px;display:flex;flex-direction:column;gap:8px}
+.cook-assistant h3{margin:0;font-size:var(--fs-body)}
+.cook-assistant .plan-ai-ing input{margin-right:4px}
+.cook-step-img{max-width:100%;max-height:140px;border-radius:8px}
+.plan-ai-step{display:flex;flex-direction:column;gap:6px;padding:6px 0}
+.plan-ai-step-head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.plan-ai-step-head b{font-size:var(--fs-footnote)}
+.plan-ai-detail{padding:0 0 9px;display:flex;flex-direction:column;gap:6px}
+.plan-ai-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.plan-ai-time{font-size:var(--fs-caption);color:var(--label-2)}
+.plan-ai-recipe{border-top:1px dashed var(--sep);padding-top:6px}
+.plan-ai-recipe b{font-size:var(--fs-caption)}
+.plan-ai-steps{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:var(--fs-caption);color:var(--label-2)}
+.plan-ai-steps li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:6px;line-height:1.4}
+.plan-ai-steps li span{color:var(--label-3);font-weight:600}
+.plan-ai-detail-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

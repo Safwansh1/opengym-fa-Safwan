@@ -79,8 +79,13 @@ Eigener Branch ab `main` @ `3224938f3` (`main` unverändert, kein Push): Die APK
 
 ### Plan & Kalender
 
+- Der Plan ist tagzentriert aufgebaut (Web + Android): ein einziger 3er-Umschalter `Trainingsplan | Ernährung | Einkaufsliste`, drei Kacheln mit Live-Status (nächstes Training, Tages-kcal, offene Einkaufszutaten) und ein 6-Farben-Glas-Theme-Umschalter im Kopf (Champagner Gold, Eisblau, Salbei, Neon Dark, Midnight Ozean, Obsidian Gold + Standard, synchron mit Konto → Design).
+- `Trainingsplan`: Wochentagsleiste mit `(Heute)`, einklappbares `⏱ Fenster` mit live `Von`/`Bis`, Tageseinheit mit `Verschieben`, `Heute keine Lust` / `Doch machen`, Erinnerung und `▶ Los`, Morgen-/Abend-Routine sowie sieben Wochenkarten (`Diese Woche (Mo–So)`). Die ursprünglichen Ansichten `Feste Woche | Rotation`, `Tagesablauf & Kalender`, `+ Neue Routine`, `.ics`/Google-Calendar-Import und `Wöchentliches Muskelvolumen` bleiben unter „Weitere Plan-Optionen“ vollständig erreichbar.
+- `Ernährungsplan (Mo–So)`: Tagesauswahl mit Kaloriensumme, `Woche würfeln`, `Anpassen`, Ausschlüsse, drei Mahlzeitskarten mit Bild, Macros und Einzel-Tausch (`↻`). Rezept-Detail ohne „In Stay Fit eintragen“; stattdessen führt `👨🍳 Rezept vorbereiten (Schritt für Schritt)` in die Vollbild-Ansicht `#prep-view` (Zutaten-Checkliste → Schritte → `+ In Stay Fit eintragen & schließen`).
+- `Einkaufsliste`: Tages- und Alle-Tage-Ansicht, Schnelleingabe mit Mahlzeit-Auswahl, Gruppierung nach `🍳 Frühstück` / `🍲 Mittagessen` / `🍽️ Abendessen`, Export; abgehakte Zutaten werden durchgestrichen, die Kachel oben zählt live mit.
 - Indoor-Routinen (Morgen `07:15`, Abend `22:15`) als eigene Kategorie `🏠 Routine · Indoor`; Zeiten im Plan änderbar, Erinnerungs-Schalter im selben Bereich.
 - Kalender-Import verschiebt blockierte Trainingstage automatisch auf den nächsten freien Tag der Woche, mit German-Hinweis im Plan und Handy-Benachrichtigung für die Verschiebung.
+- Im Health Hub liegt „Körperdaten“ (Geschlecht, Geburtsjahr, Größe, Gewicht, Zielgewicht) jetzt unter **Konto → Profil & Körperdaten** statt unter „Health-Einstellungen“; die Ziel- und Modell-Einstellungen bleiben in „Health-Einstellungen“.
 
 ## Bewusst entfernt / ersetzt / deaktiviert
 

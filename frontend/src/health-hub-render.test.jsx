@@ -147,8 +147,9 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).toContain('KI-Einstellungen')
     expect(host.textContent).toContain('Persönlicher API-Schlüssel')
     expect(host.textContent).toContain('Server-URL')
-    // Health tab: Ernährung, Kalender/Sync and the Atem-Studio, plus the complete
-    // Ziel section (Kalorienziel, Zielrate, Eiweiß, Körpersdaten, Modell, This week).
+    // Health tab: Ernährung, Kalender/Sync and the Atem-Studio (keine Körperdaten mehr).
+    // Die Körperdaten (Geschlecht, Geburtsjahr, Größe, Gewicht, Zielgewicht) sind
+    // jetzt unter Konto → Profil & Körperdaten zu finden.
     await clickTab('Health-Einstellungen')
     expect(host.textContent).toContain('Ernährungseinstellung')
     expect(host.textContent).toContain('Kalenderdatei (.ics) exportieren')
@@ -157,11 +158,19 @@ describe('Health Hub renders without the error boundary', () => {
     expect(host.textContent).toContain('Zielrate (kg pro Woche)')
     expect(host.textContent).toContain('Eiweiß (g pro kg Körpergewicht)')
     expect(host.textContent).toContain('TDEE-Überschreibung (kcal, optional)')
+    // Körperdaten sind weg aus diesem Tab (sind jetzt im Profil-Tab)
+
+    // Profil tab: nun mit Körperdaten-Sektion im Grid
+    await clickTab('Profil & Körperdaten')
+    expect(host.textContent).toContain('Körperdaten')
+    // Die UI zeigt die Geschlechtsoptionen als Männlich/Weiblich/Divers an
+    expect(host.textContent).toContain('Männlich')
+    expect(host.textContent).toContain('Weiblich')
+    expect(host.textContent).toContain('Divers')
+    expect(host.textContent).toContain('Geburtsjahr')
+    expect(host.textContent).toContain('Größe (cm)')
     expect(host.textContent).toContain('Aktuelles Gewicht')
     expect(host.textContent).toContain('Zielgewicht (kg)')
-    expect(host.textContent).toContain('Körperdaten')
-    expect(host.textContent).toContain('Modell')
-    expect(host.textContent).toContain('This week')
     // Aktivitäten tab: the complete Tagesablauf & Kalender panel.
     await clickTab('Aktivitäten-Einstellungen')
     expect(host.textContent).toContain('Beruf & Arbeitszeiten')

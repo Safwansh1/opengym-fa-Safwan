@@ -192,14 +192,35 @@ export default function Plan() {
   const progChip = programmeChip(S)
 
   return <div className="narrow plan">
-    <div className="hdr">
+    <div className="hdr plan-hdr">
       <SeasonDeco spot="header-bats" />
-      <div><h1>{t('Plan')}</h1><div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
+      <div><h1>{t('Plan')}</h1><div className="sub">Deine Routinen, Ernährung &amp; Einkaufsliste</div></div>
       <div className="hdr-actions">
-        <button type="button" className="ai-pill" onClick={() => aiProgramSheet()}>✨ Plan mit KI erstellen / anpassen</button>
+        <button type="button" className="ai-pill" onClick={() => aiProgramSheet()}>✨ KI Coach</button>
         {showCoach && <Button size="sm" variant="tinted" icon="sparkles" onClick={() => nav('/coach')}>{t('Coach')}</Button>}
         <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
       </div>
+    </div>
+    {/* Three tappable overview tiles jump straight into their tab and show live state. */}
+    <div className="plan-overview">
+      <button type="button" className={'plan-tile tile-train' + (planTab === 'training' ? ' on' : '')}
+        onClick={() => setPlanTab('training')}>
+        <span className="plan-tile-glow" aria-hidden="true"><Icon name="dumbbell" size={22} /></span>
+        <span className="plan-tile-text"><b>Trainingsplan</b><small>{training ? training.text : 'Kein Training geplant'}</small></span>
+        <i className="plan-tile-dot" aria-hidden="true" />
+      </button>
+      <button type="button" className={'plan-tile tile-nutrition' + (planTab === 'nutrition' ? ' on' : '')}
+        onClick={() => setPlanTab('nutrition')}>
+        <span className="plan-tile-glow" aria-hidden="true"><span className="plan-tile-emoji">🍜</span></span>
+        <span className="plan-tile-text"><b>Ernährung</b><small>{nutrition.text}</small></span>
+        <i className="plan-tile-dot" aria-hidden="true" />
+      </button>
+      <button type="button" className={'plan-tile tile-shopping' + (planTab === 'shopping' ? ' on' : '')}
+        onClick={() => setPlanTab('shopping')}>
+        <span className="plan-tile-glow" aria-hidden="true"><Icon name="cart" size={22} /></span>
+        <span className="plan-tile-text"><b>Einkaufsliste</b><small>{shopOpenCount} offen · Nach Mahlzeiten</small></span>
+        <i className="plan-tile-dot" aria-hidden="true" />
+      </button>
     </div>
     <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
     {/* Three views under Plan: the training plan as before, and the two the KI program brings

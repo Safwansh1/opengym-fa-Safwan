@@ -512,6 +512,7 @@ button.conn:active{filter:brightness(1.12)}
 }
 /* large title, the way a nav bar does it */
 .hdr{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:8px 0 18px}
+@media (max-width:640px){.hdr{flex-direction:row;flex-wrap:wrap;gap:4px}}
 /* The title block gives way, the button on the right never does: a flex item will not shrink
    below its longest word, so "Упражнения" at 34px or "Hi Bartholomew_Jones" used to push the
    gear / "By muscle" past the screen edge. Two things follow from letting it shrink. Below 420px

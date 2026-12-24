@@ -6,10 +6,10 @@
   display: flex; flex-direction: column; gap: 10px; padding-bottom: 120px;
   width: 100%; max-width: 980px; margin-inline: auto;
   padding-left: 12px; padding-right: 12px; padding-top: 12px;
-  background: #0b0f14; border-radius: 18px;
-  --label: #f2f5fa; --label-2: #aeb9c9; --label-3: #8b98ad;
-  --sep: rgba(255,255,255,.14); --surface: #161b22; --surface-2: rgba(255,255,255,.08);
-  --acc: #a3e635; --acc-ink: #d9f99d; --on-acc: #14200a;
+  background: var(--bg, #0b0f14); border-radius: 18px;
+  --label: var(--label, #f2f5fa); --label-2: var(--label-2, #aeb9c9); --label-3: var(--label-3, #8b98ad);
+  --sep: var(--sep, rgba(255,255,255,.14)); --surface: var(--surface, #161b22); --surface-2: var(--surface-2, rgba(255,255,255,.08));
+  --acc: var(--acc, #a3e635); --acc-ink: var(--acc-ink, #d9f99d); --on-acc: var(--on-acc, #14200a);
   --hh-lime: #a3e635; --hh-cyan: #2DD4BF; --hh-violet: #A78BFA; --hh-coral: #FB7185;
 }
 

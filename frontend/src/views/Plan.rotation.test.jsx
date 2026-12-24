@@ -72,7 +72,7 @@ describe('Plan — How you train', () => {
     mount()
     expect(selectedMode()).toBe('Fixed Week')
     expect(headings()).toContain('This week')
-    expect(subtitle()).toBe('Your weekly routine')
+    expect(subtitle()).toBe('Deine Routinen, Ernährung & Einkaufsliste')
     expect(rows()).toEqual([])
     // the old duplicate controls are gone: the mode control is the one way in and out
     expect(byLabel('Build a rotation instead')).toBeUndefined()
@@ -89,8 +89,8 @@ describe('Plan — How you train', () => {
     expect(headings()).toContain('The loop')
     expect(headings()).not.toContain('This week')
     expect(host.textContent).toContain('No rotation yet.')
-    // the subtitle stops saying "weekly" once you train in a loop
-    expect(subtitle()).toBe('Your routines in a loop')
+    // the header subtitle is the new German Plan tagline in both modes
+    expect(subtitle()).toBe('Deine Routinen, Ernährung & Einkaufsliste')
   })
 
   it('the loop header can wrap so Add never runs off a 320 px screen', async () => {
