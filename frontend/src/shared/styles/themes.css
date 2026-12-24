@@ -1,0 +1,62 @@
+/* ---------------------------------------------------------------- themes */
+:root[data-theme="standard"] {
+  --glass-card: rgba(16,18,22,.88);
+  --glass-card-hover: rgba(16,18,22,.92);
+  --glass-text: #ffffff;
+  --glass-text-2: #9aa48f;
+  --glass-sep: rgba(255,255,255,.09);
+}
+
+/* Light champagne theme */
+:root[data-theme="light-champagne"] {
+  --glass-card: rgba(235,191,36,.5);
+  --glass-card-hover: rgba(235,191,36,.55);
+  --glass-text: #1f1b16;
+  --glass-text-2: #9aa48f;
+  --glass-sep: rgba(255,255,255,.09);
+}
+
+/* Light ice theme */
+:root[data-theme="light-ice"] {
+  --glass-card: rgba(56,189,248,.45);
+  --glass-card-hover: rgba(56,189,248,.5);
+  --glass-text: #0f172a;
+  --glass-text-2: #9aa48f;
+  --glass-sep: rgba(255,255,255,.09);
+}
+
+/* Light sage theme */
+:root[data-theme="light-sage"] {
+  --glass-card: rgba(52,211,153,.45);
+  --glass-card-hover: rgba(52,211,153,.5);
+  --glass-text: #14261c;
+  --glass-text-2: #9aa48f;
+  --glass-sep: rgba(255,255,255,.09);
+}
+
+/* Dark neon theme */
+:root[data-theme="dark-neon"] {
+  --glass-card: rgba(163,230,53,.4);
+  --glass-card-hover: rgba(163,230,53,.45);
+  --glass-text: #ffffff;
+  --glass-text-2: #9aa48f;
+  --glass-sep: rgba(255,255,255,.09);
+}
+
+/* Dark midnight theme */
+:root[data-theme="dark-midnight"] {
+  --glass-card: rgba(56,189,248,.45);
+  --glass-card-hover: rgba(56,189,248,.5);
+  --glass-text: #ffffff;
+  --glass-text-2: #9aa48f;
+  --glass-sep: rgba(255,255,255,.09);
+}
+
+/* Dark obsidian theme */
+:root[data-theme="dark-obsidian"] {
+  --glass-card: rgba(251,191,36,.4);
+  --glass-card-hover: rgba(251,191,36,.45);
+  --glass-text: #ffffff;
+  --glass-text-2: #9aa48f;
+  --glass-sep: rgba(255,255,255,.09);
+}

@@ -1,0 +1,62 @@
+/* ---------------------------------------------------------------- responsive */
+
+/* Breakpoints als feste Pixel-Werte */
+--bp-xs: 320px;   /* kleinstes Handy */
+--bp-sm: 576px;   /* kleines Handy */
+--bp-md: 768px;   /* Tablet / iPad */
+--bp-lg: 1024px;  /* kleiner Desktop */
+--bp-xl: 1200px;  /* Desktop */
+--bp-xxl: 1440px; /* großes Desktop */
+
+/* Gemeinsame Media Queries mit FESTEN Werten (keine var() in @media!) */
+
+/* Small Handys (ab 576px) */
+@media (min-width: 576px) {
+  /* Tabelle schaltet von 1-spaltig auf 2-spaltig */
+  .hh-grid--2col {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Tablet / iPad (ab 768px) */
+@media (min-width: 768px) {
+  /* Tablet: normale Layout-Breite */
+  .hh-max-width {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  /* Plan-Overview: 3 Kacheln nebeneinander */
+  .plan-overview {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  /* Statistic Cards: 2 nebeneinander */
+  .stat-card {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Kleinster Desktop (ab 1024px) */
+@media (min-width: 1024px) {
+  /* Desktop: volle Breite, komplexere Layouts */
+  .hh-max-width {
+    max-width: 960px;
+  }
+}
+
+/• Grober Desktop (ab 1200px) */
+@media (min-width: 1200px) {
+  /* Desktop: maximale Dichte */
+  .hh-max-width {
+    max-width: 1200px;
+  }
+}
+
+/* Großer Desktop (ab 1440px) */
+@media (min-width: 1440px) {
+  /* Großes Desktop: maximale Dichte */
+  .hh-max-width {
+    max-width: 1440px;
+  }
+}

@@ -1,0 +1,87 @@
+/* ---------------------------------------------------------------- menu-styles */
+
+/* Standard-Menü (3-tab Leiste) */
+.hh-tabs {
+  display: flex;
+  gap: var(--pad);
+  background: var(--surface);
+  border-radius: var(--r);
+}
+
+.hh-tabs button {
+  flex: 1;
+  padding: var(--pad) 0;
+  background: transparent;
+  border: none;
+  color: var(--label);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+  text-align: center;
+}
+
+.hh-tabs button:hover {
+  background: var(--surface-2);
+}
+
+/* Icon-Kacheln-Menü (3 dark glow Kacheln) */
+.plan-overview {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--pad);
+}
+
+.plan-tile {
+  background: var(--surface);
+  border-radius: var(--r-card);
+  padding: var(--pad);
+  position: relative;
+  overflow: hidden;
+  transition: transform .1s ease;
+}
+
+.plan-tile:hover {
+  transform: translateY(-2px);
+}
+
+.plan-tile::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(135deg, rgba(163,230,53,.4), transparent);
+  opacity: 0;
+  transition: opacity .2s;
+}
+
+.plan-tile:hover::after {
+  opacity: 1;
+}
+
+/* Desktop: 3 Spalten (ab 768px bereits Standard, explizit für Klarheit) */
+@media (min-width: 768px) {
+  .plan-overview {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* Handy: 1 Spalte, kompakt, ohne abgeschnittenen Text (unter 640px) */
+@media (max-width: 639px) {
+  .plan-overview {
+    grid-template-columns: 1fr;
+  }
+
+  .plan-tile {
+    padding: calc(var(--pad) * 1.5);
+  }
+
+  .plan-tile h3,
+  .plan-tile p {
+    font-size: .85rem;
+  }
+}
+
+/* Web/Tablet: 2-spaltig bei Bedarf */
+@media (min-width: 640px) and (max-width: 767px) {
+  .plan-overview {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

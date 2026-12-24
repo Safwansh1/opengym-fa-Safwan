@@ -71,3 +71,16 @@ Wenn das Kontext- oder Modell-Limit erreicht wird: `/handoff` ausführen und dan
 - Vor einem Abschluss: `gitleaks detect --no-git` lokal ausführen (nur Pfade/Regeln auswerten, keine Werte ausgeben) und `git diff --check`.
 - Vor dem Commit: Ziel-Dateien explizit listen; die zwei Capacitor-Artefakte und `data/` bleiben draußen.
 - Push nur auf ausdrückliche Anweisung.
+
+- Design-Fundament: Verschiebung globaler Styles nach `frontend/src/shared/styles/`
+  - `tokens.css`: Design-Tokens consolidated (`--bg: #000000`, `--surface: #1c1c1e`, `--surface-2: #2c2c2e`, `--surface-3: #3a3a3c`, Typografie, Radien, Abstände, Akzente)
+  - `themes.css`: Alle 7 Theme-Definitionen zentralisiert (Standard + 6 Glas-Themen mit korrigierten `--glass-text`-Werten: Dunkel-Themes erhalten `#ffffff`, Licht-Themes erhalten lesbare Dunkel-Texte)
+  - `menu-styles.css`: Standard-Menue & Icon-Kacheln-Menü mit Web/Handy-Breakpoints; Kacheln 3-spaltig ab 768px, kompakt unter 640px
+  - `responsive.css`: Gemeinsame Breakpoints mit festen Pixel-Werten (576/768/1024/1440px, keine `var()` in `@media`)
+  - Verifiziert: `npm run build`, `docker compose up -d --build web`, alle 5 Routen (`/start`, `/plan`, `/health`, `/konto`, `/security`) ohne Error-Boundary und ohne HTTP 502, Live-Check unter `https://pop-os.tail94eb9d.ts.net`
+
+- Wiederverwendbare Komponente: `frontend/src/shared/ui/SectionMenu.jsx` (Schritt B der Ziel-Architektur)
+  - Nutzt `getMenuStyle()` aus `frontend/src/shared/lib/menu-style.js`
+  - Rendert exakt EINE Variante: 'standard' (kompakte Tab-Leiste) oder 'tiles' (Glas-Kacheln mit Glow)
+  - Desktop 3-spaltig, Handy < 640px kompakt ohne Textabschneiden
+  - Build-verifiziert: `npm run build` erfolgreich, alle Routen ohne Error-Boundary

@@ -102,3 +102,31 @@ Eigener Branch ab `main` @ `3224938f3` (`main` unverändert, kein Push): Die APK
 - Release-Pakete (APK/Play/IPA) entstehen weiterhin auf der Release-Maschine, nicht in CI; die hier gebaute Debug-APK ist eine Dev-/Test-Artefakt.
 - Health-Sync-Quellen sind nur aktiv, wenn in `.env` eingetragen (`GDRIVE_*`, `HEALTH_LOCAL_DIR`, `HEALTH_HUB_UID`). Der Scheduler läuft sonst idle und loggt das.
 - Im Arbeitsbaum liegen die zwei Capacitor-Artefakte als uncommitted Änderungen; beim nächsten Commit gezielt auslassen.
+
+## Design-System (seit 24.12.2026)
+
+- Gemeinsames Design- & Responsive-Fundament in `frontend/src/shared/styles/` angelegt (Schritt A der Ziel-Architektur)
+- `tokens.css`: Alle Design-Tokens gebündelt als CSS-Variablen am `:root` (Farben, Typografie, Geometrie, Motion)
+- `themes.css`: Alle 7 Theme-Definitionen (Standard + 6 Glas-Themes) mit korrigierten `--glass-text`-Werten: Dunkel-Themes (`dark-neon`, `dark-midnight`, `dark-obsidian`) erhalten `#ffffff`, Licht-Themes (`light-champagne`, `light-ice`, `light-sage`) erhalten gut lesbare Dunkel-Texte (#1f1b16, #0f172a, #14261c)
+- `menu-styles.css`: Standard-Menü & Icon-Kacheln-Menü mit Breakpoints; Kacheln 3-spaltig ab 768px, kompakt 1-spaltig unter 640px ohne abgeschnittenen Text
+- `responsive.css`: Gemeinsame Breakpoints mit festen Pixel-Werten (576/768/1024/1440px, CSS-Variablen nicht in `@media` verwendet)
+- Verifiziert: Build erfolgreich, alle 5 Routen (`/start`, `/plan`, `/health`, `/konto`, `/security`) laden ohne Error-Boundary und ohne HTTP 502
+
+## SectionMenu (seit 24.12.2026)
+
+- Wiederverwendbare Komponente `frontend/src/shared/ui/SectionMenu.jsx`
+- Nutzt `getMenuStyle()` aus `frontend/src/shared/lib/menu-style.js`
+- Rendert exakt EINE Variante basierend auf dem user-selected Menu‑Style:
+  - `'standard'`: Kompakte Tab-Leiste mit Icon/Emoji + kurzem Text (`hh-tabs`)
+  - `'tiles'`: Halbtransparente Glas-Kacheln mit Glow‑Effect, Status-Punkt, max. 1 Info-Zeile
+    - Desktop (ab 640px): 3-spaltiges Grid (`plan-overview` + `plan-tile`)
+    - Handy (unter 640px): Kompakt 1-spaltig, keine abgeschnittenen Texte (via `menu-styles.css`)
+- Importiert ausschließlich Styles aus `menu-styles.css` und `tokens.css`
+- Bestehende Views (`Plan.jsx`, `HealthHub.jsx`, `Stats.jsx`) wurden nicht angepasst – der Baustein steht als standalone-Komponente bereit
+- Build-verifiziert: `npm run build` erfolgreich, Live-Check aller 5 Routen ohne Error-Boundary
+
+Verwendete Dateien:
+- `frontend/src/shared/lib/menu-style.js` – `getMenuStyle()` / `setMenuStyle()`
+- `frontend/src/shared/ui/SectionMenu.jsx` – Hauptkomponente
+- `frontend/src/shared/styles/menu-styles.css` – Layout & Responsive
+- `frontend/src/shared/styles/tokens.css` – Design-Tokens (--bg, --surface, --r-card, --pad, etc.)

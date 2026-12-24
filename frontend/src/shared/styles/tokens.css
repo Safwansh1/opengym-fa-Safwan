@@ -1,0 +1,77 @@
+/* ---------------------------------------------------------------- tokens */
+:root {
+  /* surfaces — dark is the default */
+  --bg:        #000000;
+  --bg-el:     #0e0e10;   /* elevated backdrop (sheets, bars) */
+  --surface:   #1c1c1e;   /* card / grouped-list fill */
+  --surface-2: #2c2c2e;   /* pressed + nested fill */
+  --surface-3: #3a3a3c;   /* controls (segmented track, switch off) */
+  /* Things that float over the page (the tour bubble, a dialog, the rest timer, a chart's tooltip,
+     the back-to-top button): one step lighter than a card and edged with a hairline of light, so
+     in the dark theme they read as lifted rather than as one more card under a shadow you cannot
+     see on black (redesign 1.4.5, P11). In the light theme white with the shadow does that. */
+  --surface-raised: #2c2c2e;
+  --raised-line: rgba(255,255,255,.09);
+
+  /* text */
+  --label:     #ffffff;
+  --label-2:   rgba(235,235,245,.60);
+  --label-3:   rgba(235,235,245,.32);
+  --label-4:   rgba(235,235,245,.18);
+  --label-dim: rgba(235,235,245,.55);   /* .50 was 4.1:1 on a dialog's #2c2c2e; .55 is 4.7:1 there */
+
+  /* lines */
+  --sep:       rgba(84,84,88,.60);
+  --sep-op:    rgba(84,84,88,.34);   /* for edges sitting over blur */
+
+  /* ring track */
+  --ring-track: rgba(255,255,255,.1);   /* empty ring/bar tracks: visible on dark, restated per theme below */
+
+  /* hairline */
+  --hair:      .5px;
+
+  /* system palette (iOS dark values) */
+  --blue:#0a84ff; --green:#30d158; --red:#ff453a; --orange:#ff9f0a;
+  --yellow:#ffd60a; --teal:#40c8e0; --indigo:#5e5ce6; --pink:#ff375f;
+  --purple:#bf5af2; --mint:#63e6e2; --brown:#ac8e68; --grey:#8e8e93;
+
+  /* accent (per-account, synced) */
+  --acc:  var(--green);
+  --acc-2:#248a3d;
+  --on-acc:#000000;
+  --acc-soft: color-mix(in srgb, var(--acc) 16%, transparent);
+  --acc-line: color-mix(in srgb, var(--acc) 38%, transparent);
+  /* The accent as text, an icon or a focus ring: the accent itself in the dark theme. In the light
+     theme the presets' fills (#34c759 green, #ff9500 orange, #ffcc00 yellow) are 2:1 on the page,
+     so every accent-coloured word (Add set, Next, the progression line, links) takes a darker
+     shade of the same hue that reaches 4.5:1 (design review 1.4.5). Fills keep --acc. */
+  --acc-ink: var(--acc);
+
+  /* geometry */
+  --r-sm:8px; --r:12px; --r-lg:16px; --r-xl:22px; --r-card:14px;
+  --pad:16px;
+  --icon-stroke:1.7;
+
+  /* type scale (redesign 1.4.5, P1): the iPhone's text styles, in rem so a browser's text size
+     and zoom scale the words and the layout around them together. Every text size in the sheets
+     and the views is one of these; what stays in px is a glyph (an icon's size) or a display
+     figure inside a fixed box (the timer, a tile's number). Size, leading and tracking move as a
+     set: tighter as the type grows, a hair looser as it shrinks (APPLE §15). */
+  --fs-caption2:.6875rem;  /* 11: tab labels, badges */
+  --fs-caption:.75rem;     /* 12: meta, axis text, small labels */
+  --fs-footnote:.8125rem;  /* 13: subtitles, the small line over a title */
+  --fs-subhead:.9375rem;   /* 15: secondary lines, values */
+  --fs-callout:1rem;       /* 16: titles in dense lists, inputs */
+  --fs-body:1.0625rem;     /* 17: body and row titles */
+  --fs-title3:1.25rem;     /* 20: card titles, an exercise name */
+  --fs-title2:1.375rem;    /* 22: a lead line */
+  --fs-large:2.125rem;     /* 34: the page title (30 on a narrow phone, below) */
+  --lh-tight:1.06; --lh-title:1.2; --lh-body:1.29; --lh-small:1.38;
+  --ls-large:-.028em; --ls-title:-.021em; --ls-body:-.01em; --ls-small:-.004em;
+
+  /* motion */
+  --ease:cubic-bezier(.32,.72,0,1);
+  --fast:140ms; --med:220ms;
+  --press-scale:.97; --press-scale-sm:.92; --press-scale-card:.985;
+  --press-fill:var(--surface-2);
+}
