@@ -84,6 +84,8 @@ export function undoDeleteRoutine(snap) {
 /* Neue CSS-Datei für das reduzierte Design */
 /*== Ende Step F2 ==*/
 
+const loopMark = S => JSON.stringify([S.rotation ?? null, S.queue ?? null, S.scheduleModeOf(S)]);
+
 /** Takes a routine out of the loop (the swipe and the edit-mode minus), with an Undo. The removal
  *  is the editor's own (`setSeq`), which may sweep the routine's future pins or roll a finished
  *  round over; so while the loop is still what the removal left, Undo puts the loop, the round and
