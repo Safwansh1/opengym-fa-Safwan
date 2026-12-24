@@ -84,3 +84,15 @@ Wenn das Kontext- oder Modell-Limit erreicht wird: `/handoff` ausführen und dan
   - Rendert exakt EINE Variante: 'standard' (kompakte Tab-Leiste) oder 'tiles' (Glas-Kacheln mit Glow)
   - Desktop 3-spaltig, Handy < 640px kompakt ohne Textabschneiden
   - Build-verifiziert: `npm run build` erfolgreich, alle Routen ohne Error-Boundary
+
+- Schritt C: Modul-Aufteilung HealthHub in AccountView und HealthView
+  - frontend/src/features/account/AccountView.jsx: Neue Konto-Ansicht mit 4 Tabs (Profil/Körperdaten, App-Einstellungen, Health-Einstellungen, Aktivitäten-Einstellungen)
+    • Nutzt SectionMenu und menu-style aus shared/ Ordner
+    • Getrennte goalForm-State-Instanz für Account-Bereich
+    • Health-Einstellungen und Aktivitäten-Einstellungen bleiben als eigene Tabs erreichbar
+  - frontend/src/features/health/HealthView.jsx: Neue Health-Ansicht mit Heute/Stay Fit/Atmen/Berichte/Aktivitäten
+    • Nutzt SectionMenu und menu-style aus shared/ Ordner
+    • Eigene Activities-Instanz, unabhängig von Account-View
+  - Sowohl AccountView als auch HealthView nutzen relative Imports ../../ (nicht ../../../frontend/src/)
+  - Alle API-Logik und Sync-Funktionen 100 % unverändert
+  - Build-verifiziert: npm run build, docker compose, alle 5 Routen ohne Error-Boundary

@@ -130,3 +130,26 @@ Verwendete Dateien:
 - `frontend/src/shared/ui/SectionMenu.jsx` – Hauptkomponente
 - `frontend/src/shared/styles/menu-styles.css` – Layout & Responsive
 - `frontend/src/shared/styles/tokens.css` – Design-Tokens (--bg, --surface, --r-card, --pad, etc.)
+
+## Schritt C – Modul-Aufteilung (seit 24.12.2026)
+
+- HealthHub.jsx Aufteilung in zwei fokussierte Views:
+  - frontend/src/features/account/AccountView.jsx: Konto-Wrapper mit 4 Tabs
+    • Profil & Körperdaten (2 Geschwister-Karten, 2-Spalten-Grid Desktop, untereinander Handy)
+    • App-Einstellungen (Theme, Menü-Stil Toggle via SectionMenu & getMenuStyle)
+    • Health-Einstellungen (verschobene Logik aus Health Hub, als Teil von Account)
+    • Aktivitäten-Einstellungen (verschobene Logik aus Health Hub, als eigene Tab)
+  - frontend/src/features/health/HealthView.jsx: Health Hub mit Heute/Stay Fit/Atmen/Berichte/Aktivitäten
+    • Eigenständige Activities-Instanz
+    • Nutzt SectionMenu und menu-style aus shared/ (relative Imports ../../)
+  - Getrennte goalForm-State-Instanzen: accountGoalForm vs healthGoalForm-Concept
+  - Alle bestehenden API-Logik und Sync-Funktionen 100 % unverändert
+  - Relative Import-Pfade: ../../store/useStore.js, ../../shared/ui/SectionMenu.jsx, ../../shared/lib/menu-style.js
+  - Verifiziert: Build, Docker, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502
+
+Verwendete Dateien:
+- frontend/src/features/account/AccountView.jsx – neue Konto-Ansicht (289 Zeilen)
+- frontend/src/features/health/HealthView.jsx – neue Health-Ansicht (117 Zeilen)
+- frontend/src/shared/ui/SectionMenu.jsx – wiederverwendbares Menü-Komponente (aus Step B)
+- frontend/src/shared/lib/menu-style.js – getMenuStyle()/setMenuStyle() (aus Step B)
+- frontend/src/shared/styles/ – Design-Tokens und Theme-Dateien (aus Step A)
