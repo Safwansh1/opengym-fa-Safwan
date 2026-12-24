@@ -1,0 +1,58 @@
+/* plan-redesign.css – Design-Overhaul für den Plan-Bereich (Schritt F2) */
+
+/*– Header –*/
+/* Entfired: 6/7 Farb-Theme-Punkte, Untertitel */
+.hdr-plan {
+  /* Nur der essential Header */
+  /* Untertitel entfernt – Plan steht für sich selbst */
+}
+
+/*– Upper Menu: 3 Glow-Kacheln (Handy-kompakt) –/
+.hh-menu-glow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--pad);
+  background: var(--surface);
+  border-radius: var(--r);
+  padding: var(--pad);
+}
+
+/.hh-menu-glow .hh-menu-kachel {
+  background: var(--surface);
+  border-radius: var(--r-card);
+  padding: var(--pad);
+  position: relative;
+  overflow: hidden;
+  transition: transform .1s ease;
+}
+
+/.hh-menu-kachel:hover {
+  transform: translateY(-2px);
+}
+
+/.hh-menu-kachel .hh-menu-icon {
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 8px;
+}
+
+/* Short labels */
+.hh-menu-kachel .hh-menu-label {
+  text-align: center;
+  font-size: .85rem;
+  white-space: nowrap;
+}
+
+/* Desktop: 3-spaltig (via CSS, nicht JS) */
+@media (min-width: 768px) {
+  .hh-menu-glow { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* Handy: 1-spaltig, kompakt (unter 640px) */
+@media (max-width: 639px) {
+  .hh-menu-glow { grid-template-columns: 1fr; }
+}
+
+/* Sauberer Grenzfall: Tabs nur im Plan-Kontext ausblenden –
+   nicht global, damit Konto/Health weiterhin Tabs haben */
+.plan .hh-tabs { display: none !important; }

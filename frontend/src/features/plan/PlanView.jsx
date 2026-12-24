@@ -28,11 +28,12 @@ const showCoach = isOn(S, 'coach') && coachAvailable(config, user, { demo: DEMO,
 
 // --- Header ---
 
-<div className="hdr">
+<div className="hdr-plan">
   <SeasonDeco spot="header-bats" />
   <div>
     <h1>{t('Plan')}</h1>
-    <div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div>
+    {/* Untertitel entfernt – Plan steht für sich selbst */}
+    {/* <div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div> */}
   </div>
   <div className="hdr-actions">
     <button type="button" className="ai-pill" onClick={() => aiProgramSheet()}>✨ Plan mit KI erstellen / anpassen</button>
@@ -46,8 +47,8 @@ const showCoach = isOn(S, 'coach') && coachAvailable(config, user, { demo: DEMO,
 <SectionMenu
   items={[
     { id: 'training', label: '🏋️ Trainingsplan', icon: 'dumbbell' },
-    { id: 'nutrition', label: '🥗 Ernährungsplan', icon: 'salad' },
-    { id: 'shopping', label: '🛒 Einkaufsliste', icon: 'shopping-cart' }
+    { id: 'nutrition', label: '🥗 Rezepte', icon: 'salad' },
+    { id: 'shopping', label: 'Rezeptliste', icon: 'shopping-cart' }
   ]}
   onSelect={id => setPlanTab(id)}
   menuStyle={getMenuStyle()}

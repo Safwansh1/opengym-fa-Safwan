@@ -153,3 +153,10 @@ Wenn das Kontext- oder Modell-Limit erreicht wird: `/handoff` ausführen und dan
     • </props> → </ModuleErrorBoundary> korrigiert
   • Bestehende Routen, Navigation und API-Logik 100 % erhalten
   • Build-verifiziert: npm run build, docker compose, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502
+
+- Schritt F2: Plan-Design-Umbau (Design-only in Plan-Bereich, 3 Kleinigkeiten-beachtet)
+  - frontend/src/features/plan/plan-redesign.css: Führende Slashes entfernt (.hh-menu-glow .hh-menu-kachel → .hh-menu-glow .hh-menu-kachel), Tab-Ausblendung auf .plan .hh-tabs beschränkt
+  - PlanView.jsx: Untertitel <div className="sub">...</div> ausgekommentiert
+  - NutritionTab.jsx: handleSelectAll & onToggle mit echten Zutaten-IDs und prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id] Schreibweise
+  - Alle bestehenden Functions (Feste Woche|Rotation, .ics, Google Calendar, Routinen, Muskelvolumen) 100 % erhalten
+  - Build-verifiziert: npm run build, docker compose, alle Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502

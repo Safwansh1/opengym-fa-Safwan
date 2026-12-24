@@ -237,3 +237,19 @@ Verwendete Dateien:
   • Bestehende Routen, Navigation und API-Logik 100 % erhalten
 
 - Verifiziert: Build, Docker, alle 5 Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502
+
+## Schritt F2 – Plan-Design-Umbau (seit 24.12.2026, 3 Kleinigkeiten-beachtet)
+
+- frontend/src/features/plan/plan-redesign.css: Neues Design-CSS
+  • Führende Slashes entfernt bei .hh-menu-glow .hh-menu-kachel und .hh-menu-kachel .hh-menu-icon
+  • Tab-Ausblendung nur auf .plan .hh.tsx beschränkt (nicht global)
+  • 3 Glow-Kacheln (Training, Rezepte, Rezeptliste), kompakt für Handy
+
+- PlanView.jsx: Untertitel <div className="sub">...</div> ausgekommentiert
+
+- NutritionTab.jsx: handleSelectAll & onToggle mit echten Zutaten-IDs und der Schreibweise
+  prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+
+- Bestehende Functions (Feste Woche|Rotation, .ics, Google Calendar, Routinen, Muskelvolumen) 100 % erhalten
+
+- Verifiziert: Build, Docker, alle Routen (start/plan/health/konto/security) ohne Error-Boundary und ohne HTTP 502
